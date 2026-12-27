@@ -7,6 +7,7 @@ Release history for **Vesper Home** (`com.vesper.home`).
 
 | Version | Date | Summary |
 |---|---|---|
+| [v1.9.3](#v193) | 27 Dec 2026 | Choose which Nuvio collections show, their rows' own names, See all first or last, the order of the rows, find a channel by name, favourites from every country in one list, up to three playlists in one list, ten add-on lists, today's games from VesperTV, film pictures without text, a new first screen, four more Nuvio apps straight to their streams, WuPlay and STRMR as player |
 | [v1.9.2](#v192) | 26 Dec 2026 | Nuvio collections as shelves on Home, the Home button and the screensaver on a Fire TV, See all on the streaming pages, dock shapes, typing on your phone in Search, a shelf for each list, a switch for the streaming services, films straight to their streams in Nuvio, Recently opened, menus next to what you hold, larger small print, a VPN mark |
 | [v1.9.1](#v191) | 24 Dec 2026 | See all for add-on lists, new All apps and Live TV icons, a menu on the clock, more under a held OK, Night dim, What's new one by one, a shorter Settings, service page fix |
 | [v1.9.0](#v190) | 21 Dec 2026 | More artwork and music buttons in Ambient, Song at the top, Evening mode in the screensaver, a second country, HDMI button and held Volume fixes |
@@ -32,6 +33,82 @@ Release history for **Vesper Home** (`com.vesper.home`).
 | [v1.1.1](#v111) | 5 Dec 2026 | Custom icons for Vesper tiles, safe uninstall, setup checklist, update check |
 | [v1.1.0](#v110) | 5 Dec 2026 | Phone setup (QR), °C / °F, Nuvio fork detection |
 | [v1.0.0](#v100) | 3 Dec 2026 | First release |
+
+---
+
+## v1.9.3
+
+*27 December 2026*
+
+A starry sky the first time you open Vesper. Only the collections you want on Home, and the right name on every row in them. Today's games on a shelf, their scores moving while you look. And a channel is there as soon as you type its name.
+
+### Your Nuvio collections ([#21](https://github.com/KC900/vesper-home/issues/21))
+
+- **Choose which ones show:** **Settings → Home & ambient → Nuvio collections**, one tick for each. What you hide stays hidden when you add a newer file; a new collection shows.
+- **The names of the rows in a folder.** A list your add-on got since Vesper last read it was only called "Films" or "Series" there. Vesper now reads the add-on again when you open the folder, and the row gets its name. A list your add-on gives no name still says "Films" or "Series".
+- **Add-ons with hundreds of lists:** Vesper read the first 300 and left out the rest. It's 1000 now.
+
+### See all, first or last ([#10](https://github.com/KC900/vesper-home/issues/10))
+
+**Settings → Home & ambient → See all card** puts the card at the start of a row instead of the end, on Home, on the streaming pages and in your collections. The highlight still starts on the first film: **Left** goes to See all.
+
+### The rows in your order
+
+**Settings → Home & ambient → Order of the rows** has the six ways to put Continue watching, the Watchlist and the streaming services below each other. The streaming services can come first now, for example. Your other lists and your Nuvio collections stay with the Watchlist. It works in both layouts; in Classic the apps stay with the streaming services.
+
+### Find a channel by its name
+
+In the TV guide, open the second menu at the top and pick **Find channel**. Part of the name is enough, and capitals, accents and spaces don't matter. It looks within the filters you chose, and says how many there are without them.
+
+### Favourites from every country ([#25](https://github.com/KC900/vesper-home/issues/25))
+
+**★ Favourites** in the TV guide only had the channels of the country you were on. Now it has the ones from all countries, whichever you picked at the top and in any language. A channel from another country shows that country's letters where its number would be. **My playlist** and add-on lists keep their own favourites.
+
+### Up to three playlists, one list
+
+Add a second and a third M3U link with **Phone setup**: the page shows a field for the next one as soon as one is saved. In the TV guide their channels are together under **My playlist**, and groups with the same name become one category. A channel that's in two of your playlists shows twice. Each playlist keeps its own guide link, **Reload now** and **Remove from this TV**, so when one stops answering, the others don't notice. Together they show up to 20,000 channels: with more, each playlist shows its first ones, and always your favourites. Your playlist from before stays as it is, favourites included. A backup with more than one playlist also goes back on 1.9.2, which takes the first one.
+
+### Today's games from VesperTV ([#16](https://github.com/KC900/vesper-home/issues/16))
+
+A card for each game from your leagues, with the time or the score. **OK** opens it in VesperTV. For now it needs a test build of [VesperTV](https://github.com/NoXqc/VesperTV/releases), 1.0.78-dev.1404 or newer: the regular 1.0.77 doesn't share its games yet. It's one more list on the Watchlist shelf, off until you switch it on: **Settings → Spotlight & feeds → Today's games**, right below the add-on lists. The switch is only there when VesperTV shares its games with the TV, and Vesper has **Continue watching access** (in the setup checklist). Vesper looks nothing up about a game itself.
+
+### Ten lists instead of three
+
+**Settings → Spotlight & feeds → Lists from add-ons** now takes up to 10 lists for each profile. With that many, **Settings → Home & ambient → Each list on its own shelf** saves you a lot of switching.
+
+### Pictures without text
+
+Some films have a picture with the title printed on it, right behind the title Vesper shows. When TMDB marks a picture that way and has one without, the Spotlight, Ambient, the screensaver and Details use that one. People mark those pictures by hand, so one with text can still slip through.
+
+### The first screen
+
+Without a TMDB key there are no films to show yet. Vesper now greets you with its own starry sky and one button, **Set up Vesper**. It used to stay until you added a key; now it goes when three of the four steps are done, or when you hide the checklist.
+
+### Four more Nuvio apps, straight to the streams
+
+**Open** on a film now goes straight to its list of streams in Nuvio KE (1.4.0 or later), Notflix (1.1.0-beta.5), Nuvio Echo (1.1.0-beta.6) and NuvioTV Custom (1.0.1) too. Series still open on their own page.
+
+### WuPlay and STRMR ([#23](https://github.com/KC900/vesper-home/issues/23))
+
+Films and series can open on their own page in [WuPlay](https://github.com/wuplayapp/wuplay-releases) and [STRMR](https://github.com/strmrdev/strmr-releases). Pick one under **Settings → Apps & Live TV → Player app**, or for one title with **Open with…**. Make a profile in WuPlay or sign in to STRMR first, or you see that screen instead of the title. Tried on a Shield, with WuPlay 0.9.7-beta and STRMR 1.2.2.
+
+### Fixes
+
+- Without a TMDB key, the first screen stayed, whatever you had set up. With a key that TMDB refused, its button did nothing.
+- **Recently opened** listed a film when the player didn't come up.
+- In **Lists from add-ons**, the message that you've reached the limit was hidden behind the menu.
+- A YouTube video in **Continue watching** was a blur behind Home: YouTube apps give the TV a tiny picture of it. Vesper now shows YouTube's large one. Live videos and some old ones can stay blurry.
+- An add-on's list named in Spanish or another of Vesper's languages got the kind behind it twice: "Netflix Peliculas · Películas" ([#21](https://github.com/KC900/vesper-home/issues/21)).
+- **Open with…** on a Fire TV listed apps of Amazon's own that don't play your film.
+- After you put a backup back, **My playlist** could stay empty for up to half an hour, or show the guide of the playlist you had before.
+- With a very large playlist, a slow TV took long to match the channel names before the first programmes could load. That matching is much quicker now.
+- With **Favourites** picked in the TV guide, another profile saw yours until the channels loaded again.
+- In the TV guide, the red number and the text at the top could stay on the channel before for up to half a minute. And after you took a channel off your **Favourites**, you were back at the top of the list.
+- Descriptions on some channels in the TV guide, such as ZDF and Das Erste, had "\n\n" in the middle of the text.
+- After you saved something on the phone page, the light on Home went back to the theme's colour, instead of the film's. The headings in **Search** never had the film's colour at all.
+- The guide said turning a Fire TV off wasn't tested. It works on our Fire TV Stick 4K Max.
+
+*Tried as betas on an NVIDIA Shield (Android 11), a Chromecast with Google TV (Android 14) and a Fire TV Stick 4K Max (Fire OS 8.1). Not tried on a real TV yet: today's games with VesperTV itself, the four added Nuvio apps, a playlist from a real provider (only made-up ones, up to 25,500 channels) and the first screen.*
 
 ---
 

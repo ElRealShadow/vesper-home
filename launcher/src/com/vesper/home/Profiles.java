@@ -44,6 +44,7 @@ final class Profiles {
     static final String[] PERSONAL_BOOLEANS = {
             U.P_FY_ON,
             U.P_WL_FY,
+            U.P_GAMES,         // 1.9.3
             U.P_SPOT_MIX_FY,
             U.P_REDUCED_MOTION   // 1.6.0
     };
@@ -677,9 +678,8 @@ final class Profiles {
         return true;
     }
 
-    /** Removes stale playlist channel favourites from every inactive profile store too. */
-    static synchronized void prunePlaylistFavs(Context c, Set<String> validKeys) {
-        if (validKeys == null) return;
+    /** A removed playlist's favourites go from every inactive profile too; another playlist's stay. */
+    static synchronized void prunePlaylistFavs(Context c, String cc) {
         String active = activeId(c);
         for (Profile p : list(c)) {
             if (p.id.equals(active)) continue;
@@ -687,7 +687,7 @@ final class Profiles {
             Set<String> favs = sp.getStringSet(GuideActivity.P_FAV, Collections.emptySet());
             if (favs == null || favs.isEmpty()) continue;
             Set<String> keep = new HashSet<>();
-            for (String k : favs) if (!k.startsWith(Playlist.CC + ":") || validKeys.contains(k)) keep.add(k);
+            for (String k : favs) if (!k.startsWith(cc + ":")) keep.add(k);
             if (keep.size() != favs.size()) sp.edit().putStringSet(GuideActivity.P_FAV, keep).apply();
         }
     }

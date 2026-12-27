@@ -225,7 +225,7 @@ class Settings {
 }
 class U {
     static final Object MED = null; static final int WRAP = -2;
-    static final String P_SPOT_TYPE = "a", P_SPOT_MIN_RATING = "b", P_HERO_SECS = "c", P_SPOT_REFRESH = "d", P_SPOT_MIX_FY = "e", P_FY_ON = "f",
+    static final String P_SPOT_TYPE = "a", P_SPOT_MIN_RATING = "b", P_HERO_SECS = "c", P_SPOT_REFRESH = "d", P_SPOT_MIX_FY = "e", P_FY_ON = "f", P_GAMES = "games_today",
             P_HERO_FILL = "g", P_OPENED = "op", P_LIVE_HOME = "h";
     static int s(float n) { return (int) n; }
     static LinearLayout.LayoutParams llp(int w, int h, int l, int t, int r, int b) { return new LinearLayout.LayoutParams(); }
@@ -242,7 +242,11 @@ class Prefs {
 }
 class Glyphs { static Object appIcon(Object c, String p, int s) { return null; } static CharSequence with(Object i, CharSequence t) { return t; } }
 class SpotSource { static boolean own; static boolean own(Object c) { return own; } static String name(Object c) { return ""; } }
-class Playlist { static boolean set; static boolean configured(Object c) { return set; } }
+class Playlist {
+    static boolean set, two; final int n; Playlist(int n) { this.n = n; } static final Playlist[] ALL = {new Playlist(1), new Playlist(2), new Playlist(3)};
+    String name() { return SettingsIndex.PLAYLIST.title() + (n == 1 ? "" : " " + n); } static boolean[] which(Object c) { return new boolean[] {set, two, false}; }
+//OFFERED
+}
 class Apps { static String guide; static String liveTvApp(Object c) { return guide; } static boolean start(Object c, Intent i) { return true; } }
 class Finish { static final String[] NAMES = {"Frost"}; static final String P_KIND = "finish"; static final int FROST = 0; static int of(int n) { return n; } }
 
@@ -283,6 +287,7 @@ public class FoldsProbe {
     LinearLayout action(SettingsIndex.Def d, Text t, Runnable r) { return rowBase(d.title(), ""); }
     LinearLayout action(String title, String help, Text t, Runnable r) { return rowBase(title, help); }
     LinearLayout choice(SettingsIndex.Def d, String key, int def, int[] v, String[] l) { return rowBase(d.title(), ""); }
+    boolean gamesHere() { return true; }
     View toggle(SettingsIndex.Def d, String key, boolean def) { return rowBase(d.title(), ""); }
     TextView settingsText(Object c, String t, float s, int col, Object f) { return new TextView(); }
     void focusStyle(View row, TextView v) {}
@@ -295,7 +300,7 @@ public class FoldsProbe {
     void pickSpotSource() {} void pickContentLang() {} void pickContentRegion() {} void pickSecondRegion() {} void addonsMenu() {} void pickShelfLists() {}
     String contentLangLabel() { return ""; } String contentRegionLabel() { return ""; } String secondRegionLabel() { return ""; } String addonsLabel() { return ""; } String shelfListsLabel() { return ""; }
     CharSequence playerChoiceLabel() { return ""; } void pickPlayerChoice() {} String fillAppsLabel() { return ""; } void pickFillApps() {} void buildNuvioStatus() { action(SettingsIndex.CW_ACCESS, null, null); }
-    String liveOpensLabel() { return ""; } void pickLiveOpens() {} void startActivity(Intent i) {} String playlistHelp() { return ""; } CharSequence playlistValue() { return ""; } void playlistMenu() {}
+    String liveOpensLabel() { return ""; } void pickLiveOpens() {} void startActivity(Intent i) {} String playlistHelp(Playlist p) { return ""; } CharSequence playlistValue(Playlist p) { return ""; } void playlistMenu(Playlist p) {}
     void installLiveTv() {} String hiddenItemsLabel() { return ""; } void openHiddenItemsMenu() {}
     boolean fireTv() { return false; } String rowHelp(SettingsIndex.Def d) { return ""; } boolean vesperIsHome() { return true; } boolean vesperA11yOn() { return true; }
     String homeScreenLabel(boolean a, boolean b, boolean c) { return ""; } void homeScreenMenu() {} CharSequence remoteButtonsValue() { return ""; } void remoteButtons() {}
@@ -314,6 +319,7 @@ public class FoldsProbe {
     static String at() { return View.focused == null ? "nowhere" : String.valueOf(View.focused.tag); }
     View row(SettingsIndex.Def d) { for (View v : list.kids) if (d.tag().equals(v.tag)) return v; throw new AssertionError("no row at all for " + d.id); }
     boolean on(SettingsIndex.Def d) { return row(d).shown(); }
+    boolean pl(int n) { for (View v : list.kids) if ((SettingsIndex.PLAYLIST.title() + " " + n).equals(v.tag)) return v.shown(); throw new AssertionError("no row for playlist " + n); }
     View fold(int title) { for (View v : list.kids) if (Tr.s(title).equals(v.tag)) return v; throw new AssertionError("no fold"); }
     void ok(View v) { if (!v.requestFocus()) throw new AssertionError("can't reach " + v.tag); v.click.on(v); }
 
@@ -386,6 +392,12 @@ public class FoldsProbe {
         p.said = null; p.jumpTo(SettingsIndex.PLAYLIST); is(SettingsIndex.LIVE_HOME.title(), at(), "Live TV opens is hidden too: to Live TV on Home"); is(SettingsIndex.LIVE_OPENS.needs(), p.said, "and what to turn on");
         prefs.m.clear(); Playlist.set = true; p.refreshAll();
         is(true, p.on(SettingsIndex.PLAYLIST) && !p.on(SettingsIndex.NUVIO_LIVE), "a playlist that's set up can still be changed or removed");
+        is("false false", p.pl(2) + " " + p.pl(3), "no next one offered while another app opens Live TV");
+        Playlist.two = true; p.refreshAll(); is("true false", p.pl(2) + " " + p.pl(3), "a second that's set stays too");
+        Apps.guide = null; p.refreshAll(); is("true true", p.pl(2) + " " + p.pl(3), "Vesper's guide: the third is where a new one goes");
+        Playlist.set = false; p.refreshAll(); is("true true false", p.on(SettingsIndex.PLAYLIST) + " " + p.pl(2) + " " + p.pl(3), "the first removed: a new one goes there");
+        Playlist.two = false; p.refreshAll(); is("true false false", p.on(SettingsIndex.PLAYLIST) + " " + p.pl(2) + " " + p.pl(3), "none: only the first");
+        Apps.guide = "app"; Playlist.set = true; p.refreshAll();
         p.row(SettingsIndex.PLAYLIST).requestFocus(); Playlist.set = false; p.refreshAll();
         is(SettingsIndex.GUIDE.title(), at(), "removed: the highlight goes to the row above, not out of the page");
         p.selectCategory("spotlight", false); p.places.put("sources", SettingsIndex.PLAYLIST.title()); p.selectCategory("sources", false);
@@ -412,7 +424,9 @@ fold_methods = "\n".join(method(settings_source, s) for s in [
     "    private void collectFocusables(ViewGroup root, List<View> out)", "    private void jumpTo(SettingsIndex.Def d)", "    private View findRow(SettingsIndex.Def d)",
     "    private void buildSpotlight()", "    private void buildSources()", "    private void buildDevice()", "    private void buildTweaks()",
     "    static int indexOf(int[] a, int v, int def)", "    private static int indexOf(int[] a, int v)"])
-folds = STUBS.replace("//LISTENER", listener).replace("//WALLPAPERS", one("refreshers.add(() -> show(wallpapersRow,")).replace("//METHODS", fold_methods)
+playlist = (root / "launcher/src/com/vesper/home/Playlist.java").read_text(encoding="utf-8")
+offered = playlist[playlist.index("    static boolean offered("):playlist.index("    /** Which are set, for {@link #offered}. */")]
+folds = STUBS.replace("//OFFERED", offered).replace("//LISTENER", listener).replace("//WALLPAPERS", one("refreshers.add(() -> show(wallpapersRow,")).replace("//METHODS", fold_methods)
 with tempfile.TemporaryDirectory(prefix="vesper-folds-probe-") as work:
     folder = Path(work)
     (folder / "FoldsProbe.java").write_text("package com.vesper.home;\nimport java.util.*;\n" + folds + resources(), encoding="utf-8")

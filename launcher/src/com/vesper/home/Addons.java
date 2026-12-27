@@ -41,7 +41,7 @@ final class Addons {
     /** The side of the Watchlist shelf on screen when it's an add-on list ({@link HomeList#key}), else "". Per profile. */
     static final String P_SHELF_SIDE = "addon_shelf_side";
 
-    static final int MAX = 6, MAX_SHELF = 3;
+    static final int MAX = 6, MAX_SHELF = 10;
     /** A manifest is read again after a day (new catalogs, a new name). */
     static final long MANIFEST_TTL_MS = 24 * 3600_000L;
     /** Pseudo-country of a TV list in the guide: "ao." and 8 hex digits (no ":", which separates a channel's key). */
@@ -616,10 +616,15 @@ final class Addons {
 
     /** One of them. */
     static void refreshStale(Context c, Addon a) {
+        refresh(c, a, false);
+    }
+
+    /** The same, {@code always}: however new its copy is (1.9.3). False: it can't be reached, or couldn't a moment ago. */
+    static boolean refresh(Context c, Addon a, boolean always) {
         long now = System.currentTimeMillis();
         synchronized (FAILED_AT) {
             Long failed = FAILED_AT.get(a.fp);
-            if (failed != null && now - failed < RETRY_MS) return;
+            if (failed != null && now - failed < RETRY_MS) return false;
         }
         Long at = null;
         synchronized (LOCK) {
@@ -630,12 +635,14 @@ final class Addons {
             File f = manifestFile(c, a.fp);
             if (f.exists()) at = f.lastModified();
         }
-        if (at != null && now - at < MANIFEST_TTL_MS) return;
+        if (!always && at != null && now - at < MANIFEST_TTL_MS) return true;
         try {
             reload(c, a);
             synchronized (FAILED_AT) { FAILED_AT.remove(a.fp); }
+            return true;
         } catch (Stremio.Failure f) {
             synchronized (FAILED_AT) { FAILED_AT.put(a.fp, now); }
+            return false;
         }
     }
 
@@ -829,12 +836,12 @@ final class Addons {
         return out;
     }
 
-    /** "Popular" alone says little next to another add-on's "Popular": with films/series when it's missing. */
+    /** "Popular" alone says little next to another add-on's "Popular": with films/series when it doesn't say so itself. */
     static String listName(Stremio.Catalog cat) {
         String kind = "series".equals(cat.type) ? Tr.s(R.string.series) : Tr.s(R.string.films);
         if (cat.name.isEmpty()) return kind; // a folder's list its add-on doesn't offer by name (Folders.list)
-        String low = cat.name.toLowerCase(Locale.ROOT);
-        boolean says = low.contains("movie") || low.contains("film") || low.contains("series") || low.contains("show");
+        String low = SettingsIndex.letters(cat.name); // also as Vesper's other languages say it (1.9.3): "Películas", "Serien"
+        boolean says = low.contains("movie") || low.contains("film") || low.contains("pelicul") || low.contains("pelis") || low.contains("serie") || low.contains("seriale") || low.contains("show");
         return says || !homeType(cat.type) ? cat.name : cat.name + " · " + kind;
     }
 
@@ -970,6 +977,45 @@ final class Addons {
         return now - askedAt >= SHELF_CHECK_MS;
     }
 
+    /** Home's lists asked for at the same time. */
+    static final int SHELF_LANES = 4;
+    /** How long Home waits for all of them before it shows the ones that answered. */
+    static final long SHELF_SOON_MS = 3000;
+    /** Lanes of their own, as a folder's lists have (ServiceActivity): not Home's and Details' (U.IO). */
+    private static final java.util.concurrent.ThreadPoolExecutor LANES = new java.util.concurrent.ThreadPoolExecutor(SHELF_LANES, SHELF_LANES,
+            10, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>());
+    static { LANES.allowCoreThreadTimeOut(true); }
+
+    /**
+     * The titles of all {@code lists} by their key, {@code ask} for {@link #SHELF_LANES} of them at the same time (1.9.3:
+     * up to ten lists; one after the other, an add-on that doesn't answer would hold up the next load for minutes).
+     * Waits for the last one; {@code slow} runs once when that takes longer than {@link #SHELF_SOON_MS}, so the lists
+     * that did answer show meanwhile. A list that goes wrong is empty; the others show.
+     */
+    static Map<String, List<Nuvio.Item>> askAll(List<HomeList> lists, java.util.function.Function<HomeList, List<Nuvio.Item>> ask, Runnable slow) {
+        final long soon = System.nanoTime() + SHELF_SOON_MS * 1_000_000L;
+        boolean told = false;
+        Map<String, java.util.concurrent.Future<List<Nuvio.Item>>> asked = new java.util.LinkedHashMap<>();
+        for (final HomeList h : lists) asked.put(h.key, LANES.submit(() -> ask.apply(h)));
+        Map<String, List<Nuvio.Item>> out = new HashMap<>();
+        for (Map.Entry<String, java.util.concurrent.Future<List<Nuvio.Item>>> a : asked.entrySet()) {
+            List<Nuvio.Item> got = null;
+            try {
+                if (!told) {
+                    try {
+                        a.getValue().get(Math.max(0, soon - System.nanoTime()), java.util.concurrent.TimeUnit.NANOSECONDS);
+                    } catch (java.util.concurrent.TimeoutException late) {
+                        told = true;
+                        slow.run();
+                    }
+                }
+                got = a.getValue().get();
+            } catch (Throwable ignored) {}
+            out.put(a.getKey(), got == null ? new ArrayList<>() : got);
+        }
+        return out;
+    }
+
     /**
      * The first titles of a shelf list as Home cards; a saved copy when it's fresh ({@link #shelfFresh}) and not from
      * before a reload ({@link Reloads}), the last one when the add-on can't be reached. Empty when there's nothing at
@@ -1080,9 +1126,31 @@ final class Addons {
         return m.matches() ? m.group(1) : null;
     }
 
+    /** A small picture YouTube makes of every video, with the video's id. */
+    private static final java.util.regex.Pattern YOUTUBE_SMALL = java.util.regex.Pattern.compile(
+            "https?://i\\d?\\.ytimg\\.com/vi(?:_webp)?/([A-Za-z0-9_-]{11})/(?:(?:default|mqdefault|hqdefault|sddefault|0)\\.(?:jpg|webp)(?:\\?.*)?|hq720\\.(?:jpg|webp)\\?.*)");
+
+    /**
+     * The same picture of a YouTube video 1280 pixels wide, when {@code art} is one of its small ones; else null (1.9.3).
+     * YouTube apps give the TV the 320-pixel one for Continue watching: right for a card, a blur behind Home. The link
+     * holds only the video's id, as the small one's. The large one with something behind it asks for a small cut-out of
+     * itself. YouTube has no large one of some old videos: the small one shows then. A live one's is left alone.
+     */
+    static String youTubeLarge(String art) {
+        if (art == null) return null;
+        java.util.regex.Matcher m = YOUTUBE_SMALL.matcher(art);
+        return m.matches() ? "https://i.ytimg.com/vi/" + m.group(1) + "/hq720.jpg" : null;
+    }
+
+    /** The title's own picture where a better one ({@link #wideBackdrop}) doesn't load; null when all it has is its portrait poster. */
+    static String ownWide(Nuvio.Item it) {
+        String own = it == null ? null : it.art();
+        return own != null && own.equals(it.posterTall) && youTubeLarge(own) == null ? null : own;
+    }
+
     /**
      * A better full-screen picture than the title's own; null when there's none. TMDB's, for a Continue watching title
-     * its app named exactly ({@link Nuvio.Item#wide}).
+     * its app named exactly ({@link Nuvio.Item#wide}). A YouTube video's large one ({@link #youTubeLarge}).
      * Else a wide backdrop for a title whose only picture is its portrait poster: list add-ons that give no background
      * (IMDb's are 182 pixels wide, blocky as a full-screen backdrop), and Watchlist titles saved from them.
      * Stremio's public backdrop for its IMDb id, a link that holds nothing but that id. Null when the title has a
@@ -1092,6 +1160,8 @@ final class Addons {
     static String wideBackdrop(Nuvio.Item it) {
         if (it == null) return null;
         if (it.wide != null) return it.wide;
+        String video = youTubeLarge(it.art());
+        if (video != null) return video;
         if (it.thumb != null && !it.thumb.isEmpty()) return null;
         if (it.poster != null && !it.poster.isEmpty() && !it.poster.equals(it.posterTall)) return null;
         String imdb = imdbOf(it.imdbId);

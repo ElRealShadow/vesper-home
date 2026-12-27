@@ -61,6 +61,7 @@ final class SearchSheet {
     private TextView voiceLabel;
     private final TextView clearBtn;
     private final TextView emptyHint;
+    private final List<TextView> headings = new ArrayList<>();
     private final LinearLayout recentSec, recentRow, appsSec, appsRow, titlesSec, titlesRow, peopleSec, peopleRow;
     private final List<ViewGroup> blockedSiblings = new ArrayList<>();
     private final List<Integer> savedFocusability = new ArrayList<>();
@@ -275,7 +276,7 @@ final class SearchSheet {
         // Recent searches section (shown when input is empty)
         recentSec = U.col(a);
         recentSec.setClipChildren(false);
-        recentSec.addView(V.caps(a, Tr.s(R.string.sr_recent), 8.5f, V.accent()));
+        recentSec.addView(heading(a, Tr.s(R.string.sr_recent)));
         recentRow = hRow(a, recentSec);
         recentSec.setVisibility(View.GONE);
         results.addView(recentSec, lp(U.MATCH, U.WRAP, 0, 4, 0, 10));
@@ -283,7 +284,7 @@ final class SearchSheet {
         // Apps section
         appsSec = U.col(a);
         appsSec.setClipChildren(false);
-        appsSec.addView(V.caps(a, Tr.s(R.string.sr_apps), 8.5f, V.accent()));
+        appsSec.addView(heading(a, Tr.s(R.string.sr_apps)));
         appsRow = hRow(a, appsSec);
         appsSec.setVisibility(View.GONE);
         results.addView(appsSec, lp(U.MATCH, U.WRAP, 0, 0, 0, 10));
@@ -291,7 +292,7 @@ final class SearchSheet {
         // Movies & Series section
         titlesSec = U.col(a);
         titlesSec.setClipChildren(false);
-        titlesSec.addView(V.caps(a, Tr.s(R.string.sr_titles), 8.5f, V.accent()));
+        titlesSec.addView(heading(a, Tr.s(R.string.sr_titles)));
         titlesRow = hRow(a, titlesSec);
         titlesSec.setVisibility(View.GONE);
         results.addView(titlesSec, lp(U.MATCH, U.WRAP, 0, 0, 0, 10));
@@ -299,7 +300,7 @@ final class SearchSheet {
         // People section
         peopleSec = U.col(a);
         peopleSec.setClipChildren(false);
-        peopleSec.addView(V.caps(a, Tr.s(R.string.sr_people), 8.5f, V.accent()));
+        peopleSec.addView(heading(a, Tr.s(R.string.sr_people)));
         peopleRow = hRow(a, peopleSec);
         peopleSec.setVisibility(View.GONE);
         results.addView(peopleSec, lp(U.MATCH, U.WRAP, 0, 0, 0, 4));
@@ -357,6 +358,12 @@ final class SearchSheet {
     private static void emptyRow(LinearLayout row) {
         row.removeAllViews();
         ((View) row.getParent()).scrollTo(0, 0);
+    }
+
+    private TextView heading(Context c, String text) {
+        TextView t = V.caps(c, text, 8.5f, V.accent());
+        headings.add(t);
+        return t;
     }
 
     boolean isOpen() { return open; }
@@ -511,6 +518,7 @@ final class SearchSheet {
                 }
             }
             if (overlay.getParent() == null) host.addView(overlay, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+            for (TextView t : headings) t.setTextColor(V.accent()); // the film's colour of now (1.9.3): Search is made once
             overlay.bringToFront();
             overlay.setVisibility(View.VISIBLE);
             overlay.animate().cancel();

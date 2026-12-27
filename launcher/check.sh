@@ -29,3 +29,9 @@ python3 launcher/tests/shelf_stage_probe.py
 python3 launcher/tests/now_playing_probe.py
 python3 launcher/tests/vpn_probe.py
 python3 launcher/tests/moved_on_probe.py
+python3 launcher/tests/collections_probe.py
+python3 launcher/tests/guide_find_probe.py
+python3 launcher/tests/games_probe.py
+python3 launcher/tests/setup_card_probe.py
+python3 launcher/tests/clean_picture_probe.py
+python3 launcher/tests/playlists_probe.py

@@ -48,6 +48,43 @@ final class PlaylistParser {
         return Math.max(MIN_PER_CHANNEL, Math.min(MAX_PER_CHANNEL, MAX_PROGS / Math.max(1, channels)));
     }
 
+    /**
+     * How many channels of each playlist are shown when together they may be {@code max}: all of a short one, and the
+     * long ones share what's left equally.
+     */
+    static int[] share(int[] sizes, int max) {
+        int[] out = new int[sizes.length];
+        int left = max;
+        for (int k = sizes.length; k > 0; k--) {
+            int next = -1; // the shortest that has no share yet
+            for (int i = 0; i < sizes.length; i++) if (out[i] == 0 && sizes[i] > 0 && (next < 0 || sizes[i] < sizes[next])) next = i;
+            if (next < 0) break;
+            int open = 0;
+            for (int i = 0; i < sizes.length; i++) if (out[i] == 0 && sizes[i] > 0) open++;
+            out[next] = Math.min(sizes[next], left / open);
+            left -= out[next];
+        }
+        return out;
+    }
+
+    /**
+     * As many of a playlist's channels as there's room for: its first ones, and always the {@code yours} (favourites, the
+     * one you watched last), which take the place of the last others. In the playlist's order.
+     */
+    static <T> List<T> fitting(List<T> all, int fit, java.util.function.Predicate<T> yours) {
+        if (all.size() <= fit) return all;
+        int later = 0;
+        for (T t : all) if (yours.test(t)) later++;
+        List<T> out = new ArrayList<>(fit);
+        for (T t : all) {
+            if (out.size() >= fit) break;
+            if (yours.test(t)) later--;
+            else if (out.size() + later >= fit) continue;
+            out.add(t);
+        }
+        return out;
+    }
+
     /** Cuts each channel's programmes to {@code budget}, keeping the first ones; returns how many are left in all. */
     static int cutTo(Map<String, List<Prog>> out, int budget) {
         int left = 0;
@@ -414,14 +451,49 @@ final class PlaylistParser {
         return w;
     }
 
-    /** "BE: VRT 1 HD (1080p)" -> "vrt1" for matching guide channels by name. */
+    private static final java.util.Set<String> QUALITY = new java.util.HashSet<>(java.util.Arrays.asList(
+            "uhd", "fhd", "hd", "sd", "hevc", "4k", "1080p", "720p", "576p", "480p"));
+
+    /**
+     * "BE: VRT 1 HD (1080p)" -> "vrt1" for matching guide channels by name: no accents, nothing between brackets, no
+     * country in front, no picture quality, only small letters and digits. Letter by letter: with search patterns, five for
+     * each name, a Chromecast took 42 seconds for 28,000 names; this way half a second.
+     */
     static String normName(String s) {
         if (s == null) return "";
-        String n = Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT);
-        n = n.replaceAll("\\([^)]*\\)|\\[[^\\]]*\\]", " ");
-        n = n.replaceFirst("^\\s*[a-z]{2,4}\\s*[:|]\\s*", "");
-        n = n.replaceAll("\\b(uhd|fhd|hd|sd|hevc|4k|1080p|720p|576p|480p)\\b", " ");
-        return n.replaceAll("[^a-z0-9]+", "");
+        boolean ascii = true;
+        for (int i = 0; ascii && i < s.length(); i++) ascii = s.charAt(i) < 128;
+        String n = (ascii ? s : Normalizer.normalize(s, Normalizer.Form.NFD)).toLowerCase(Locale.ROOT);
+        StringBuilder b = new StringBuilder(n.length());
+        for (int i = 0; i < n.length(); i++) {
+            char c = n.charAt(i);
+            int end = c == '(' ? n.indexOf(')', i) : c == '[' ? n.indexOf(']', i) : -1;
+            if (end > 0) { b.append(' '); i = end; } else if (ascii || !mark(c)) b.append(c);
+        }
+        StringBuilder out = new StringBuilder(b.length());
+        for (int i = country(b), k; i < b.length(); i = k) { // word by word
+            for (k = i; k < b.length() && (Character.isLetterOrDigit(b.charAt(k)) || b.charAt(k) == '_'); ) k++;
+            if (k == i) { k++; continue; }
+            if (k - i <= 5 && QUALITY.contains(b.substring(i, k))) continue;
+            for (int j = i; j < k; j++) { char c = b.charAt(j); if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) out.append(c); }
+        }
+        return out.toString();
+    }
+
+    private static boolean mark(char c) {
+        int t = Character.getType(c);
+        return t == Character.NON_SPACING_MARK || t == Character.COMBINING_SPACING_MARK || t == Character.ENCLOSING_MARK;
+    }
+
+    /** Where the name starts: after "be:" or "nl |" (two to four letters), or at 0. */
+    private static int country(CharSequence s) {
+        int i = 0, n = s.length();
+        while (i < n && blank(s.charAt(i))) i++;
+        int from = i;
+        while (i < n && s.charAt(i) >= 'a' && s.charAt(i) <= 'z') i++;
+        if (i - from < 2 || i - from > 4) return 0;
+        while (i < n && blank(s.charAt(i))) i++;
+        return i < n && (s.charAt(i) == ':' || s.charAt(i) == '|') ? i + 1 : 0;
     }
 
     // ------------------------------------------------------------------ XMLTV

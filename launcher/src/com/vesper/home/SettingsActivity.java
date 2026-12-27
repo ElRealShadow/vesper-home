@@ -170,7 +170,8 @@ public class SettingsActivity extends Activity {
                 || "spotlight.type".equals(defId) || "spotlight.rating".equals(defId)
                 || "spotlight.speed".equals(defId) || "spotlight.refresh".equals(defId)
                 || "spotlight.mix_fy".equals(defId) || "spotlight.for_you".equals(defId)
-                || "spotlight.language".equals(defId) || "spotlight.shelf_lists".equals(defId);
+                || "spotlight.language".equals(defId) || "spotlight.shelf_lists".equals(defId)
+                || "spotlight.games".equals(defId);
     }
 
     /** Total hidden items across Continue watching, For you, apps and streaming services. Pure. */
@@ -920,10 +921,10 @@ public class SettingsActivity extends Activity {
         return all;
     }
 
-    /** What this TV is and has, for search: "shield", "xgimi", and "hdmi" when it has HDMI inputs. */
+    /** What this TV is and has, for search: "shield", "xgimi", "hdmi" when it has HDMI inputs, "collections" with Nuvio's, "games" with VesperTV's. */
     private String device() {
         String kind = U.isShield() ? "shield" : U.isXgimi() ? "xgimi" : "";
-        return HomeActivity.hasHdmiInput(this) ? (kind + " hdmi").trim() : kind;
+        return (kind + (HomeActivity.hasHdmiInput(this) ? " hdmi" : "") + (Folders.any(this) ? " collections" : "") + (gamesHere() ? " games" : "")).trim();
     }
 
     private void openSearch(boolean voice) {
@@ -1687,7 +1688,11 @@ public class SettingsActivity extends Activity {
         // "Stremio add-ons" on screen
         action(SettingsIndex.ADDONS, this::addonsLabel, this::addonsMenu);
         action(SettingsIndex.SHELF_LISTS, this::shelfListsLabel, this::pickShelfLists);
+        if (gamesHere()) toggle(SettingsIndex.GAMES, U.P_GAMES, false); // 1.9.3
     }
+
+    /** VesperTV shares today's games with this TV; or they're switched on, so they can go off again. */
+    private boolean gamesHere() { return Games.here || prefs.getBoolean(U.P_GAMES, false); }
 
     /** Home & ambient: dock layout and its shelves, size, clock, weather and all four Ambient & screensaver settings (1.8.0). */
     private void buildLayoutWeather() {
@@ -1697,6 +1702,12 @@ public class SettingsActivity extends Activity {
         final View oneShelf = toggle(SettingsIndex.ONE_SHELF, U.P_ONE_SHELF, true); // 1.8.2: only with the dock, kept while it's off
         final View listShelves = toggle(SettingsIndex.LIST_SHELVES, U.P_LIST_SHELVES, false); // 1.9.2: only with one shelf at a time
         toggle(SettingsIndex.SERVICES, U.P_SERVICES, true); // 1.9.2: the whole shelf, GitHub #21
+        shelfOrderRow(); // 1.9.3
+        final View collections = !Folders.any(this) ? null : action(SettingsIndex.COLLECTIONS, () -> { // 1.9.3
+            Folders.Kept k = Folders.load(this);
+            return Tr.s(R.string.count_of_max, k.shown.size(), k.shelves.size());
+        }, () -> pickCollections(0));
+        boolChoice(SettingsIndex.SEE_ALL, U.P_SEE_ALL_FIRST, false, Tr.s(R.string.see_all_end), Tr.s(R.string.see_all_start)); // 1.9.3
         final View dockShape = choice(SettingsIndex.DOCK_SHAPE, U.P_DOCK_SHAPE, Dock.SQUARE, new int[] {Dock.SQUARE, Dock.ROUND, Dock.WIDE, Dock.PILL},
                 new String[] {Tr.s(R.string.dock_square), Tr.s(R.string.dock_round), Tr.s(R.string.dock_wide), Tr.s(R.string.dock_pill)}); // 1.9.2
         final View appsFirst = toggle(SettingsIndex.APPS_FIRST, U.P_APPS_FIRST, true);
@@ -1728,6 +1739,7 @@ public class SettingsActivity extends Activity {
             appsFirst.setVisibility(dockNow ? View.GONE : View.VISIBLE);
             oneShelf.setVisibility(dockNow ? View.VISIBLE : View.GONE);
             dockShape.setVisibility(dockNow ? View.VISIBLE : View.GONE);
+            if (collections != null) collections.setVisibility(dockNow ? View.VISIBLE : View.GONE);
             listShelves.setVisibility(dockNow && prefs.getBoolean(U.P_ONE_SHELF, true) ? View.VISIBLE : View.GONE);
             if (dockNow != dock) U.MAIN.post(() -> { // Large comes or goes
                 // another size first, while the switch still has the focus to come back to
@@ -1743,6 +1755,23 @@ public class SettingsActivity extends Activity {
         });
     }
 
+    /** Order of the rows (1.9.3): {@link ShelfStage#ORDERS} written out, by the names the rows have on Home. */
+    private void shelfOrderRow() {
+        int n = ShelfStage.ORDERS.length;
+        int[] values = new int[n];
+        String[] labels = new String[n];
+        for (int i = 0; i < n; i++) {
+            values[i] = i;
+            List<String> names = new ArrayList<>();
+            for (int shelf : ShelfStage.ORDERS[i]) {
+                names.add(shelf == ShelfStage.CONTINUE ? Tr.s(R.string.hm_cw) : shelf == ShelfStage.WATCHLIST ? Tr.s(R.string.hm_watchlist) : Tr.s(R.string.hm_services_short));
+            }
+            labels[i] = TextUtils.join("  \u00b7  ", names);
+        }
+        LinearLayout row = choice(SettingsIndex.SHELF_ORDER, U.P_SHELF_ORDER, 0, values, labels);
+        ((TextView) row.getChildAt(row.getChildCount() - 1)).setMaxWidth(U.s(320)); // all three names: other values stop at 220
+    }
+
     /** Apps & Live TV: player, Continue watching, Live TV and one collapsed Hidden items row (1.8.0). */
     private void buildSources() {
         section(Tr.s(R.string.sec_players));
@@ -1755,8 +1784,9 @@ public class SettingsActivity extends Activity {
         toggle(SettingsIndex.LIVE_HOME, U.P_LIVE_HOME, true);
         final View liveOpens = action(SettingsIndex.LIVE_OPENS, this::liveOpensLabel, this::pickLiveOpens); // 1.7.0
         action(SettingsIndex.GUIDE, null, () -> startActivity(new Intent(this, GuideActivity.class)));
-        // never shows the link itself: playlist links usually contain a login
-        final LinearLayout plRow = action(SettingsIndex.PLAYLIST.title(), playlistHelp(), this::playlistValue, this::playlistMenu);
+        // never shows the link itself: playlist links usually contain a login. One row for each playlist, and one to add the next (1.9.3)
+        final LinearLayout[] plRows = new LinearLayout[Playlist.ALL.length];
+        for (final Playlist p : Playlist.ALL) plRows[p.n - 1] = action(p.name(), playlistHelp(p), () -> playlistValue(p), () -> playlistMenu(p));
         final View nuvioLive = action(SettingsIndex.NUVIO_LIVE, null, this::installLiveTv);
         section(Tr.s(R.string.sec_hidden));
         action(SettingsIndex.HIDDEN_ITEMS, this::hiddenItemsLabel, this::openHiddenItemsMenu);
@@ -1765,11 +1795,15 @@ public class SettingsActivity extends Activity {
             show(liveOpens, prefs.getBoolean(U.P_LIVE_HOME, true));
             // both are for Vesper's own guide (1.9.1); a playlist that's set up keeps its row, the only place to take it off
             boolean ownGuide = Apps.liveTvApp(this) == null;
-            show(plRow, ownGuide || Playlist.configured(this));
+            boolean[] set = Playlist.which(this);
+            for (Playlist p : Playlist.ALL) {
+                LinearLayout row = plRows[p.n - 1];
+                show(row, set[p.n - 1] || ownGuide && Playlist.offered(set, p.n - 1));
+                String h = playlistHelp(p);
+                rowHelp.put(row, h);
+                if (row.hasFocus()) helpText.setText(h);
+            }
             show(nuvioLive, ownGuide);
-            String h = playlistHelp();
-            rowHelp.put(plRow, h);
-            if (plRow.hasFocus()) helpText.setText(h);
         });
     }
 
@@ -1893,7 +1927,7 @@ public class SettingsActivity extends Activity {
         final int first = lists ? 1 : 0; // where Reload now is
         glassMenu.show(a.name, use, opts, first + 1, which -> {
             if (lists && which == 0) {
-                pickShelfLists(Addons.firstHomeKey(this, a));
+                pickShelfLists(Addons.firstHomeKey(this, a), null);
                 return;
             }
             if (which == first) {
@@ -1957,7 +1991,7 @@ public class SettingsActivity extends Activity {
         });
     }
 
-    /** Film and series lists of your add-ons: tick up to three as sides of the Watchlist shelf (this profile). */
+    /** Film and series lists of your add-ons: tick up to ten as sides of the Watchlist shelf (this profile). */
     /** A picker waits for the add-ons to be read (a cold start); one press opens it once. */
     private boolean pickerWaiting;
 
@@ -1973,13 +2007,31 @@ public class SettingsActivity extends Activity {
         return true;
     }
 
-    private void pickShelfLists() {
-        pickShelfLists(null);
+    /** Which of your Nuvio collections show on Home (1.9.3, GitHub #21): a tick for each, and it stays open for the next. */
+    private void pickCollections(int focus) {
+        final Folders.Kept all = Folders.load(this);
+        if (all.shelves.isEmpty()) return; // taken away on the phone page meanwhile
+        String[] opts = new String[all.shelves.size() + 1];
+        for (int i = 0; i < all.shelves.size(); i++) {
+            Folders.Shelf s = all.shelves.get(i);
+            opts[i] = (s.hidden ? "" : "\u2713   ") + s.title + "  \u00b7  " + Tr.n(R.plurals.ps_col_folders, s.folders.size());
+        }
+        opts[all.shelves.size()] = Tr.s(R.string.done);
+        glassMenu.show(SettingsIndex.COLLECTIONS.title(), opts, Math.min(focus, opts.length - 1), which -> {
+            if (which >= all.shelves.size()) return;
+            Folders.show(this, all, which, all.shelves.get(which).hidden); // another file since: nothing changes, the list opens on that one
+            for (Runnable r : refreshers) r.run();
+            pickCollections(which);
+        });
     }
 
-    /** Opens the picker on every add-on's lists (never on part of them), focused on {@code focusKey} if it's there. */
-    private void pickShelfLists(final String focusKey) {
-        if (afterAddonsRead(() -> pickShelfLists(focusKey))) return;
+    private void pickShelfLists() {
+        pickShelfLists(null, null);
+    }
+
+    /** Opens the picker on every add-on's lists (never on part of them), focused on {@code focusKey} if it's there; {@code tell}: said over it. */
+    private void pickShelfLists(final String focusKey, final String tell) {
+        if (afterAddonsRead(() -> pickShelfLists(focusKey, tell))) return;
         final List<Addons.HomeList> all = Addons.homeLists(this);
         if (all.isEmpty()) {
             if (!Addons.any(this)) showPhoneSetup();
@@ -1989,6 +2041,7 @@ public class SettingsActivity extends Activity {
         int focus = 0;
         for (int i = 0; i < all.size(); i++) if (all.get(i).key.equals(focusKey)) focus = i;
         showShelfPicker(all, focus);
+        if (tell != null) say(tell, Toast.LENGTH_SHORT);
     }
 
     private void showShelfPicker(final List<Addons.HomeList> all, int focus) {
@@ -2015,21 +2068,17 @@ public class SettingsActivity extends Activity {
             if (kept == null) {
                 // the add-ons changed while the picker was open (added, reloaded, removed, restored), or aren't all
                 // read: nothing is ticked or dropped; the picker opens again on the lists as they are now
-                say(Tr.s(R.string.shelf_changed), Toast.LENGTH_SHORT);
-                pickShelfLists(k);
+                pickShelfLists(k, Tr.s(R.string.shelf_changed));
                 return;
             }
             now = kept;
-            if (now.contains(k)) {
-                now.remove(k);
-            } else if (now.size() >= Addons.MAX_SHELF) {
-                say(Tr.s(R.string.shelf_full, Addons.MAX_SHELF), Toast.LENGTH_SHORT);
-            } else {
-                now.add(k);
-            }
+            final boolean full = !now.contains(k) && now.size() >= Addons.MAX_SHELF;
+            if (now.contains(k)) now.remove(k);
+            else if (!full) now.add(k);
             Addons.saveShelf(this, now);
             for (Runnable r : refreshers) r.run();
             showShelfPicker(all, which); // stays open for the next tick
+            if (full) say(Tr.s(R.string.shelf_full, Addons.MAX_SHELF), Toast.LENGTH_SHORT); // after it: over the menu, not behind it (1.9.3)
         });
     }
 
@@ -2179,12 +2228,12 @@ public class SettingsActivity extends Activity {
             confirmRun(Tr.s(R.string.home_go_back_title),
                     recs ? Tr.s(R.string.home_go_back_recs) : Tr.s(R.string.home_go_back_text),
                     () -> googleHomeCommand(home, !homeTv.homeOn(home), recs,
-                            removeAccessibilityService(currentA11y(), pkg, cls))
+                            removeAccessibilityService(currentA11y(this), pkg, cls))
                             + "; am start -a android.intent.action.MAIN -c android.intent.category.HOME",
                     // Home really opens Google's screen now (not Vesper, Android's chooser or a fallback screen),
                     // and Google's is the home app again
                     () -> wentBackToGoogle(defaultHomeHere(), home, vesperChosenHome(),
-                            hasAccessibilityService(currentA11y(), pkg, cls)),
+                            hasAccessibilityService(currentA11y(this), pkg, cls)),
                     // Android 13+: debugging can need a computer there, and without Vesper's service Home opens the TV's own
                     // home screen anyway (seen on a Chromecast and on Android TV 14)
                     null, null, fireTv() || Build.VERSION.SDK_INT < 33 ? null : () -> glassMenu.confirm(Tr.s(R.string.home_go_back_title),
@@ -2195,7 +2244,7 @@ public class SettingsActivity extends Activity {
                     () -> {
                         String home = googleHomeHere();
                         return makeHomeCommand(pkg, pkgOf(home), Build.VERSION.SDK_INT >= 33,
-                                addAccessibilityService(currentA11y(), pkg, cls));
+                                addAccessibilityService(currentA11y(this), pkg, cls));
                     },
                     () -> madeVesperHome(vesperChosenHome(), vesperA11yOn()),
                     null,
@@ -2270,18 +2319,23 @@ public class SettingsActivity extends Activity {
         });
     }
 
-    private boolean vesperA11yOn() {
-        return hasAccessibilityService(currentA11y(), getPackageName(), getPackageName() + ".HomeButtonService") && a11yEnabled();
+    private boolean vesperA11yOn() { return serviceOn(this); }
+
+    private static boolean serviceOn(android.content.Context c) {
+        return hasAccessibilityService(currentA11y(c), c.getPackageName(), c.getPackageName() + ".HomeButtonService") && a11yEnabled(c);
     }
 
-    private int setupDoneCount() {
+    private int setupDoneCount() { return setupDone(this, prefs); }
+
+    /** How many of the four steps are done. Home asks too, for its setup card (1.9.3). */
+    static int setupDone(android.content.Context c, SharedPreferences prefs) {
         int n = 0;
         if (!TextUtils.isEmpty(prefs.getString("tmdb_key", ""))) n++;
-        if (vesperChosenHome()) n++;
-        if (homeButtonStepDone(vesperA11yOn(), fireTv())) n++;
+        if (chosenHome(c)) n++;
+        if (homeButtonStepDone(serviceOn(c), isFireTv(Build.MANUFACTURER, c.getPackageManager().hasSystemFeature("amazon.hardware.fire_tv")))) n++;
         // The permission itself, like the checklist row: the connection check runs in the background, so counting
         // connectionReady made Settings open on the checklist (and show it in the rail) before the check came back.
-        if (hasTvListingsPerm()) n++;
+        if (Opened.allowed(c)) n++;
         return n;
     }
 
@@ -3175,37 +3229,37 @@ public class SettingsActivity extends Activity {
         });
     }
 
-    /** "Reload now" is running on the playlist thread. */
-    private boolean plReloading;
-    /** What the last "Reload now" on this screen came to, shown under the row until you leave Settings. */
-    private String plNote;
+    /** The playlists whose "Reload now" is running on the playlist thread. */
+    private final java.util.Set<Playlist> plReloading = new java.util.HashSet<>();
+    /** What the last "Reload now" of each came to on this screen, shown under its row until you leave Settings. */
+    private final Map<Playlist, String> plNote = new HashMap<>();
 
     /** The playlist row's value: its size, "Reloading…", or a reload that failed (never any part of the link). */
-    private CharSequence playlistValue() {
-        if (!Playlist.configured(this)) return Tr.s(R.string.value_add);
-        if (plReloading) return Tr.s(R.string.pl_reloading);
-        if (!Playlist.lastError(this).isEmpty()) {
+    private CharSequence playlistValue(Playlist p) {
+        if (!p.configured(this)) return Tr.s(R.string.value_add);
+        if (plReloading.contains(p)) return Tr.s(R.string.pl_reloading);
+        if (!p.lastError(this).isEmpty()) {
             android.text.SpannableString sp = new android.text.SpannableString(Tr.s(R.string.pl_reload_failed_short));
             sp.setSpan(new android.text.style.ForegroundColorSpan(0xFFFFB25C), 0, sp.length(), 0);
             return sp;
         }
-        String sum = Playlist.summary(this);
+        String sum = p.summary(this);
         return sum.isEmpty() ? Tr.s(R.string.pl_not_loaded) : sum;
     }
 
     /** The help line under the playlist row: when it was updated, or why the last reload didn't work. */
-    private String playlistHelp() {
-        if (!Playlist.configured(this)) return SettingsIndex.PLAYLIST.help();
-        if (plReloading) return Tr.s(R.string.pl_reloading_help);
-        String err = Playlist.lastError(this), gErr = Playlist.lastGuideError(this);
+    private String playlistHelp(Playlist p) {
+        if (!p.configured(this)) return Playlist.any(this) ? Tr.s(R.string.pl_another_help, Tr.t(Playlist.NAME)) : SettingsIndex.PLAYLIST.help();
+        if (plReloading.contains(p)) return Tr.s(R.string.pl_reloading_help);
+        String err = p.lastError(this), gErr = p.lastGuideError(this), note = plNote.get(p);
         List<String> parts = new ArrayList<>();
-        if (plNote != null) parts.add(Tr.s(R.string.pl_note, plNote));
+        if (note != null) parts.add(Tr.s(R.string.pl_note, note));
         if (!err.isEmpty()) parts.add(Tr.s(R.string.pl_reload_failed_keep, err));
-        else if (plNote == null) {
-            long at = Playlist.updatedAt(this);
+        else if (note == null) {
+            long at = p.updatedAt(this);
             parts.add(at > 0 ? Tr.s(R.string.pl_updated, when(at)) : Tr.s(R.string.pl_loads_on_open));
         }
-        if (!gErr.isEmpty() && plNote == null) parts.add(Tr.s(R.string.pl_guide_error, gErr));
+        if (!gErr.isEmpty() && note == null) parts.add(Tr.s(R.string.pl_guide_error, gErr));
         parts.add(Tr.s(R.string.pl_change_link));
         return TextUtils.join(" ", parts);
     }
@@ -3222,36 +3276,36 @@ public class SettingsActivity extends Activity {
         return new java.text.SimpleDateFormat(day, java.util.Locale.getDefault()).format(ms) + " " + t.format(ms);
     }
 
-    private void playlistMenu() {
-        if (!Playlist.configured(this)) { showPhoneSetup(); return; }
-        final boolean ownGuide = !Playlist.guideUrl(this).isEmpty();
+    private void playlistMenu(final Playlist p) {
+        if (!p.configured(this)) { showPhoneSetup(); return; }
+        final boolean ownGuide = !p.guideUrl(this).isEmpty();
         final List<String> opts = new ArrayList<>();
         opts.add(Tr.s(R.string.reload_now));
         opts.add(Tr.s(R.string.pl_change_link_phone));
         if (ownGuide) opts.add(Tr.s(R.string.pl_own_guide));
         opts.add(Tr.s(R.string.remove_from_tv));
-        String sum = Playlist.summary(this);
-        long at = Playlist.updatedAt(this);
-        String sub = Playlist.lastError(this).isEmpty()
+        String sum = p.summary(this);
+        long at = p.updatedAt(this);
+        String sub = p.lastError(this).isEmpty()
                 ? (at > 0 ? dot(sum.isEmpty() ? Tr.s(R.string.pl_not_loaded) : sum, Tr.s(R.string.pl_updated_when, when(at)))
                         : sum.isEmpty() ? Tr.s(R.string.pl_not_loaded) : sum)
-                : Tr.s(R.string.pl_reload_failed, Playlist.lastError(this));
-        glassMenu.show(Tr.t(Playlist.NAME), sub, opts.toArray(new String[0]), opts.size() - 1, which -> {
+                : Tr.s(R.string.pl_reload_failed, p.lastError(this));
+        glassMenu.show(p.name(), sub, opts.toArray(new String[0]), opts.size() - 1, which -> {
             String o = opts.get(which);
             final android.content.Context app = getApplicationContext();
-            if (o.equals(Tr.s(R.string.reload_now))) reloadPlaylist();
+            if (o.equals(Tr.s(R.string.reload_now))) reloadPlaylist(p);
             else if (o.equals(Tr.s(R.string.pl_change_link_phone))) showPhoneSetup();
             else if (o.equals(Tr.s(R.string.pl_own_guide))) {
                 // drops just the separate guide link; the guide named inside the playlist loads in the background
-                Playlist.setGuideUrl(app, "");
+                p.setGuideUrl(app, "");
                 Playlist.refreshLater(app);
-                plNote = Tr.s(R.string.pl_using_own_guide);
+                plNote.put(p, Tr.s(R.string.pl_using_own_guide));
                 for (Runnable r : refreshers) r.run();
-            } else glassMenu.confirmDanger(Tr.s(R.string.pl_remove_title),
-                    Tr.s(R.string.pl_remove_text),
+            } else glassMenu.confirmDanger(Tr.s(R.string.remove_name_q, p.name()),
+                    Tr.s(R.string.pl_remove_text) + (Playlist.set(this).size() > 1 ? " " + Tr.s(R.string.pl_others_stay) : ""),
                     Tr.s(R.string.remove), () -> {
-                        Playlist.clear(app);
-                        plNote = null;
+                        p.clear(app);
+                        plNote.remove(p);
                         say(Tr.s(R.string.pl_removed), Toast.LENGTH_SHORT);
                         for (Runnable r : refreshers) r.run();
                     });
@@ -3259,23 +3313,24 @@ public class SettingsActivity extends Activity {
     }
 
     /** Reloads on the playlist thread; the row says "Reloading…" and then what came of it. */
-    private void reloadPlaylist() {
-        if (plReloading) return;
-        plReloading = true;
-        plNote = null;
+    private void reloadPlaylist(final Playlist p) {
+        if (!plReloading.add(p)) return;
+        plNote.remove(p);
         for (Runnable r : refreshers) r.run();
         final android.content.Context app = getApplicationContext();
+        final String was = p.id(app);
         Playlist.BG.execute(() -> {
             String msg;
             try {
-                msg = Tr.s(R.string.pl_reloaded_now, Playlist.reload(app));
+                msg = Tr.s(R.string.pl_reloaded_now, p.reload(app));
             } catch (Playlist.Failure f) {
-                msg = Playlist.lastError(app).isEmpty() ? Tr.s(R.string.pl_reload_failed, f.getMessage()) : null; // never contains the link
+                msg = p.lastError(app).isEmpty() ? Tr.s(R.string.pl_reload_failed, f.getMessage()) : null; // never contains the link
             }
             final String m = msg;
             U.MAIN.post(() -> {
-                plReloading = false;
-                plNote = m;
+                plReloading.remove(p);
+                if (m == null || !was.equals(p.id(app))) plNote.remove(p); // or removed or replaced meanwhile: this says nothing about the new one
+                else plNote.put(p, m);
                 if (!isFinishing() && !isDestroyed()) for (Runnable r : refreshers) r.run();
             });
         });
@@ -3610,8 +3665,7 @@ public class SettingsActivity extends Activity {
         say(leftOn, Toast.LENGTH_LONG); // after the window, so it can use the help bar; nothing when it's empty
         if (savedSomething && rebuilt()) return; // a restored backup can bring another interface size or finish
         if (savedSomething && !isFinishing() && !isDestroyed()) {
-            V.loadTheme(this);
-            V.artAccent = null;
+            themeAgain();
             accent = V.cinemaAccent();
             drawerGlass.setGlassTint(glassTint(peekActive));
             final View rf = phoneReturnFocus;
@@ -4204,7 +4258,7 @@ public class SettingsActivity extends Activity {
         @Override public String googleHome() { return googleHomeHere(); }
         @Override public boolean homeOn(String component) { return homeListed(component, homeScreens(0)); }
         @Override public boolean recommendations() { return installed(TVREC); }
-        @Override public String a11yServices() { return currentA11y(); }
+        @Override public String a11yServices() { return currentA11y(SettingsActivity.this); }
         @Override public String run(String command) { return AdbLocal.exec(getApplicationContext(), command); }
         @Override public String defaultHome() { return defaultHomeHere(); }
         @Override public void settle() {
@@ -4301,10 +4355,12 @@ public class SettingsActivity extends Activity {
     }
 
     /** Android opens Vesper for Home itself. See {@link #vesperChosenHome}: not the same on every TV. */
-    private boolean vesperIsHome() {
+    private boolean vesperIsHome() { return isHome(this); }
+
+    private static boolean isHome(android.content.Context c) {
         Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
-        android.content.pm.ResolveInfo r = getPackageManager().resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY);
-        return r != null && r.activityInfo != null && getPackageName().equals(r.activityInfo.packageName);
+        android.content.pm.ResolveInfo r = c.getPackageManager().resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY);
+        return r != null && r.activityInfo != null && c.getPackageName().equals(r.activityInfo.packageName);
     }
 
     /**
@@ -4313,15 +4369,17 @@ public class SettingsActivity extends Activity {
      * does), Android keeps opening that one whatever is chosen, so {@link #vesperIsHome} stays false there and
      * Vesper's Home button (Accessibility) catches the press instead.
      */
-    private boolean vesperChosenHome() {
-        if (vesperIsHome()) return true;
+    private boolean vesperChosenHome() { return chosenHome(this); }
+
+    private static boolean chosenHome(android.content.Context c) {
+        if (isHome(c)) return true;
         try {
             if (Build.VERSION.SDK_INT >= 29) {
-                RoleManager rm = (RoleManager) getSystemService(ROLE_SERVICE);
+                RoleManager rm = (RoleManager) c.getSystemService(ROLE_SERVICE);
                 return rm != null && rm.isRoleHeld(RoleManager.ROLE_HOME);
             }
             List<android.content.IntentFilter> filters = new ArrayList<>();
-            getPackageManager().getPreferredActivities(filters, new ArrayList<>(), getPackageName());
+            c.getPackageManager().getPreferredActivities(filters, new ArrayList<>(), c.getPackageName());
             for (android.content.IntentFilter f : filters) if (f.hasCategory(Intent.CATEGORY_HOME)) return true;
         } catch (Throwable ignored) {
             // not known: only what Android opens for Home, as before
@@ -4369,12 +4427,12 @@ public class SettingsActivity extends Activity {
         return googleHomeRestored(defaultHome, googleHome) && !chosenHome && !serviceListed;
     }
 
-    private String currentA11y() {
-        return Settings.Secure.getString(getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+    private static String currentA11y(android.content.Context c) {
+        return Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
     }
 
-    private boolean a11yEnabled() {
-        return Settings.Secure.getInt(getContentResolver(), Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1;
+    private static boolean a11yEnabled(android.content.Context c) {
+        return Settings.Secure.getInt(c.getContentResolver(), Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1;
     }
 
     private static final String OK_MARKER = "__VESPER_OK__";
@@ -4774,6 +4832,13 @@ public class SettingsActivity extends Activity {
         V.loadTheme(this);
         V.artAccent = null;
         takeAccent();
+    }
+
+    /** The theme as it's saved now. Home keeps the colour of the film that's there, unless the theme is another one (1.9.3). */
+    private void themeAgain() {
+        int was = V.themeAccent;
+        V.loadTheme(this);
+        if (V.themeAccent != was || !prefs.getBoolean("art_colours", true)) V.artAccent = null;
     }
 
     /** Gives all of Settings the colour of now: the artwork's, or the theme's. */
@@ -5327,8 +5392,7 @@ public class SettingsActivity extends Activity {
                     Tr.s(R.string.prof_delete_text, p.name),
                     Tr.s(R.string.prof_delete_yes), () -> {
                         Profiles.delete(this, p.id);
-                        V.loadTheme(this);
-                        V.artAccent = null;
+                        themeAgain();
                         accent = V.cinemaAccent();
                         drawerGlass.setGlassTint(glassTint(peekActive));
                         say(Tr.s(R.string.prof_deleted, p.name), Toast.LENGTH_SHORT);

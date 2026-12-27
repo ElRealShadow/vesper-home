@@ -675,6 +675,8 @@ final class IntroSky {
         /** The star on its way to the All apps button, and since when (uptime); null: it's in the sky. */
         private Way way;
         private long wayAt;
+        /** Only the sky: no star, no words (see {@link #picture}). */
+        private boolean bare;
         final View behind, flight;
         /** Below 1 with Night dim on: the star and what flies with it are above the sky's dark layer (see {@link Intro#show}). */
         float light = 1f;
@@ -737,6 +739,23 @@ final class IntroSky {
             ground.close();
             word.setTextSize(scene.wordSize);
             home.setTextSize(scene.homeSize);
+        }
+
+        /**
+         * The same sky as one still picture, without its star and words: behind Home while there's no key, so no film
+         * (1.9.3). After the welcome its stars are where they were. Any thread.
+         */
+        static android.graphics.Bitmap picture(Context c, int w, int h, boolean low) {
+            Sky s = new Sky(c, true, low, SKY_SEED); // reduced: every star as it is at rest
+            s.bare = true;
+            s.onSizeChanged(w, h, 0, 0);
+            s.scene.fill(s.frame, BUILT_MS);
+            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+            Canvas on = new Canvas(b);
+            on.drawRect(0, 0, w, h, s.skyPaint);
+            on.drawRect(0, h * 0.3f, w, h, s.glowPaint);
+            s.paint(on, s.scene, s.frame);
+            return b;
         }
 
         /** The clock starts at the first picture, so a slow start of the TV doesn't eat the opening (1.9.1). */
@@ -825,7 +844,7 @@ final class IntroSky {
                 if (a <= 0.01f || k <= 0f) continue;
                 drawColourStar(c, s.sx[i], s.sy[i], s.sr[i] * k, HUES[s.sHue[i]], hueGlow[s.sHue[i]], s.sStyle[i], a, 1f);
             }
-            if (way == null) {
+            if (way == null && !bare) {
                 paintMark(c, s, f);
                 paintWords(c, s, f, 1f);
             }

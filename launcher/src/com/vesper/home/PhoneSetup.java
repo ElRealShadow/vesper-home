@@ -554,7 +554,7 @@ final class PhoneSetup {
         List<String> cleared = new ArrayList<>();
         List<String> errors = new ArrayList<>();
         List<String> notes = new ArrayList<>();
-        boolean tmdbSaved = false, playlistSaved = false, playlistFailed = false, guideSaved = false;
+        boolean tmdbSaved = false;
 
         if (o.has("tmdb")) {
             String v = cleanTmdbKey(o.optString("tmdb", ""));
@@ -589,57 +589,9 @@ final class PhoneSetup {
                 }
             }
         }
-        // Your own playlist. Blank keeps the saved one (it's never sent back to the page); remove it on the TV.
-        if (o.has("playlist")) {
-            String raw = o.optString("playlist", "").trim();
-            if (!raw.isEmpty()) {
-                String norm = PlaylistParser.normalizeUrl(raw);
-                if (norm == null || norm.isEmpty()) {
-                    errors.add(Tr.s(R.string.ps_err_pl_url));
-                    playlistFailed = true;
-                } else {
-                    try {
-                        int n = Playlist.save(app, norm);
-                        updated.add(Tr.n(R.plurals.ps_f_playlist_n, n));
-                        playlistSaved = true;
-                    } catch (Playlist.Failure f) {
-                        // never contains the link
-                        if (f.temporary) {
-                            Playlist.saveUnchecked(app, norm);
-                            updated.add(Tr.s(R.string.ps_f_playlist));
-                            playlistSaved = true;
-                            notes.add(Tr.s(R.string.ps_pl_later, Tr.lowerFirst(f.getMessage())));
-                        } else {
-                            errors.add(Tr.s(R.string.ps_pl_failed, Tr.lowerFirst(f.getMessage())));
-                            playlistFailed = true;
-                        }
-                    }
-                }
-            }
-        }
-        // "Use the playlist's own guide": drops just the separate guide link
-        if (o.optBoolean("xmltv_clear", false) && !Playlist.guideUrl(app).isEmpty()) {
-            Playlist.setGuideUrl(app, "");
-            cleared.add(Tr.s(R.string.ps_f_guide));
-        }
-        if (o.has("xmltv")) {
-            String raw = o.optString("xmltv", "").trim();
-            if (!raw.isEmpty()) {
-                String norm = PlaylistParser.normalizeUrl(raw);
-                if (norm == null || norm.isEmpty()) {
-                    errors.add(Tr.s(R.string.ps_err_guide_url));
-                } else if (playlistFailed) {
-                    // it goes with the new playlist, not with the one that's still saved
-                    errors.add(Tr.s(R.string.ps_err_guide_with));
-                } else if (!Playlist.configured(app) && !playlistSaved) {
-                    errors.add(Tr.s(R.string.ps_err_guide_first));
-                } else {
-                    if (!norm.equals(Playlist.guideUrl(app))) Playlist.setGuideUrl(app, norm);
-                    updated.add(Tr.s(R.string.ps_f_guide));
-                    guideSaved = true;
-                }
-            }
-        }
+        // Your own playlists, each with its guide link. Blank keeps the saved one (it's never sent back to the page); remove it on the TV.
+        final boolean[] plSaved = new boolean[Playlist.ALL.length], guideSaved = new boolean[Playlist.ALL.length];
+        for (Playlist p : Playlist.ALL) savePlaylist(o, p, plSaved, guideSaved, updated, cleared, errors, notes);
         // A Stremio add-on (its own button on the page). Its manifest is read first: only an add-on Vesper can use is
         // saved. Like a playlist link, the link is never sent back to the page.
         if (o.has("addon")) {
@@ -714,9 +666,7 @@ final class PhoneSetup {
                     .put("ok", false)
                     .put("saved", 0)
                     .put("tmdb_saved", tmdbSaved)
-                    .put("pl_saved", playlistSaved)
-                    .put("xmltv_saved", guideSaved)
-                    .put("error", TextUtils.join(" ", errors)));
+                    .put("error", TextUtils.join(" ", errors)), plSaved, guideSaved);
             sendJson(out, 400, resp.toString());
             return;
         }
@@ -724,9 +674,7 @@ final class PhoneSetup {
         JSONObject resp = playlistState(new JSONObject()
                 .put("ok", true)
                 .put("saved", changeCount)
-                .put("tmdb_saved", tmdbSaved)
-                .put("pl_saved", playlistSaved)
-                .put("xmltv_saved", guideSaved));
+                .put("tmdb_saved", tmdbSaved), plSaved, guideSaved);
         if (!errors.isEmpty()) {
             // some fields saved, some not: one calm note instead of a red error that hides what did save
             resp.put("partial", true);
@@ -741,20 +689,82 @@ final class PhoneSetup {
         sendJson(out, 200, resp.toString());
     }
 
+    /** More than one playlist is set or being added: then a message says which one it's about. */
+    private boolean several(JSONObject o) {
+        for (Playlist p : Playlist.ALL) if (p.n > 1 && (p.configured(app) || !o.optString("playlist" + p.n, "").trim().isEmpty())) return true;
+        return false;
+    }
+
+    /** What one playlist's fields say: a new link (tried first), a guide link that goes with it, or its own guide again. */
+    private void savePlaylist(JSONObject o, Playlist p, boolean[] plSaved, boolean[] guideSaved,
+            List<String> updated, List<String> cleared, List<String> errors, List<String> notes) {
+        String no = p.n == 1 ? "" : String.valueOf(p.n); // playlist, xmltv; playlist2, xmltv2 ...
+        // which one a message is about, once there can be doubt
+        String who = p.n == 1 && !several(o) ? "" : p.name() + ": ";
+        String link = o.optString("playlist" + no, "").trim(), guide = o.optString("xmltv" + no, "").trim();
+        boolean failed = false;
+        if (!link.isEmpty()) {
+            String norm = PlaylistParser.normalizeUrl(link);
+            if (norm == null || norm.isEmpty()) {
+                errors.add(who + Tr.s(R.string.ps_err_pl_url));
+                failed = true;
+            } else {
+                try {
+                    int n = p.save(app, norm);
+                    updated.add(p.name() + " (" + Tr.n(R.plurals.pl_channels, n) + ")");
+                    plSaved[p.n - 1] = true;
+                } catch (Playlist.Failure f) {
+                    // never contains the link
+                    if (f.temporary) {
+                        p.saveUnchecked(app, norm);
+                        updated.add(p.name());
+                        plSaved[p.n - 1] = true;
+                        notes.add(who + Tr.s(R.string.ps_pl_later, Tr.lowerFirst(f.getMessage())));
+                    } else {
+                        errors.add(who + Tr.s(R.string.ps_pl_failed, Tr.lowerFirst(f.getMessage())));
+                        failed = true;
+                    }
+                }
+            }
+        }
+        // "Use the playlist's own guide": drops just the separate guide link
+        if (o.optInt("xmltv_clear", 0) == p.n && !p.guideUrl(app).isEmpty()) {
+            p.setGuideUrl(app, "");
+            cleared.add(who + Tr.s(R.string.ps_f_guide));
+        }
+        if (!guide.isEmpty()) {
+            String norm = PlaylistParser.normalizeUrl(guide);
+            if (norm == null || norm.isEmpty()) {
+                errors.add(who + Tr.s(R.string.ps_err_guide_url));
+            } else if (failed) {
+                // it goes with the new playlist, not with the one that's still saved
+                errors.add(who + Tr.s(R.string.ps_err_guide_with));
+            } else if (!p.configured(app)) {
+                errors.add(who + Tr.s(R.string.ps_err_guide_first));
+            } else {
+                if (!norm.equals(p.guideUrl(app))) p.setGuideUrl(app, norm);
+                updated.add(who + Tr.s(R.string.ps_f_guide));
+                guideSaved[p.n - 1] = true;
+            }
+        }
+    }
+
     /**
-     * What the page shows about the playlist after a save (whether one and a guide link are set, and its size) and
-     * the add-ons on the TV (names and what they're used for; never their links).
+     * What the page shows about the playlists after a save (whether each and its guide link are set, its size, and what
+     * was just saved) and the add-ons on the TV (names and what they're used for; never their links).
      */
-    private JSONObject playlistState(JSONObject o) throws org.json.JSONException {
+    private JSONObject playlistState(JSONObject o, boolean[] plSaved, boolean[] guideSaved) throws org.json.JSONException {
         JSONArray addons = new JSONArray();
         for (Addons.Addon a : Addons.list(app)) {
             Stremio.Manifest m = Addons.manifest(app, a);
             addons.put(new JSONObject().put("n", a.name).put("u", m == null ? "" : Addons.uses(m)));
         }
-        return o.put("pl_set", Playlist.configured(app))
-                .put("pl_label", Playlist.label(app))
-                .put("xmltv_set", !Playlist.guideUrl(app).isEmpty())
-                .put("addons", addons);
+        JSONArray pls = new JSONArray();
+        for (Playlist p : Playlist.ALL) {
+            pls.put(new JSONObject().put("set", p.configured(app)).put("label", p.label(app)).put("guide", !p.guideUrl(app).isEmpty())
+                    .put("saved", plSaved[p.n - 1]).put("gsaved", guideSaved[p.n - 1]));
+        }
+        return o.put("pls", pls).put("addons", addons);
     }
 
     /** The add-ons on the TV for the page (names only), escaped. */
@@ -932,9 +942,37 @@ final class PhoneSetup {
         String nextId = escHtml(p.getString("nextdns_id", ""));
         String weatherCity = p.getBoolean("wx_manual", false) ? escHtml(p.getString("wx_city", "")) : "";
         // Playlist and guide links often hold a login: never put them back into the page, only say they're saved.
-        boolean plSet = Playlist.configured(app), guideSet = !Playlist.guideUrl(app).isEmpty();
-        return page(token, tmdbHint, liveTv, nextId, weatherCity, plSet, guideSet, Playlist.label(app), addonListHtml(), HomeUnlock.card(app),
+        String[] pls = new String[Playlist.ALL.length];
+        boolean[] guides = new boolean[pls.length];
+        for (Playlist pl : Playlist.ALL) {
+            if (pl.configured(app)) pls[pl.n - 1] = pl.label(app);
+            guides[pl.n - 1] = !pl.guideUrl(app).isEmpty();
+        }
+        return page(token, tmdbHint, liveTv, nextId, weatherCity, pls, guides, addonListHtml(), HomeUnlock.card(app),
                 Folders.state(Folders.load(app)));
+    }
+
+    /**
+     * One playlist's link and guide link, with a mark for what's saved. The links themselves are never here. The next one
+     * shows once the one before it is saved: the page's script shows and hides them as {@link Playlist#offered} says.
+     */
+    private static String playlistFields(int i, String label, boolean guide, boolean shown) {
+        int n = i + 1;
+        boolean set = label != null;
+        String saved = "\u2713 " + Tr.s(R.string.ps_saved);
+        return "<div id=plw" + n + (shown ? "" : " style='display:none'") + "><label>"
+                + html(n == 1 ? Tr.s(R.string.ps_pl_label) : Playlist.ALL[i].name()) + "<span id=plb" + n + " class=ok" + (set ? "" : " style='display:none'") + ">"
+                + escHtml(set ? saved + (label.isEmpty() ? "" : " \u00b7 " + label) : "") + "</span></label>"
+                + "<input id=pl" + n + " type=text autocomplete=off autocapitalize=none autocorrect=off spellcheck=false oninput='guideField(" + n + ")' placeholder='"
+                + escHtml(set ? Tr.s(R.string.ps_replace) : Tr.s(R.string.ps_pl_example)) + "'>"
+                + (n > 1 ? "" : "<div class=hint>" + html(Tr.s(R.string.ps_pl_hint)) + "</div>")
+                + "<label>" + html(Tr.s(R.string.ps_guide_label)) + "<span id=xb" + n + " class=ok" + (guide ? "" : " style='display:none'") + ">"
+                + escHtml(saved) + "</span></label>"
+                + "<input id=xmltv" + n + " type=text autocomplete=off autocapitalize=none autocorrect=off spellcheck=false placeholder='"
+                + escHtml(guide ? Tr.s(R.string.ps_replace) : set ? Tr.s(R.string.ps_guide_example) : Tr.s(R.string.ps_guide_first)) + "'" + (set ? "" : " disabled") + ">"
+                + (n > 1 ? "" : "<div class=hint>" + html(Tr.s(R.string.ps_guide_hint)) + "</div>")
+                + "<div id=xcw" + n + " style='margin-top:8px" + (guide ? "" : ";display:none") + "'>"
+                + "<button class=ghost type=button onclick='clearGuide(" + n + ")'>" + html(Tr.s(R.string.ps_guide_own)) + "</button></div></div>";
     }
 
     static final String TMDB_KEYS = "https://www.themoviedb.org/settings/api";
@@ -943,17 +981,24 @@ final class PhoneSetup {
     /**
      * The setup page (1.7.0: in the language of Vesper's texts). Every text is made safe for HTML, or for the script in
      * T; links and bold names go in where a text has a placeholder for them, so no translation carries markup.
-     * {@code liveTv}, {@code nextId} and {@code weatherCity} come escaped; {@code addonsHtml} and {@code homeCard} are
+     * {@code pls}: each playlist's size ("" when it isn't loaded yet), null for one that isn't set; {@code guides}:
+     * whether it has a guide link. {@code liveTv}, {@code nextId} and {@code weatherCity} come escaped; {@code addonsHtml} and {@code homeCard} are
      * markup; {@code collections} is plain text ("" without any). Plain Java, so the checks build it.
      */
-    static String page(String token, String tmdbHint, String liveTv, String nextId, String weatherCity, boolean plSet,
-            boolean guideSet, String plLabel, String addonsHtml, String homeCard, String collections) {
-        String plHint = plSet ? Tr.s(R.string.ps_replace) : Tr.s(R.string.ps_pl_example);
-        String guideHint = guideSet ? Tr.s(R.string.ps_replace) : plSet ? Tr.s(R.string.ps_guide_example) : Tr.s(R.string.ps_guide_first);
-        boolean advOpen = !liveTv.isEmpty() || !nextId.isEmpty() || plSet;
+    static String page(String token, String tmdbHint, String liveTv, String nextId, String weatherCity, String[] pls,
+            boolean[] guides, String addonsHtml, String homeCard, String collections) {
+        boolean advOpen = !liveTv.isEmpty() || !nextId.isEmpty();
+        StringBuilder plFields = new StringBuilder(), plState = new StringBuilder();
+        boolean[] set = new boolean[pls.length];
+        for (int i = 0; i < pls.length; i++) {
+            set[i] = pls[i] != null;
+            advOpen |= set[i];
+            plState.append(i == 0 ? "" : ",").append("{set:").append(set[i]).append(",label:").append(js(set[i] ? pls[i] : ""))
+                    .append(",guide:").append(guides[i]).append('}');
+        }
+        for (int i = 0; i < pls.length; i++) plFields.append(playlistFields(i, pls[i], guides[i], Playlist.offered(set, i)));
         String base = "/" + token;
         String getKey = link(TMDB_KEYS, Tr.s(R.string.ps_get_key));
-        String saved = "\u2713 " + Tr.s(R.string.ps_saved);
         return "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
                 + "<title>" + escHtml(Tr.s(R.string.ps_page_title)) + "</title><style>"
                 + "body{margin:0;background:#0b0f18;color:#f3f5fa;font-family:-apple-system,BlinkMacSystemFont,sans-serif;padding:20px 16px 48px}"
@@ -977,6 +1022,7 @@ final class PhoneSetup {
                 + ".msg.warn{color:#ffcf8a;background:rgba(255,179,107,.10);border:1px solid rgba(255,179,107,.28);border-radius:10px;padding:10px 12px}"
                 + ".ok{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;background:rgba(139,226,155,.16);color:#8be29b;margin-left:8px;vertical-align:1px}"
                 + "input:disabled{opacity:.5;border-style:dashed}"
+                + "#plw2,#plw3,#plw3+label{border-top:1px solid rgba(255,255,255,.12);margin-top:18px;padding-top:4px}#plw3+label{padding-top:16px}"
                 + ".rmsg{font-size:12px;color:#8be29b;margin-top:2px;line-height:1.35}.rmsg.err{color:#ff8686}"
                 + ".app{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid rgba(255,255,255,.08)}"
                 + ".app:first-child{border-top:0}.app img{width:42px;height:42px;border-radius:10px;background:#161c2a;object-fit:contain}"
@@ -1012,17 +1058,7 @@ final class PhoneSetup {
                 + "<input id=livetv type=text autocomplete=off autocapitalize=none autocorrect=off spellcheck=false value='" + liveTv
                 + "' placeholder='your-worker.workers.dev'>"
                 + "<div class=hint>" + html(Tr.s(R.string.ps_livetv_hint, MARK1), link(LIVE_TV_GUIDE, Tr.s(R.string.ps_setup_guide))) + "</div>"
-                + "<label>" + html(Tr.s(R.string.ps_pl_label)) + "<span id=plb class=ok" + (plSet ? "" : " style='display:none'") + ">"
-                + escHtml(plSet ? saved + (plLabel.isEmpty() ? "" : " \u00b7 " + plLabel) : "") + "</span></label>"
-                + "<input id=pl type=text autocomplete=off autocapitalize=none autocorrect=off spellcheck=false placeholder='" + escHtml(plHint) + "'>"
-                + "<div class=hint>" + html(Tr.s(R.string.ps_pl_hint)) + "</div>"
-                + "<label>" + html(Tr.s(R.string.ps_guide_label)) + "<span id=xb class=ok" + (guideSet ? "" : " style='display:none'") + ">"
-                + escHtml(saved) + "</span></label>"
-                + "<input id=xmltv type=text autocomplete=off autocapitalize=none autocorrect=off spellcheck=false placeholder='" + escHtml(guideHint) + "'"
-                + (plSet ? "" : " disabled") + ">"
-                + "<div class=hint>" + html(Tr.s(R.string.ps_guide_hint)) + "</div>"
-                + "<div id=xcw style='margin-top:8px" + (guideSet ? "" : ";display:none") + "'>"
-                + "<button class=ghost type=button onclick='clearGuide()'>" + html(Tr.s(R.string.ps_guide_own)) + "</button></div>"
+                + plFields
                 + "<label>" + html(Tr.s(R.string.ps_nextdns_label)) + "</label>"
                 + "<input id=ndid type=text autocomplete=off autocapitalize=none autocorrect=off spellcheck=false value='" + nextId + "' placeholder='"
                 + html(Tr.s(R.string.ps_nextdns_example)) + "'>"
@@ -1092,8 +1128,8 @@ final class PhoneSetup {
                 + "</div><script>"
                 + "const B='" + base + "';"
                 + "const T=" + scriptTexts() + ";"
-                + "let plSet=" + plSet + ";"
-                // The rest never changes: one piece of markup (so the texts check passes over it), sharing B, T and plSet.
+                + "let P=[" + plState + "];"
+                // The rest never changes: one piece of markup (so the texts check passes over it), sharing B, T and P.
                 + "</script><script>"
                 // fills a text's %s, %d, %1$s\u2026 the way Android does
                 + "function f(t){const a=arguments;let i=0;return t.replace(/%(?:(\\d)\\$)?([sd])/g,(m,n)=>String(a[n?+n:++i]));}"
@@ -1106,16 +1142,18 @@ final class PhoneSetup {
                 + "const d=await r.json();aoState(d);if(!r.ok){m.className='msg err';m.textContent=d.error||T.failed;return;}"
                 + "ao.value='';m.textContent=d.note||T.addedDone;}catch(e){m.className='msg err';m.textContent=T.noTv;}"
                 + "finally{btn.disabled=false;btn.style.opacity='';}}"
-                + "function plState(d){aoState(d);if(d.pl_set===undefined)return;plSet=d.pl_set;"
-                + "plb.textContent=d.pl_set?'\u2713 '+T.saved+(d.pl_label?' \u00b7 '+d.pl_label:''):'';plb.style.display=d.pl_set?'':'none';"
-                + "pl.placeholder=d.pl_set?T.replace:T.plExample;"
-                + "xb.style.display=d.xmltv_set?'':'none';xcw.style.display=d.xmltv_set?'':'none';guideField();"
-                + "if(d.xmltv_set)xmltv.placeholder=T.replace;}"
+                + "function E(n,i){return document.getElementById(n+i);}"
+                + "function plState(d){aoState(d);if(!d.pls)return;P=d.pls;let free=1;P.forEach((p,k)=>{const i=k+1;"
+                + "E('plw',i).style.display=p.set||free?'':'none';if(!p.set)free=0;"
+                + "if(p.saved)E('pl',i).value='';if(p.gsaved)E('xmltv',i).value='';"
+                + "E('plb',i).textContent=p.set?'\u2713 '+T.saved+(p.label?' \u00b7 '+p.label:''):'';E('plb',i).style.display=p.set?'':'none';"
+                + "E('pl',i).placeholder=p.set?T.replace:T.plExample;"
+                + "E('xb',i).style.display=E('xcw',i).style.display=p.guide?'':'none';guideField(i);});}"
                 // the guide link goes with a playlist: usable once one is saved or being pasted
-                + "function guideField(){xmltv.disabled=!plSet&&!pl.value.trim();"
-                + "if(xb.style.display==='none')xmltv.placeholder=xmltv.disabled?T.guideFirst:T.guideExample;}"
-                + "async function clearGuide(){const m=document.getElementById('cmsg');m.className='msg';m.textContent=T.saving;"
-                + "try{const r=await fetch(B+'/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({xmltv_clear:true})});"
+                + "function guideField(i){const p=P[i-1],x=E('xmltv',i);x.disabled=!p.set&&!E('pl',i).value.trim();"
+                + "x.placeholder=p.guide?T.replace:x.disabled?T.guideFirst:T.guideExample;}"
+                + "async function clearGuide(i){const m=document.getElementById('cmsg');m.className='msg';m.textContent=T.saving;"
+                + "try{const r=await fetch(B+'/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({xmltv_clear:i})});"
                 + "const d=await r.json();plState(d);if(!r.ok){m.className='msg err';m.textContent=d.error||T.failed;return;}"
                 + "m.textContent=T.ownGuide;}"
                 + "catch(e){m.className='msg err';m.textContent=T.noTv;}}"
@@ -1123,11 +1161,12 @@ final class PhoneSetup {
                 + "const m=document.getElementById('cmsg'),btn=document.getElementById('savebtn');"
                 + "if(btn.disabled)return;btn.disabled=true;btn.style.opacity='.6';"
                 + "m.className='msg';m.textContent=T.saving;"
-                + "const body={tmdb:tmdb.value,weather_city:wcity.value,livetv:livetv.value,playlist:pl.value,xmltv:xmltv.value,nextdns_id:ndid.value};"
-                + "if(pl.value.trim())m.textContent=T.checkingPl;"
+                + "const body={tmdb:tmdb.value,weather_city:wcity.value,livetv:livetv.value,nextdns_id:ndid.value};"
+                + "P.forEach((p,k)=>{const i=k+1,no=k?i:'';body['playlist'+no]=E('pl',i).value;body['xmltv'+no]=E('xmltv',i).value;"
+                + "if(E('pl',i).value.trim())m.textContent=T.checkingPl;});"
                 + "try{const r=await fetch(B+'/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});"
                 + "const d=await r.json();if(d.tmdb_saved)tmdb.value='';"
-                + "if(d.pl_saved)pl.value='';if(d.xmltv_saved)xmltv.value='';plState(d);"
+                + "plState(d);"
                 + "if(!r.ok){m.className='msg err';m.textContent=d.error||T.failed;return;}"
                 + "if(d.partial){m.className='msg warn';m.textContent=d.warn;return;}"
                 + "m.textContent=d.note||T.savedDone;}catch(e){m.className='msg err';m.textContent=T.noTv;}"
@@ -1237,7 +1276,7 @@ final class PhoneSetup {
                 + "async function restoreBackup(file){if(!file)return;const m=document.getElementById('bkmsg');"
                 + "if(!confirm(T.restoreAsk))return;"
                 + "let txt;try{txt=await file.text();}catch(e){m.className='msg err';m.textContent=T.fileUnreadable;return;}"
-                + "let sealed=false;try{sealed=!!JSON.parse(txt).sealed;}catch(e){}"
+                + "let sealed=false;try{const o=JSON.parse(txt);sealed=!!(o.sealed||o.sealedMore);}catch(e){}"
                 + "if(sealed){askPass(txt,T.locked);return;}"
                 + "sendRestore(txt,txt);}"
                 + "function askPass(txt,msg){sealedTxt=txt;const m=document.getElementById('bkmsg');m.className='msg';m.textContent=msg;"
@@ -1282,7 +1321,7 @@ final class PhoneSetup {
                 + "loadWps();m.className=err?'msg err':'msg';"
                 + "m.textContent=(ok?T.wpAdded[Math.min(ok,T.wpAdded.length)-1]:'')+(err?(ok?' ':'')+err:'')"
                 + "+(ok&&!err?' '+T.wpTurnOn:'');}"
-                + "pl.addEventListener('input',guideField);loadProfiles();loadApps();loadWps();</script></body></html>";
+                + "loadProfiles();loadApps();loadWps();</script></body></html>";
     }
 
     /** Stand-ins Tr fills in for markup, so a text can be made safe for HTML first: see html. */

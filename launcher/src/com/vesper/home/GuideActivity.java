@@ -29,6 +29,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
@@ -36,6 +37,7 @@ import java.io.FileOutputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.text.Normalizer;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -46,6 +48,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * Full-screen TV guide for the Nuvio Live TV addon: a TiviMate-style grid (channels down the side,
@@ -101,8 +105,8 @@ public class GuideActivity extends Activity {
         final long startSec, endSec;
         /** "cc:id" of the channel on now, its stream links, and up to three other live channels as {name, logo}. */
         String chKey;
-        /** For a channel from your playlist: {@link Playlist#id} of that playlist, so Home can tell it was removed. */
-        String plId;
+        /** For your playlists: the ones it was made from, each with its {@link Playlist#id}. */
+        final Map<Playlist, String> lists = new HashMap<>();
         JSONArray streams;
         final List<String[]> others = new ArrayList<>();
 
@@ -114,6 +118,12 @@ public class GuideActivity extends Activity {
             this.alsoLive = alsoLive;
             this.startSec = startSec;
             this.endSec = endSec;
+        }
+
+        /** One of those playlists was removed or replaced since: the channel on now may be from it, or one of the others. */
+        boolean gone(Context c) {
+            for (Map.Entry<Playlist, String> e : lists.entrySet()) if (!e.getValue().equals(e.getKey().id(c))) return true;
+            return false;
         }
 
         boolean isCurrent() {
@@ -162,40 +172,16 @@ public class GuideActivity extends Activity {
     static LiveNow loadOnNow(Context c) {
         try {
             SharedPreferences p = U.prefs(c);
-            // the guide was last on your playlist: what's on there (nothing when it has no guide)
-            if (Playlist.CC.equals(p.getString(P_CC, null)) && Playlist.configured(c)) return playlistOnNow(c, p);
+            // the guide was last on My playlist: what's on there (nothing when it has no guide)
+            if (Playlist.CC.equals(p.getString(P_CC, null)) && Playlist.any(c)) return playlistOnNow(c, p);
             String cc = firstCountry(c);
             // the guide was last on a Stremio add-on: its schedules come one channel at a time, so Home shows the
             // plain Live TV tile (or your Live TV addon's first country)
             if (TextUtils.isEmpty(cc) && Addons.isTvCc(p.getString(P_CC, null))) return null;
             if (TextUtils.isEmpty(cc)) cc = p.getString(P_CC, null);
             if (TextUtils.isEmpty(cc) || Playlist.CC.equals(cc)) cc = "in";
-            File fc = new File(c.getCacheDir(), "guide_c_" + cc + ".json");
-            File fn = new File(c.getCacheDir(), "guide_now_" + cc + ".json");
             long nowMs = System.currentTimeMillis();
-            String chJson = null, nowJson = null;
-            if (fc.exists() && nowMs - fc.lastModified() < 12L * 3600_000L) {
-                chJson = new String(Files.readAllBytes(fc.toPath()), StandardCharsets.UTF_8);
-            }
-            if (fn.exists() && nowMs - fn.lastModified() < 10L * 60_000L) {
-                nowJson = new String(Files.readAllBytes(fn.toPath()), StandardCharsets.UTF_8);
-            }
-            if (TextUtils.isEmpty(chJson)) {
-                try {
-                    chJson = Http.get(RAW + "c/" + cc + ".json");
-                    if (!TextUtils.isEmpty(chJson)) write(fc, chJson);
-                } catch (Throwable ignored) {
-                    if (fc.exists()) chJson = new String(Files.readAllBytes(fc.toPath()), StandardCharsets.UTF_8);
-                }
-            }
-            if (TextUtils.isEmpty(nowJson)) {
-                try {
-                    nowJson = Http.get(RAW + "now/" + cc + ".json");
-                    if (!TextUtils.isEmpty(nowJson)) write(fn, nowJson);
-                } catch (Throwable ignored) {
-                    if (fn.exists()) nowJson = new String(Files.readAllBytes(fn.toPath()), StandardCharsets.UTF_8);
-                }
-            }
+            String chJson = countryList(c, "c", cc, CHANNELS_MS), nowJson = countryList(c, "now", cc, NOW_MS);
             if (TextUtils.isEmpty(chJson) || TextUtils.isEmpty(nowJson)) return null;
 
             JSONArray a = new JSONArray(chJson);
@@ -265,53 +251,89 @@ public class GuideActivity extends Activity {
         }
     }
 
+    /** How long Home and Favourites go by a country's saved channels, and by what's on there. */
+    private static final long CHANNELS_MS = 12L * 3600_000L, NOW_MS = 10L * 60_000L;
+
+    /** One of a country's two lists, "c" (its channels) or "now" (what's on): the saved copy while it's young enough, else a new one, or the old one when that fails. */
+    private static String countryList(Context c, String kind, String cc, long freshMs) {
+        String s = freshList(c, kind, cc, freshMs);
+        if (!TextUtils.isEmpty(s)) return s;
+        try {
+            s = Http.get(RAW + kind + "/" + cc + ".json");
+            if (!TextUtils.isEmpty(s)) { write(listFile(c, kind, cc), s); return s; }
+        } catch (Throwable ignored) {}
+        return freshList(c, kind, cc, Long.MAX_VALUE);
+    }
+
+    /** Its saved copy, when that's younger than {@code freshMs}; else null. */
+    private static String freshList(Context c, String kind, String cc, long freshMs) {
+        if (!fresh(c, kind, cc, freshMs)) return null;
+        try {
+            return new String(Files.readAllBytes(listFile(c, kind, cc).toPath()), StandardCharsets.UTF_8);
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    private static boolean fresh(Context c, String kind, String cc, long freshMs) {
+        File f = listFile(c, kind, cc);
+        return f.exists() && System.currentTimeMillis() - f.lastModified() < freshMs;
+    }
+
+    private static File listFile(Context c, String kind, String cc) { return new File(c.getCacheDir(), "guide_" + kind + "_" + cc + ".json"); }
+
     /**
-     * "On now" from your playlist and its guide; null (Home shows the plain Live TV tile) when nothing has a listing.
+     * "On now" from your playlists and their guides; null (Home shows the plain Live TV tile) when nothing has a listing.
      * Reads only what's saved: a day-old list or guide is downloaded on the playlist thread, for next time.
      */
     private static LiveNow playlistOnNow(Context c, SharedPreferences p) {
-        String plId = Playlist.id(c);
-        PlaylistParser.Result r = Playlist.cached(c);
-        Playlist.refreshLater(c);
-        if (r == null) return null;
-        Map<String, List<PlaylistParser.Prog>> g = Playlist.guide(c, r, false, false, true);
-        if (g.isEmpty()) return null;
         String lastKey = p.getString(P_LAST, null);
         Set<String> favSet = p.getStringSet(P_FAV, Collections.emptySet());
         long nowSec = System.currentTimeMillis() / 1000;
         PlaylistParser.Entry best = null;
+        Playlist bestPl = null;
         String bestName = null;
+        Map<Playlist, String> lists = new HashMap<>();
         PlaylistParser.Prog bestCur = null, bestNext = null;
         int bestRank = -1;
         Map<String, String> logos = new HashMap<>();
         List<String> favOthers = new ArrayList<>(), guideOthers = new ArrayList<>();
-        for (PlaylistParser.Entry e : r.channels) {
-            List<PlaylistParser.Prog> l = g.get(PlaylistParser.guideKey(e));
-            if (l == null || e.streams.isEmpty()) continue;
-            PlaylistParser.Prog cur = null, next = null;
-            for (PlaylistParser.Prog pr : l) {
-                if (pr.s <= nowSec && pr.e > nowSec) cur = pr;
-                else if (pr.s > nowSec && next == null) next = pr;
+        for (Playlist pl : Playlist.set(c)) {
+            String plId = pl.id(c);
+            PlaylistParser.Result r = pl.cached(c);
+            if (r == null) continue;
+            Map<String, List<PlaylistParser.Prog>> g = pl.guide(c, r, false, false, true); // its own guide: two can use one id for two channels
+            if (g.isEmpty()) continue;
+            lists.put(pl, plId);
+            for (PlaylistParser.Entry e : roomFor(c, pl, r, null)) { // only what the guide shows: OK goes there
+                List<PlaylistParser.Prog> l = g.get(PlaylistParser.guideKey(e));
+                if (l == null || e.streams.isEmpty()) continue;
+                PlaylistParser.Prog cur = null, next = null;
+                for (PlaylistParser.Prog pr : l) {
+                    if (pr.s <= nowSec && pr.e > nowSec) cur = pr;
+                    else if (pr.s > nowSec && next == null) next = pr;
+                }
+                if (cur == null || TextUtils.isEmpty(cur.t)) continue;
+                String name = clean(e.name);
+                if (TextUtils.isEmpty(name)) name = e.name;
+                String key = pl.cc + ":" + e.id;
+                boolean isFav = favSet.contains(key);
+                int rank = key.equals(lastKey) ? 2 : (isFav ? 1 : 0);
+                if (rank > bestRank) { bestRank = rank; best = e; bestPl = pl; bestName = name; bestCur = cur; bestNext = next; }
+                if (!TextUtils.isEmpty(e.logo)) logos.put(name, e.logo);
+                if (isFav) favOthers.add(name);
+                else if (guideOthers.size() < 4) guideOthers.add(name);
             }
-            if (cur == null || TextUtils.isEmpty(cur.t)) continue;
-            String name = clean(e.name);
-            if (TextUtils.isEmpty(name)) name = e.name;
-            String key = Playlist.CC + ":" + e.id;
-            boolean isFav = favSet.contains(key);
-            int rank = key.equals(lastKey) ? 2 : (isFav ? 1 : 0);
-            if (rank > bestRank) { bestRank = rank; best = e; bestName = name; bestCur = cur; bestNext = next; }
-            if (!TextUtils.isEmpty(e.logo)) logos.put(name, e.logo);
-            if (isFav) favOthers.add(name);
-            else if (guideOthers.size() < 4) guideOthers.add(name);
         }
+        Playlist.refreshLater(c); // now, not first: both would read the same list at the same time
         if (best == null) return null;
         List<String> others = new ArrayList<>();
         for (String n : favOthers) if (!n.equals(bestName) && !others.contains(n) && others.size() < 3) others.add(n);
         for (String n : guideOthers) if (!n.equals(bestName) && !others.contains(n) && others.size() < 3) others.add(n);
         LiveNow ln = new LiveNow(bestName, bestCur.t, bestCur.cat, bestNext != null ? bestNext.t : null,
                 others.isEmpty() ? null : TextUtils.join(", ", others), bestCur.s, bestCur.e);
-        ln.chKey = Playlist.CC + ":" + best.id;
-        ln.plId = plId;
+        ln.chKey = bestPl.cc + ":" + best.id;
+        ln.lists.putAll(lists);
         JSONArray streams = new JSONArray();
         for (PlaylistParser.Stream s : best.streams) streams.put(streamJson(s));
         ln.streams = streams;
@@ -397,6 +419,8 @@ public class GuideActivity extends Activity {
         boolean aoMeta, aoStream, loadingFull;
         long streamsAt, aoFailAt; // aoFailAt: when its schedule last failed for a passing reason (a busy add-on)
         String key() { return cc + ":" + id; }
+        private String plain; // its name for Find channel, made once
+        String plain() { return plain != null ? plain : (plain = GuideActivity.plain(name)); }
     }
 
     private final List<Ch> all = new ArrayList<>();
@@ -405,6 +429,11 @@ public class GuideActivity extends Activity {
     private SharedPreferences prefs;
     private Set<String> favs = new HashSet<>();
     private String cat = "news", lang = "hin", country = "in", srcF = "working";
+    /** Find channel (1.9.3): what was typed, "" when not; and the channel you were on before, null once you chose one. Never saved. */
+    private String find = "", findFrom, findOn;
+    private boolean away; // the picture stopped because the guide left the screen
+    private boolean findWide; // all filters were off when you started to search: they may be again for the one you were on
+    private GlassMenu glassMenu;
     private final Map<String, String[]> countries = new LinkedHashMap<>(); // cc -> {flag, name, channels, guide}
     /** TV channel lists of your Stremio add-ons, each one more choice in the country chip (see {@link Addons}). */
     private List<Addons.TvList> tvLists = new ArrayList<>(); // main thread only
@@ -521,7 +550,7 @@ public class GuideActivity extends Activity {
 
     /** The playlist or add-on list on screen is gone (only said of an add-on list once the add-ons are read). */
     private boolean sourceGone() {
-        return (Playlist.CC.equals(country) && !Playlist.configured(this))
+        return (Playlist.CC.equals(country) && !Playlist.any(this))
                 || (addonsReady && Addons.isTvCc(country) && Addons.find(tvLists, country) == null);
     }
 
@@ -549,6 +578,13 @@ public class GuideActivity extends Activity {
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
+        if (glassMenu.isOpen() || dropOpen() || menuOpen()) { // left open when you went Home: never over the channel you ask for now
+            glassMenu.dismissImmediate(false);
+            closeMenu();
+            closeDrop();
+            focusGrid();
+        }
+        endFind();
         if (sourceChanged()) reloadAfterPlaylistChange();
         handle(i);
         if (!all.isEmpty()) { applyGroup(); focusPending(); }
@@ -577,10 +613,20 @@ public class GuideActivity extends Activity {
             }
             if (Addons.isTvCc(country)) return true; // removed, or reloaded with other lists
         }
-        return Playlist.CC.equals(country) && !Playlist.id(this).equals(shownPlId);
+        if (!Playlist.CC.equals(country)) return false;
+        if (Profiles.revision(this) != shownProfileRev) return true; // someone else's favourites show too, however many channels there are
+        for (Playlist p : Playlist.ALL) if (plChanged(p.cc)) return true;
+        return false;
+    }
+
+    /** This playlist was added, removed or replaced since the guide loaded them. */
+    private boolean plChanged(String cc) {
+        Playlist p = Playlist.of(cc);
+        return p != null && !p.id(this).equals(shownPl.get(cc));
     }
 
     private void reloadAfterPlaylistChange() {
+        endFind();
         stopVideo();
         playing = null;
         favs = new HashSet<>(prefs.getStringSet(P_FAV, new HashSet<>()));
@@ -609,7 +655,7 @@ public class GuideActivity extends Activity {
         // dropped when another one comes (onNewIntent), and so is a channel to focus or play from before.
         if (cc != null || ch != null) waitingIntent = null;
         // a channel from a playlist that was removed or replaced since Home picked it
-        if (Playlist.CC.equals(cc) && !Playlist.configured(this)) cc = null;
+        if (Playlist.isCc(cc) && !Playlist.of(cc).configured(this)) cc = null;
         if (Addons.isTvCc(cc) && !addonsReady) { // not read yet (a cold start): handled again by addonsRead
             waitingIntent = i;
             pendingCh = null;
@@ -619,6 +665,7 @@ public class GuideActivity extends Activity {
         if (Addons.isTvCc(cc) && Addons.find(tvLists, cc) == null) cc = null; // an add-on that was removed
         if (cc != null && ch != null) {
             pendingCh = cc + ":" + ch; softPending = false;
+            if (Playlist.isCc(cc)) cc = Playlist.CC; // whichever playlist it's from: the guide has them together
             pendingWatch = "1".equals(d.getQueryParameter("play"));
             // loaded here once something was (or waited to be: an add-on list on a cold start); onCreate loads the first
             if (!cc.equals(country)) { country = cc; prefs.edit().putString(P_CC, country).apply(); loadFilters(); if (loadToken > 0 || loadWaiting) { all.clear(); load(); } }
@@ -626,9 +673,9 @@ public class GuideActivity extends Activity {
         setMode(GRID);
     }
 
-    /** A guide code a link may ask for: a country (two or three small letters), your playlist or an add-on list. */
+    /** A guide code a link may ask for: a country (two or three small letters), a playlist's channel or an add-on list. */
     static boolean validCc(String cc) {
-        return cc != null && (Playlist.CC.equals(cc) || (Addons.isTvCc(cc) && cc.length() < 80) || cc.matches("[a-z]{2,3}"));
+        return cc != null && (Playlist.isCc(cc) || (Addons.isTvCc(cc) && cc.length() < 80) || cc.matches("[a-z]{2,3}"));
     }
 
     private boolean stopped;
@@ -644,8 +691,8 @@ public class GuideActivity extends Activity {
         super.onStop();
         stopped = true;
         stopVideo();
-        boolean gone = playing != null && Playlist.CC.equals(playing.cc) && !Playlist.id(this).equals(shownPlId);
-        if (playing != null && !gone) prefs.edit().putString(P_LAST, playing.key()).apply();
+        boolean gone = playing != null && plChanged(playing.cc);
+        if (playing != null && !gone && !plWaits()) prefs.edit().putString(P_LAST, playing.key()).apply();
     }
 
     @Override
@@ -653,10 +700,17 @@ public class GuideActivity extends Activity {
         super.onRestart();
         if (mode != GRID) setMode(GRID);
         if (sourceChanged()) { reloadAfterPlaylistChange(); return; }
+        Set<String> were = favs;
         favs = new HashSet<>(prefs.getStringSet(P_FAV, new HashSet<>()));
+        if (!favs.equals(were)) { // another profile
+            favFor = 0; // and their favourites in other countries
+            Ch on = grid.sel();
+            applyGroup();
+            relisted(on == null ? null : on.key());
+        }
         if (loadedAt > 0 && System.currentTimeMillis() - loadedAt > STALE_GUIDE_MS) {
             // schedules are fetched again (an add-on channel only when its add-on has them)
-            for (Ch c : all) if (!Playlist.CC.equals(c.cc) && (!Addons.isTvCc(c.cc) || c.aoMeta)) { c.full = false; c.fullAt = 0; }
+            for (Ch c : all) if (!Playlist.isCc(c.cc) && (!Addons.isTvCc(c.cc) || c.aoMeta)) { c.full = false; c.fullAt = 0; }
             load();
         }
         schedulePreview(600);
@@ -666,6 +720,7 @@ public class GuideActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         scheduleWanted = new ArrayList<>(); // schedules still queued are skipped, and let go of this screen
+        favToken++;
         U.MAIN.removeCallbacks(previewTask);
         U.MAIN.removeCallbacks(infoTask);
         U.MAIN.removeCallbacks(hideBanner);
@@ -847,6 +902,7 @@ public class GuideActivity extends Activity {
         dropScroll.addView(drop);
         dropScroll.setVisibility(View.GONE);
         root.addView(dropScroll, new FrameLayout.LayoutParams(V.dp(250), -2));
+        glassMenu = new GlassMenu(this, root); // Find channel's field (1.9.3)
 
         // context menu
         menu = new LinearLayout(this);
@@ -877,6 +933,9 @@ public class GuideActivity extends Activity {
             info.setVisibility(View.VISIBLE);
             banner.setAlpha(0f);
             panel.post(this::placePreview);
+            updateInfo(); // you may have gone on to another channel full screen
+            U.MAIN.removeCallbacks(infoTask);
+            U.MAIN.postDelayed(infoTask, 350);
         } else if (m == PLAYER) {
             panel.setVisibility(View.GONE);
             videoBox.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
@@ -913,7 +972,7 @@ public class GuideActivity extends Activity {
 
     private void loadFilters() {
         if (Playlist.CC.equals(country) || Addons.isTvCc(country)) {
-            // your playlist's groups (an add-on's genres) are its categories; neither says which language a channel is in
+            // your playlists' groups (an add-on's genres) are its categories; neither says which language a channel is in
             cat = prefs.getString(P_CAT + "_" + country, "all");
             lang = "all";
             return;
@@ -931,12 +990,22 @@ public class GuideActivity extends Activity {
         }
         loadWaiting = false;
         final int token = ++loadToken;
+        favToken++; // the favourites that were on their way belong to the load before
+        ownIn = false;
         loadedAt = System.currentTimeMillis();
-        if (Playlist.CC.equals(cc)) shownPlId = Playlist.id(this);
+        plParts.clear();
+        plBusy.clear();
+        if (Playlist.CC.equals(cc)) {
+            shownProfileRev = Profiles.revision(this);
+            for (Playlist p : Playlist.ALL) {
+                shownPl.put(p.cc, p.id(this));
+                if (p.configured(this)) plBusy.add(p.cc);
+            }
+        }
         // which add-on list: looked up here, as tvLists is only read and replaced on the main thread
         final Addons.TvList addon = Addons.isTvCc(cc) ? Addons.find(tvLists, cc) : null;
         U.IO.execute(() -> {
-            if (Playlist.CC.equals(cc)) loadPlaylist(cc, token);
+            if (Playlist.CC.equals(cc)) loadPlaylists(token);
             else if (Addons.isTvCc(cc)) loadAddon(cc, addon, token);
             else loadCountry(cc, token);
             loadMeta();
@@ -959,7 +1028,12 @@ public class GuideActivity extends Activity {
             U.MAIN.post(() -> { if (token == loadToken) apply(cc, c2, n2); });
         } catch (Exception e) {
             Log.w(TAG, "load failed", e);
-            U.MAIN.post(() -> { if (token == loadToken && all.isEmpty()) iTitle.setText(Tr.s(R.string.gd_load_failed)); });
+            U.MAIN.post(() -> {
+                if (token != loadToken || !all.isEmpty()) return;
+                iTitle.setText(Tr.s(R.string.gd_load_failed));
+                ownIn = true;
+                if ("fav".equals(cat)) applyGroup(); // those of the other countries may still come
+            });
         }
     }
 
@@ -1001,62 +1075,137 @@ public class GuideActivity extends Activity {
 
     // ------------------------------------------------------------------ my playlist
 
-    private boolean plGuideLoading;
-    private int plGuideCount;
-    /** {@link Playlist#id} of the playlist on screen, to notice a Remove or a new list while this screen waited. */
-    private String shownPlId;
+    /** The playlists whose channels or guide are still coming in. */
+    private final Set<String> plBusy = new HashSet<>();
+    /** Each playlist's channels on screen; together they're My playlist. */
+    private final Map<String, List<Ch>> plParts = new HashMap<>();
+    /** {@link Playlist#id} of each playlist as it was loaded here, to notice a Remove or a new list while this screen waited. */
+    private final Map<String, String> shownPl = new HashMap<>();
+    /** The profile whose favourites are among them. */
+    private int shownProfileRev;
 
     /**
-     * Your own playlist: the saved channels and guide at once, then (on the playlist thread, so the shared pool
-     * isn't held up by a big download) a fresh copy when they're a day old.
+     * Your own playlists, together: their saved channels and guides at once, then (on the playlist thread, so the shared
+     * pool isn't held up by a big download) fresh copies when they're a day old, first the channels and then the guides.
+     * One that can't be reached keeps its saved channels, and the others don't notice.
      */
-    private void loadPlaylist(final String cc, final int token) {
+    private void loadPlaylists(final int token) {
         final Context app = getApplicationContext();
-        final PlaylistParser.Result saved = Playlist.cached(app);
-        if (saved != null) {
-            final List<Ch> list = playlistChannels(saved);
-            final Map<String, List<PlaylistParser.Prog>> g0 = Playlist.guide(app, saved, false, false, false);
-            U.MAIN.post(() -> {
-                if (token != loadToken) return;
-                plGuideLoading = true;
-                setChannels(cc, list);
-                if (!g0.isEmpty()) applyPlaylistGuide(g0); // the saved guide; a fresh one may follow
-            });
+        final String asked = pendingCh; // what OK on Home opens: it's there too, however many channels there are
+        final List<Playlist> set = Playlist.set(app);
+        final Map<String, Long> shown = new HashMap<>(), guideShown = new HashMap<>(); // from when the copies on screen are
+        final Map<String, List<Ch>> parts = new HashMap<>();
+        final Map<String, Map<String, List<PlaylistParser.Prog>>> guides = new HashMap<>();
+        for (Playlist p : set) {
+            long at = p.updatedAt(app);
+            PlaylistParser.Result r = p.cached(app);
+            if (r == null) continue;
+            shown.put(p.cc, at);
+            parts.put(p.cc, playlistChannels(app, p, r, asked));
+            guideShown.put(p.cc, p.guideAt(app));
+            guides.put(p.cc, plGuide(app, p, r, false));
         }
+        if (!parts.isEmpty()) U.MAIN.post(() -> {
+            if (token != loadToken) return;
+            plParts.putAll(parts);
+            setChannels(Playlist.CC, together(plParts, yours(app, asked)));
+            for (Map.Entry<String, Map<String, List<PlaylistParser.Prog>>> g : guides.entrySet())
+                if (!g.getValue().isEmpty()) applyPlaylistGuide(g.getKey(), g.getValue()); // the saved guide; a fresh one may follow
+        });
         Playlist.BG.execute(() -> {
-            final PlaylistParser.Result r;
-            try {
-                r = Playlist.channels(app, true);
-            } catch (Playlist.Failure f) {
-                final String why = f.getMessage(); // never contains the link
+            for (final Playlist p : set) {
+                if (token != loadToken) return; // another list is on screen, or this one is being loaded again
+                try {
+                    if (shown.containsKey(p.cc) && shown.get(p.cc) == p.updatedAt(app) && !p.listDue(app)) continue; // not read again for nothing
+                    PlaylistParser.Result r = p.channels(app, true);
+                    if (shown.containsKey(p.cc) && shown.get(p.cc) == p.updatedAt(app)) continue;
+                    final List<Ch> list = playlistChannels(app, p, r, asked);
+                    guideShown.put(p.cc, p.guideAt(app));
+                    final Map<String, List<PlaylistParser.Prog>> g0 = plGuide(app, p, r, false); // yesterday's until today's is in
+                    U.MAIN.post(() -> {
+                        if (token != loadToken) return;
+                        plParts.put(p.cc, list);
+                        setChannels(Playlist.CC, together(plParts, yours(app, asked)));
+                        if (!g0.isEmpty()) applyPlaylistGuide(p.cc, g0);
+                    });
+                } catch (Playlist.Failure f) {
+                    final String why = f.getMessage(); // never contains the link
+                    U.MAIN.post(() -> {
+                        if (token != loadToken) return;
+                        plBusy.remove(p.cc);
+                        updateCount();
+                        if (pendingCh != null && pendingCh.startsWith(p.cc + ":")) { pendingCh = null; pendingWatch = false; softPending = false; }
+                        if (!all.isEmpty() || !plBusy.isEmpty()) return; // another one has channels, or may still
+                        iTitle.setText(Tr.s(R.string.gd_playlist_failed_title));
+                        iMeta.setText(Tr.s(R.string.gd_playlist_failed, why));
+                    });
+                }
+            }
+            for (final Playlist p : set) {
+                if (token != loadToken) return;
+                boolean same = guideShown.containsKey(p.cc) && guideShown.get(p.cc) == p.guideAt(app) && !p.due(app); // its guide is on screen
+                PlaylistParser.Result r = same ? null : p.cached(app); // null: it failed, too, or the TV's storage is full
+                final Map<String, List<PlaylistParser.Prog>> g = r == null ? null : plGuide(app, p, r, true);
                 U.MAIN.post(() -> {
                     if (token != loadToken) return;
-                    plGuideLoading = false;
-                    updateCount();
-                    if (!all.isEmpty()) return;
-                    iTitle.setText(Tr.s(R.string.gd_playlist_failed_title));
-                    iMeta.setText(Tr.s(R.string.gd_playlist_failed, why));
-                });
-                return;
-            }
-            if (r != saved) {
-                final List<Ch> list = playlistChannels(r);
-                U.MAIN.post(() -> {
-                    if (token != loadToken) return;
-                    plGuideLoading = true;
-                    setChannels(cc, list);
+                    plBusy.remove(p.cc);
+                    if (g != null) { applyPlaylistGuide(p.cc, g); return; }
+                    updateCount(); // nothing new: a channel without a guide says so now, not that it's loading
+                    grid.invalidate();
+                    updateInfo();
                 });
             }
-            final Map<String, List<PlaylistParser.Prog>> g = Playlist.guide(app, r, true, true, false);
-            U.MAIN.post(() -> { if (token == loadToken) applyPlaylistGuide(g); });
         });
     }
 
-    private static List<Ch> playlistChannels(PlaylistParser.Result r) {
+    /** A playlist's own guide, cut to what fits when the others' programmes are in memory too. */
+    private static Map<String, List<PlaylistParser.Prog>> plGuide(Context c, Playlist p, PlaylistParser.Result r, boolean fetch) {
+        Map<String, List<PlaylistParser.Prog>> g = p.guide(c, r, fetch, fetch, false);
+        if (Playlist.set(c).size() > 1) PlaylistParser.cutTo(g, PlaylistParser.perChannel(plGuides(c)));
+        return g;
+    }
+
+    /** How many channels have a guide, over all playlists. */
+    private static int plGuides(Context c) {
+        int n = 0;
+        for (Playlist p : Playlist.set(c)) n += p.guideCount(c);
+        return n;
+    }
+
+    /** Your favourites, the channel you watched last and the one {@code asked} for ("cc:id"): they show, however many channels there are. */
+    private static Set<String> yours(Context c, String asked) {
+        SharedPreferences p = U.prefs(c);
+        Set<String> s = new HashSet<>(p.getStringSet(P_FAV, Collections.<String>emptySet()));
+        s.add(p.getString(P_LAST, ""));
+        s.add(asked);
+        return s;
+    }
+
+    /** All playlists' channels one after the other, numbered through, no more than one playlist may have. */
+    private static List<Ch> together(Map<String, List<Ch>> parts, Set<String> yours) {
+        int[] sizes = new int[Playlist.ALL.length];
+        for (int i = 0; i < sizes.length; i++) sizes[i] = parts.containsKey(Playlist.ALL[i].cc) ? parts.get(Playlist.ALL[i].cc).size() : 0;
+        int[] fit = PlaylistParser.share(sizes, PlaylistParser.MAX_CHANNELS);
         List<Ch> list = new ArrayList<>();
-        for (PlaylistParser.Entry e : r.channels) {
+        for (int i = 0; i < sizes.length; i++) if (sizes[i] > 0) list.addAll(PlaylistParser.fitting(parts.get(Playlist.ALL[i].cc), fit[i], c -> yours.contains(c.key())));
+        for (int i = 0; i < list.size(); i++) list.get(i).num = i + 1;
+        return list;
+    }
+
+    /** One playlist's channels, as many as fit next to the others' saved ones. */
+    private static List<PlaylistParser.Entry> roomFor(Context c, Playlist p, PlaylistParser.Result r, String asked) {
+        int[] sizes = new int[Playlist.ALL.length];
+        for (int i = 0; i < sizes.length; i++) sizes[i] = Playlist.ALL[i] == p ? r.channels.size() : Playlist.ALL[i].saved(c);
+        Set<String> yours = yours(c, asked);
+        return PlaylistParser.fitting(r.channels, PlaylistParser.share(sizes, PlaylistParser.MAX_CHANNELS)[p.n - 1], e -> yours.contains(p.cc + ":" + e.id));
+    }
+
+    /** The same for the guide. */
+    private static List<Ch> playlistChannels(Context app, Playlist p, PlaylistParser.Result r, String asked) {
+        List<Ch> list = new ArrayList<>();
+        for (PlaylistParser.Entry e : roomFor(app, p, r, asked)) {
             Ch c = new Ch();
-            c.cc = Playlist.CC;
+            c.cc = p.cc;
             c.id = e.id;
             String n = clean(e.name);
             c.name = n.isEmpty() ? e.name : n;
@@ -1069,7 +1218,6 @@ public class GuideActivity extends Activity {
             JSONArray a = new JSONArray();
             for (PlaylistParser.Stream s : e.streams) a.put(streamJson(s));
             c.streams = a;
-            c.num = list.size() + 1;
             list.add(c);
         }
         return list;
@@ -1104,16 +1252,15 @@ public class GuideActivity extends Activity {
         return o;
     }
 
-    private void applyPlaylistGuide(Map<String, List<PlaylistParser.Prog>> g) {
-        plGuideLoading = false;
-        int n = 0;
+    /** Puts a playlist's own guide on its channels: two playlists can use one id for two channels. */
+    private void applyPlaylistGuide(String cc, Map<String, List<PlaylistParser.Prog>> g) {
+        int most = plParts.size() > 1 ? PlaylistParser.perChannel(plGuides(this)) : Integer.MAX_VALUE;
         for (Ch c : all) {
-            if (!Playlist.CC.equals(c.cc)) continue;
-            c.progs = toProgs(c.epgKey == null ? null : g.get(c.epgKey));
-            c.guide = !c.progs.isEmpty();
-            if (c.guide) n++;
+            if (c.cc.equals(cc)) {
+                c.progs = toProgs(c.epgKey == null ? null : g.get(c.epgKey));
+                c.guide = !c.progs.isEmpty();
+            } else if (c.progs.size() > most) c.progs = new ArrayList<>(c.progs.subList(0, most)); // room for this guide
         }
-        plGuideCount = n;
         updateCount();
         updateChips();
         grid.invalidate();
@@ -1359,13 +1506,21 @@ public class GuideActivity extends Activity {
         });
     }
 
-    /** The country chip's choices: your playlist first (when set), then your add-ons' TV lists, then the countries. */
+    /** The country chip's choices: My playlist first (when there is one), then your add-ons' TV lists, then the countries. */
     private Map<String, String[]> countryOptions() {
-        if (!Playlist.configured(this) && tvLists.isEmpty()) return countries;
+        final List<Playlist> pls = Playlist.set(this);
+        if (pls.isEmpty() && tvLists.isEmpty()) return countries;
         Map<String, String[]> m = new LinkedHashMap<>();
-        if (Playlist.configured(this)) {
-            int n = Playlist.CC.equals(country) && !all.isEmpty() ? all.size() : Playlist.count(this);
-            int g = Playlist.CC.equals(country) && !all.isEmpty() ? plGuideCount : Playlist.guideCount(this);
+        if (!pls.isEmpty()) {
+            int n = 0, g = plGuides(this);
+            for (Playlist p : pls) n += p.count(this);
+            n = Math.min(n, PlaylistParser.MAX_CHANNELS);
+            g = Math.min(g, n);
+            if (Playlist.CC.equals(country) && !all.isEmpty()) { // what's on screen
+                n = all.size();
+                g = 0;
+                for (Ch c : all) if (c.guide) g++;
+            }
             m.put(Playlist.CC, new String[] {"\uD83D\uDCFA", Tr.t(Playlist.NAME), String.valueOf(n), String.valueOf(g)});
         }
         for (Addons.TvList t : tvLists) {
@@ -1395,48 +1550,170 @@ public class GuideActivity extends Activity {
     private void apply(String cc, String chJson, String nowJson) {
         try {
             if (!cc.equals(country)) return;
-            Map<String, Ch> old = new HashMap<>();
-            for (Ch c : all) old.put(c.key(), c);
-            JSONArray a = new JSONArray(chJson);
-            JSONObject now = nowJson != null ? new JSONObject(nowJson).optJSONObject("p") : null;
-            if (now == null) now = new JSONObject();
-            List<Ch> list = new ArrayList<>();
-            for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.getJSONObject(i);
-                Ch c = new Ch();
-                if (o.optInt("x") == 1) continue; // adult channels stay out
-                c.cc = cc; c.id = o.optString("id"); c.name = clean(o.optString("n"));
-                c.logo = o.optString("l", null);
-                JSONArray cs = o.optJSONArray("c");
-                if (cs != null) { c.cats = new String[cs.length()]; for (int k = 0; k < cs.length(); k++) c.cats[k] = cs.optString(k); }
-                JSONArray la = o.optJSONArray("la");
-                if (la != null) { c.langs = new String[la.length()]; for (int k = 0; k < la.length(); k++) c.langs[k] = la.optString(k); }
-                c.streams = o.optJSONArray("s");
-                JSONArray so = o.optJSONArray("o");
-                if (so != null) { c.srcs = new String[so.length()]; for (int k = 0; k < so.length(); k++) c.srcs[k] = so.optString(k); }
-                else c.srcs = new String[] {"iptv"};
-                c.works = o.optInt("v") == 1;
-                c.guide = o.optInt("g") == 1;
-                Ch prev = old.get(c.key());
-                if (prev != null && prev.full && System.currentTimeMillis() - prev.fullAt < STALE_GUIDE_MS) {
-                    c.progs = prev.progs; c.full = true; c.fullAt = prev.fullAt;
-                } else {
-                    c.progs = parseProgs(now.optJSONArray(c.id));
-                }
-                list.add(c);
-            }
-            // guide channels first, then the rest; alphabetical inside each
-            Collections.sort(list, (x, y) -> x.works != y.works ? (x.works ? -1 : 1)
-                    : x.guide != y.guide ? (x.guide ? -1 : 1) : x.name.compareToIgnoreCase(y.name));
-            for (int i = 0; i < list.size(); i++) list.get(i).num = i + 1;
-            setChannels(cc, list);
+            setChannels(cc, countryChannels(cc, chJson, nowJson, all, null));
         } catch (Exception e) {
             Log.w(TAG, "apply", e);
         }
     }
 
+    /**
+     * A country's channels from its two lists, numbered; the ones in {@code was} keep the full schedule they have.
+     * {@code only}: just the channels with these keys, or null for all of them.
+     */
+    private static List<Ch> countryChannels(String cc, String chJson, String nowJson, List<Ch> was, Set<String> only) throws JSONException {
+        Map<String, Ch> old = new HashMap<>();
+        if (was != null) for (Ch c : was) old.put(c.key(), c);
+        JSONArray a = new JSONArray(chJson);
+        JSONObject now = nowJson != null ? new JSONObject(nowJson).optJSONObject("p") : null;
+        if (now == null) now = new JSONObject();
+        List<Ch> list = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.getJSONObject(i);
+            Ch c = new Ch();
+            if (o.optInt("x") == 1) continue; // adult channels stay out
+            c.cc = cc; c.id = o.optString("id");
+            if (only != null && !only.contains(c.key())) continue;
+            c.name = clean(o.optString("n"));
+            c.logo = o.optString("l", null);
+            JSONArray cs = o.optJSONArray("c");
+            if (cs != null) { c.cats = new String[cs.length()]; for (int k = 0; k < cs.length(); k++) c.cats[k] = cs.optString(k); }
+            JSONArray la = o.optJSONArray("la");
+            if (la != null) { c.langs = new String[la.length()]; for (int k = 0; k < la.length(); k++) c.langs[k] = la.optString(k); }
+            c.streams = o.optJSONArray("s");
+            JSONArray so = o.optJSONArray("o");
+            if (so != null) { c.srcs = new String[so.length()]; for (int k = 0; k < so.length(); k++) c.srcs[k] = so.optString(k); }
+            else c.srcs = new String[] {"iptv"};
+            c.works = o.optInt("v") == 1;
+            c.guide = o.optInt("g") == 1;
+            Ch prev = old.get(c.key());
+            if (prev != null && prev.full && System.currentTimeMillis() - prev.fullAt < STALE_GUIDE_MS) {
+                c.progs = prev.progs; c.full = true; c.fullAt = prev.fullAt;
+            } else {
+                c.progs = parseProgs(now.optJSONArray(c.id));
+            }
+            list.add(c);
+        }
+        // guide channels first, then the rest; alphabetical inside each
+        Collections.sort(list, (x, y) -> x.works != y.works ? (x.works ? -1 : 1)
+                : x.guide != y.guide ? (x.guide ? -1 : 1) : x.name.compareToIgnoreCase(y.name));
+        for (int i = 0; i < list.size(); i++) list.get(i).num = i + 1;
+        return list;
+    }
+
+    // ------------------------------------------------------------------ favourites from other countries (1.9.3, GitHub #25)
+
+    /** Your favourites in the other countries, for each country: they show with this one's under Favourites. The rest of its list isn't kept. */
+    private final Map<String, List<Ch>> favParts = new TreeMap<>();
+    /** The countries whose favourites are still coming in. */
+    private final Set<String> favBusy = new HashSet<>();
+    /** The load of this country they were asked for with, and the last time they were. */
+    private int favFor;
+    private volatile int favToken;
+    /** This country's own list came in, or can't: the others' favourites come after it, never before. */
+    private boolean ownIn;
+
+    /** One of the free channels' countries, not a playlist or an add-on's list. Plain Java. */
+    private static boolean isCountry(String cc) {
+        return cc != null && cc.matches("[a-z]{2,3}") && !Playlist.isCc(cc) && !Addons.isTvCc(cc);
+    }
+
+    /** The other countries {@code favs} ("cc:id") has channels of; none on a playlist or an add-on's list, which keep their own. */
+    static Set<String> favCountries(Set<String> favs, String country) {
+        Set<String> out = new TreeSet<>();
+        if (!isCountry(country)) return out;
+        for (String k : favs) {
+            String cc = k.substring(0, Math.max(0, k.indexOf(':')));
+            if (isCountry(cc) && !cc.equals(country)) out.add(cc);
+        }
+        return out;
+    }
+
+    /**
+     * Favourites is open: those of the other countries come in too, first from the saved lists, then from new ones
+     * where these are old. Not sooner, as each country is a download; never a country without a favourite.
+     */
+    private void loadFavs() {
+        if (favFor == loadToken) return;
+        favFor = loadToken;
+        final int token = ++favToken;
+        final Set<String> mine = new HashSet<>(favs), from = favCountries(mine, country);
+        favBusy.clear();
+        favBusy.addAll(from);
+        if (from.isEmpty()) return;
+        final Context app = getApplicationContext();
+        U.IO.execute(() -> {
+            Set<String> more = new TreeSet<>();
+            for (String cc : from) if (!favsFrom(app, cc, mine, token, false)) more.add(cc);
+            for (String cc : more) favsFrom(app, cc, mine, token, true);
+        });
+    }
+
+    /** One country's favourites: from the saved lists, or ({@code last}) from new ones when those are old. False: it still needs that second round. */
+    private boolean favsFrom(Context app, final String cc, Set<String> mine, final int token, boolean last) {
+        if (token != favToken) return true; // another country, or another profile
+        // Asked before they're read: another load can save new ones between the two rounds, which this one hasn't seen then.
+        boolean young = fresh(app, "c", cc, CHANNELS_MS) && fresh(app, "now", cc, NOW_MS);
+        List<Ch> got = null;
+        try {
+            String ch = last ? countryList(app, "c", cc, CHANNELS_MS) : freshList(app, "c", cc, Long.MAX_VALUE);
+            String now = last ? countryList(app, "now", cc, NOW_MS) : freshList(app, "now", cc, Long.MAX_VALUE);
+            if (!TextUtils.isEmpty(ch)) got = countryChannels(cc, ch, now, null, mine);
+        } catch (Throwable e) { // this country's list can't be read: the others don't notice
+            Log.w(TAG, "favourites", e);
+        }
+        final List<Ch> list = got;
+        final boolean done = last || (young && got != null);
+        U.MAIN.post(() -> { if (token == favToken) favsIn(cc, list, done); });
+        return done;
+    }
+
+    /** They're in ({@code list} null: nothing new): the highlight stays where you are, and what plays plays on. */
+    private void favsIn(String cc, List<Ch> list, boolean last) {
+        if (last) favBusy.remove(cc);
+        if (list != null) {
+            carryOver(list, favParts.get(cc), System.currentTimeMillis());
+            favParts.put(cc, list);
+            if (playing != null) for (Ch c : list) if (c.key().equals(playing.key())) { playing = c; break; }
+        }
+        if (!"fav".equals(cat) || (list == null && !last)) return;
+        Ch on = grid.sel();
+        if (pendingCh == null && on != null) { pendingCh = on.key(); softPending = true; }
+        applyGroup();
+        focusPending();
+    }
+
+    /** What the filters choose from: this country's channels, and under Favourites the other countries' too. */
+    private List<Ch> pool() {
+        if (!"fav".equals(cat) || !isCountry(country)) return all;
+        List<Ch> l = new ArrayList<>(all);
+        for (Map.Entry<String, List<Ch>> e : favParts.entrySet()) if (!e.getKey().equals(country)) l.addAll(e.getValue());
+        return l;
+    }
+
+    /** How many favourites the category menu says: in a country that isn't in yet, all you have there. */
+    private int favCount() {
+        int n = 0;
+        for (Ch c : all) if (favs.contains(c.key()) && matchSrc(c, srcF)) n++;
+        for (String cc : favCountries(favs, country)) {
+            List<Ch> l = favParts.get(cc);
+            if (l != null) { for (Ch c : l) if (favs.contains(c.key()) && matchSrc(c, srcF)) n++; }
+            else for (String k : favs) if (k.startsWith(cc + ":")) n++;
+        }
+        return n;
+    }
+
+    /** Its number in the list; a favourite from another country has that country's letters there. */
+    private String tag(Ch c) { return isCountry(country) && !c.cc.equals(country) ? c.cc.toUpperCase(Locale.ROOT) : String.valueOf(c.num); }
+
+    /** The same with room for the country's name. */
+    private String place(Ch c) {
+        String[] from = isCountry(country) && !c.cc.equals(country) ? countries.get(c.cc) : null;
+        return from != null ? from[1] : tag(c);
+    }
+
     private void setChannels(String cc, List<Ch> list) {
         if (!cc.equals(country)) return;
+        ownIn = true;
         Ch keepFocus = grid.sel();
         if (Addons.isTvCc(cc)) carryOver(list, all, System.currentTimeMillis());
         all.clear();
@@ -1448,9 +1725,10 @@ public class GuideActivity extends Activity {
         }
         if (pendingCh == null && keepFocus != null) pendingCh = keepFocus.key();
         if (pendingCh == null) { pendingCh = prefs.getString(P_LAST, null); softPending = true; }
-        // start from the saved choices (an earlier empty view may have widened them)
-        srcF = savedSrcF();
-        loadFilters();
+        if (find.isEmpty()) { // start from the saved choices (an earlier empty view may have widened them)
+            srcF = savedSrcF();
+            loadFilters();
+        }
         applyGroup();
         focusPending();
     }
@@ -1485,13 +1763,19 @@ public class GuideActivity extends Activity {
     /** The channel on screen now with the same key as {@code c} (a refresh may have replaced it), or {@code c}. */
     private Ch current(Ch c) {
         String k = c.key();
-        for (Ch x : all) if (x != c && x.key().equals(k)) return x;
+        for (Ch x : pool()) if (x != c && x.key().equals(k)) return x;
         return c;
     }
 
     /** Drops iptv-org style tags such as "(1080p)", "[Not 24/7]" and "[Geo-blocked]" from channel names. */
     static String clean(String n) {
+        if (n.indexOf('(') < 0 && n.indexOf('[') < 0) return n.trim(); // nearly every name: a search pattern for each is slow on a small TV
         return n.replaceAll("(?i)\\s*(\\((\\d{3,4}p|geo-?blocked|not 24/7)[^)]*\\)|\\[(geo-?blocked|not 24/7)[^\\]]*\\])", "").trim();
+    }
+
+    /** A description without the line breaks some channels send as the two letters "\n"; there's no room for real ones. */
+    static String unbroken(String d) {
+        return d == null || !d.contains("\\n") ? d : d.replace("\\n", " ").replaceAll("\\s+", " ").trim();
     }
 
     private static List<Prog> parseProgs(JSONArray a) {
@@ -1502,7 +1786,7 @@ public class GuideActivity extends Activity {
             if (o == null) continue;
             Prog p = new Prog();
             p.s = o.optLong("s"); p.e = o.optLong("e"); p.t = o.optString("t");
-            p.img = o.optString("i", null); p.desc = o.optString("d", null); p.sub = o.optString("st", null);
+            p.img = o.optString("i", null); p.desc = unbroken(o.optString("d", null)); p.sub = o.optString("st", null);
             JSONArray c = o.optJSONArray("c");
             if (c != null && c.length() > 0) p.cat = c.optString(0);
             l.add(p);
@@ -1510,20 +1794,38 @@ public class GuideActivity extends Activity {
         return l;
     }
 
+    /** The channel Home asked for, or the one you watched last, is of a playlist (under Favourites: a country) that's still coming in: it waits, whatever the others bring. */
+    private boolean plWaits() {
+        if (pendingCh == null) return false;
+        String cc = pendingCh.substring(0, Math.max(0, pendingCh.indexOf(':')));
+        if (!Playlist.CC.equals(country)) return "fav".equals(cat) && favBusy.contains(cc) && !favParts.containsKey(cc);
+        return plBusy.contains(cc) && !plParts.containsKey(cc);
+    }
+
+    /** You chose a channel or a category yourself meanwhile, opened a menu, or look for one: the one that's waited for doesn't take you away from it. */
+    private void chose() {
+        if (all.isEmpty() || !plWaits()) return;
+        pendingCh = null;
+        pendingWatch = false;
+        softPending = false;
+    }
+
     private void focusPending() {
+        if (plWaits()) { relisted(null); return; }
         final String want = pendingCh;
         final boolean watchIt = pendingWatch;
         pendingWatch = false;
         if (pendingCh != null) {
             for (Ch c : rows) if (c.key().equals(pendingCh)) { grid.focus(c); break; }
             if (grid.sel() == null || !grid.sel().key().equals(pendingCh)) {
-                // not in the current group: switch to all channels
-                if (!softPending) for (Ch c : all) if (c.key().equals(pendingCh)) { cat = "all"; lang = "all"; srcF = "all"; applyGroup(); grid.focus(c); break; }
+                // not in the current group: switch to all channels (not while you search: that stays within your filters)
+                if (!softPending && find.isEmpty()) for (Ch c : all) if (c.key().equals(pendingCh)) { cat = "all"; lang = "all"; srcF = "all"; applyGroup(); grid.focus(c); break; }
             }
             pendingCh = null;
             softPending = false;
         }
-        onFocusChanged();
+        relisted(want);
+        if (dropOpen() || menuOpen() || glassMenu.isOpen()) return; // you opened a menu meanwhile: nothing starts behind it
         if (watchIt && want != null) for (Ch c : all) if (c.key().equals(want)) { watch(c); break; }
     }
 
@@ -1565,10 +1867,110 @@ public class GuideActivity extends Activity {
         return false;
     }
 
+    /**
+     * A name as Find channel compares it: capitals, accents, spaces and signs don't count, and any alphabet does
+     * ({@link PlaylistParser#normName}, for a playlist's guide, keeps only Latin letters). A long playlist: plain names go quickly.
+     */
+    static String plain(String s) {
+        if (s == null) return "";
+        boolean ascii = true;
+        for (int i = 0; ascii && i < s.length(); i++) ascii = s.charAt(i) < 128;
+        String t = ascii ? s.toLowerCase(Locale.ROOT) : SettingsIndex.letters(Normalizer.normalize(s, Normalizer.Form.NFKD));
+        StringBuilder b = new StringBuilder(t.length());
+        for (int i = 0, c; i < t.length(); i += Character.charCount(c)) {
+            c = t.codePointAt(i);
+            if (Character.isLetterOrDigit(c)) b.appendCodePoint(c);
+        }
+        return b.toString();
+    }
+
+    /** Whether {@code c} has what was typed in its name; every channel while nothing is. */
+    private boolean matchFind(Ch c) {
+        if (find.isEmpty()) return true;
+        String want = plain(find);
+        return !want.isEmpty() && c.plain().contains(want);
+    }
+
+    /** The category menu's Find channel: only the channels with that name, within the filters you chose. What's playing plays on until you move on or press OK. */
+    private void askFind() {
+        glassMenu.prompt(Tr.s(R.string.gd_find), Tr.s(R.string.gd_find_hint), find, Tr.s(R.string.search), text -> {
+            Ch on = grid.sel();
+            if (find.isEmpty() || findFrom == null) { // also the next search after one you chose from: that's the one you're on now
+                findFrom = on == null ? "" : on.key();
+                findWide = "all".equals(cat) && "all".equals(lang) && "all".equals(srcF);
+            }
+            find = text;
+            chose();
+            applyGroup();
+            focusGrid();
+            landOnFound();
+        });
+    }
+
+    /** Every channel again, with your own filters. */
+    private void endFind() {
+        if (find.isEmpty()) return;
+        find = "";
+        srcF = savedSrcF();
+        loadFilters();
+    }
+
+    /** Back: the search ends, on the channel you were on before; or the one you chose since, also when your own filters leave it out. */
+    private void leaveFind() {
+        Ch on = grid.sel();
+        boolean chosen = findFrom == null;
+        String was = !chosen ? findFrom : on == null ? null : on.key();
+        endFind();
+        applyGroup();
+        if (all.isEmpty()) return; // still loading
+        pendingCh = was;
+        softPending = !chosen && !findWide;
+        focusPending();
+    }
+
+    /** OK while no channel has that name with your filters: without them, if one does then. */
+    private boolean findAnywhere() {
+        if (find.isEmpty() || !rows.isEmpty() || foundAnywhere() == 0) return false;
+        cat = "all"; lang = "all"; srcF = "all"; // not saved: your own come back when the search ends
+        applyGroup();
+        landOnFound();
+        return true;
+    }
+
+    /** The highlight comes to the first one found: that's no choice of yours yet, so it isn't shown for it ({@link #previewFocused}). */
+    private void landOnFound() {
+        Ch c = grid.sel();
+        findOn = c == null ? "" : c.key();
+        onFocusChanged();
+    }
+
+    /** The rows changed under the highlight, which was on {@code was}: while you search, one that came there by itself is no choice of yours either. */
+    private void relisted(String was) {
+        Ch c = grid.sel();
+        if (find.isEmpty() || (findOn == null && c != null && c.key().equals(was))) onFocusChanged();
+        else landOnFound();
+    }
+
+    private int foundAnywhere() {
+        int n = 0;
+        for (Ch c : all) if (matchFind(c)) n++;
+        return n;
+    }
+
     private void applyGroup() {
+        boolean fav = "fav".equals(cat);
+        if (fav && ownIn) loadFavs();
         rows.clear();
-        for (Ch c : all) if (matchCat(c, cat) && matchLang(c, lang) && matchSrc(c, srcF)) rows.add(c);
-        if (rows.isEmpty() && !all.isEmpty() && !"fav".equals(cat)) {
+        for (Ch c : pool()) if (matchCat(c, cat) && (fav || matchLang(c, lang)) && matchSrc(c, srcF) && matchFind(c)) rows.add(c); // what you starred, in any language
+        if (rows.isEmpty() && !all.isEmpty() && !find.isEmpty()) { // your filters stay as they are
+            int n = foundAnywhere();
+            updateChips();
+            updateCount();
+            grid.setRows(rows);
+            noChannels(Tr.s(R.string.gd_find_none), n > 0 ? Tr.s(R.string.gd_find_elsewhere, n) : Tr.s(R.string.gd_find_back));
+            return;
+        }
+        if (rows.isEmpty() && !all.isEmpty() && !fav) {
             if (!"all".equals(srcF)) { srcF = "all"; applyGroup(); return; }
             // nothing for this country with these filters: widen, without changing what's saved
             if (!"all".equals(lang)) { lang = "all"; applyGroup(); return; }
@@ -1577,12 +1979,17 @@ public class GuideActivity extends Activity {
         updateChips();
         updateCount();
         grid.setRows(rows);
-        if (rows.isEmpty() && !all.isEmpty()) {
-            iTitle.setText(Tr.s(R.string.gd_no_channels));
-            iMeta.setText(Tr.s(R.string.gd_pick_other_filter));
-            iDesc.setText(""); iNext.setText(""); iChan.setText(""); iLogo.setImageDrawable(null);
-            iBar.setVisibility(View.INVISIBLE);
-        }
+        if (rows.isEmpty() && fav && !favBusy.isEmpty()) noChannels(Tr.s(R.string.gd_loading_channels), "");
+        else if (rows.isEmpty() && !all.isEmpty()) noChannels(Tr.s(R.string.gd_no_channels), Tr.s(R.string.gd_pick_other_filter));
+        else if (rows.isEmpty() && fav && ownIn) noChannels(Tr.s(R.string.gd_load_failed), ""); // this country can't be reached, and nothing came from the others
+    }
+
+    private void noChannels(String title, String meta) {
+        iTitle.setText(title);
+        iMeta.setText(meta);
+        iDesc.setText(""); iNext.setText(""); iChan.setText(""); iLogo.setImageDrawable(null);
+        iBar.setVisibility(View.INVISIBLE);
+        if (coverKind == COVER_ERROR) showCover(COVER_ERROR, null, null);
     }
 
     private void updateCount() {
@@ -1594,8 +2001,9 @@ public class GuideActivity extends Activity {
         if (ao != null) s = channels + "  \u00b7  " + Tr.s(R.string.gd_from_addon, ao.addonName)
                 + (g > 0 ? "  \u00b7  " + Tr.s(R.string.gd_with_guide, g) : "");
         if (Playlist.CC.equals(country)) {
-            if (plGuideLoading) s = channels + "  \u00b7  " + Tr.s(R.string.gd_loading_guide_more);
-            long at = Playlist.updatedAt(this);
+            if (!plBusy.isEmpty()) s = channels + "  \u00b7  " + Tr.s(R.string.gd_loading_guide_more);
+            long at = 0; // the one that's longest ago
+            for (Playlist p : Playlist.set(this)) if (p.updatedAt(this) > 0 && (at == 0 || p.updatedAt(this) < at)) at = p.updatedAt(this);
             if (at > 0) s += "  \u00b7  " + Tr.s(R.string.gd_updated, sameDay(at / 1000, System.currentTimeMillis() / 1000) ? fmt(at / 1000) : DAY.format(at));
         }
         chipCount.setText(s);
@@ -1604,13 +2012,18 @@ public class GuideActivity extends Activity {
     private void updateChips() {
         String[] c = countryOptions().get(country);
         chipCc.setText((c != null ? c[0] + "  " + c[1] : country.toUpperCase(Locale.ROOT)) + "  ▾");
-        chipCat.setText(catName(cat) + "  ▾");
+        chipCat.setText((find.isEmpty() ? catName(cat) : typed()) + "  ▾");
         chipLang.setText(langName(lang) + "  ▾");
         chipSrc.setText(srcName(srcF) + "  ▾");
         // a playlist or add-on rarely says which language a channel is in, and has no health check to filter on
         int v = Playlist.CC.equals(country) || Addons.isTvCc(country) ? View.GONE : View.VISIBLE;
-        chipLang.setVisibility(v);
+        chipLang.setVisibility("fav".equals(cat) ? View.GONE : v); // favourites show in any language
         chipSrc.setVisibility(v);
+    }
+
+    /** What was typed, short enough for a chip. */
+    private String typed() {
+        return "\u201c" + (find.length() > 18 ? find.substring(0, find.offsetByCodePoints(0, Math.min(17, find.codePointCount(0, find.length())))).trim() + "\u2026" : find) + "\u201d";
     }
 
     /**
@@ -1651,6 +2064,7 @@ public class GuideActivity extends Activity {
     private TextView openChip;
 
     private void openDrop(final TextView chip) {
+        chose();
         if (chip == chipCc) { openCountries(); return; }
         if (chip == chipSrc) { openSources(); return; }
         final boolean isCat = chip == chipCat;
@@ -1658,22 +2072,26 @@ public class GuideActivity extends Activity {
         // counts follow the other filter, so the numbers match what you'll see
         LinkedHashMap<String, Integer> opts = new LinkedHashMap<>();
         Map<String, Integer> cnt = new HashMap<>();
-        int total = 0, fav = 0;
+        int total = 0;
         for (Ch c : all) {
-            if (!matchSrc(c, srcF) || (isCat ? !matchLang(c, lang) : !matchCat(c, cat))) continue;
+            if (!matchSrc(c, srcF) || (isCat ? !matchLang(c, lang) : !matchCat(c, cat) || !matchFind(c))) continue; // a category ends a search
             total++;
-            if (favs.contains(c.key())) fav++;
             for (String k : isCat ? c.cats : c.langs) cnt.put(k, cnt.containsKey(k) ? cnt.get(k) + 1 : 1);
         }
-        if (isCat) { opts.put("fav", fav); opts.put("all", total); }
+        if (isCat) { opts.put("fav", favCount()); opts.put("all", total); }
         else opts.put("all", total);
         List<Map.Entry<String, Integer>> l = new ArrayList<>(cnt.entrySet());
         // biggest first; "Other" (no group) always last
         Collections.sort(l, (a, b) -> OTHER.equals(a.getKey()) != OTHER.equals(b.getKey()) ? (OTHER.equals(a.getKey()) ? 1 : -1)
                 : b.getValue() - a.getValue());
         for (Map.Entry<String, Integer> e : l) opts.put(e.getKey(), e.getValue());
-        final String cur = isCat ? cat : lang;
+        final String cur = isCat ? (find.isEmpty() ? cat : "") : lang;
         View focusMe = null;
+        if (isCat) {
+            View f = findRow();
+            drop.addView(f, new LinearLayout.LayoutParams(-1, -2));
+            if (!find.isEmpty()) focusMe = f;
+        }
         for (final Map.Entry<String, Integer> e : opts.entrySet()) {
             final LinearLayout r = new LinearLayout(this);
             r.setGravity(Gravity.CENTER_VERTICAL);
@@ -1686,18 +2104,33 @@ public class GuideActivity extends Activity {
             r.addView(c);
             r.setOnFocusChangeListener((v, has) -> v.setBackground(has ? V.shape(0x29FFFFFF, 10, 0) : null));
             r.setOnClickListener(v -> {
-                if (isCat) { cat = e.getKey(); prefs.edit().putString(P_CAT + "_" + country, cat).apply(); }
-                else { lang = e.getKey(); prefs.edit().putString(P_LANG + "_" + country, lang).apply(); }
+                chose();
+                if (isCat) { endFind(); cat = e.getKey(); prefs.edit().putString(P_CAT + "_" + country, cat).apply(); }
+                else { findWide = false; lang = e.getKey(); prefs.edit().putString(P_LANG + "_" + country, lang).apply(); }
                 Ch keep = grid.sel();
                 applyGroup();
                 if (keep != null) grid.focus(keep);
                 closeDrop();
-                onFocusChanged();
+                relisted(keep == null ? null : keep.key());
             });
             drop.addView(r, new LinearLayout.LayoutParams(-1, -2));
             if (on) focusMe = r;
         }
-        showDrop(chip, opts.size(), focusMe);
+        showDrop(chip, opts.size() + (isCat ? 1 : 0), focusMe);
+    }
+
+    /** Find channel, first in the category menu; with what was typed while that's on. */
+    private View findRow() {
+        final LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(V.dp(12), V.dp(9), V.dp(12), V.dp(9));
+        r.setFocusable(true);
+        boolean on = !find.isEmpty();
+        r.addView(V.text(this, (on ? "✓  " : "") + Tr.s(R.string.gd_find), 13, 700, on ? V.accent() : V.TEXT), new LinearLayout.LayoutParams(0, -2, 1f));
+        if (on) r.addView(V.text(this, typed(), 11, 600, 0x80FFFFFF));
+        r.setOnFocusChangeListener((v, has) -> v.setBackground(has ? V.shape(0x29FFFFFF, 10, 0) : null));
+        r.setOnClickListener(v -> { closeDrop(); askFind(); });
+        return r;
     }
 
     private void showDrop(TextView chip, int n, View focusMe) {
@@ -1721,8 +2154,8 @@ public class GuideActivity extends Activity {
         LinkedHashMap<String, Integer> opts = new LinkedHashMap<>();
         int total = 0, ok = 0;
         Map<String, Integer> cnt = new HashMap<>();
-        for (Ch c : all) {
-            if (!matchCat(c, cat) || !matchLang(c, lang)) continue;
+        for (Ch c : pool()) {
+            if (!matchCat(c, cat) || !("fav".equals(cat) || matchLang(c, lang)) || !matchFind(c)) continue;
             total++;
             if (c.works) ok++;
             for (String x : c.srcs) cnt.put(x, cnt.containsKey(x) ? cnt.get(x) + 1 : 1);
@@ -1741,13 +2174,15 @@ public class GuideActivity extends Activity {
             r.addView(V.text(this, String.valueOf(e.getValue()), 11, 600, 0x80FFFFFF));
             r.setOnFocusChangeListener((v, has) -> v.setBackground(has ? V.shape(0x29FFFFFF, 10, 0) : null));
             r.setOnClickListener(v -> {
+                chose();
+                findWide = false; // a filter you pick while you search stays (1.9.3)
                 srcF = e.getKey();
                 if (!Playlist.CC.equals(country) && !Addons.isTvCc(country)) prefs.edit().putString(P_SRC_F, srcF).apply();
                 Ch keep = grid.sel();
                 applyGroup();
                 if (keep != null) grid.focus(keep);
                 closeDrop();
-                onFocusChanged();
+                relisted(keep == null ? null : keep.key());
             });
             drop.addView(r, new LinearLayout.LayoutParams(-1, -2));
             if (on) focusMe = r;
@@ -1777,6 +2212,7 @@ public class GuideActivity extends Activity {
                 closeDrop();
                 if (e.getKey().equals(country)) return;
                 waitingIntent = null; // picked here: a channel that waited for the add-ons (a cold start) is dropped
+                endFind();
                 country = e.getKey();
                 prefs.edit().putString(P_CC, country).apply();
                 srcF = savedSrcF();
@@ -1811,23 +2247,30 @@ public class GuideActivity extends Activity {
 
     private void openMenu(final Ch c) {
         if (c == null) return;
+        chose();
         menu.removeAllViews();
         menu.addView(V.text(this, c.name, 14, 800, V.TEXT), lp(-1, -2, 10, 6, 10, 10));
         final boolean fav = favs.contains(c.key());
         menuItem(fav ? "\u2605  " + Tr.s(R.string.gd_fav_remove) : "\u2606  " + Tr.s(R.string.gd_fav_add), () -> {
             if (fav) favs.remove(c.key()); else favs.add(c.key());
             prefs.edit().putStringSet(P_FAV, new HashSet<>(favs)).apply();
-            if ("fav".equals(cat)) applyGroup();
+            if ("fav".equals(cat)) {
+                Ch was = current(c);
+                int at = rows.indexOf(was);
+                applyGroup();
+                if (at >= 0 && !rows.isEmpty() && !rows.contains(was)) grid.focus(rows.get(Math.min(at, rows.size() - 1))); // gone: on the one that took its place
+            }
+            updateInfo();
             grid.invalidate();
         });
-        menuItem("\u25b6  " + Tr.s(R.string.gd_watch_full), () -> watch(c));
+        menuItem("\u25b6  " + Tr.s(R.string.gd_watch_full), () -> watch(current(c)));
         // the Nuvio link and languages are the free channels' (Vesper's own Live TV add-on)
-        boolean free = !Playlist.CC.equals(c.cc) && !Addons.isTvCc(c.cc);
+        boolean free = !Playlist.isCc(c.cc) && !Addons.isTvCc(c.cc);
         if (free) menuItem("\u25c6  " + Tr.s(R.string.open_in, "Nuvio"), () -> openInNuvio(c));
         menuItem("\u2630  " + Tr.s(R.string.gd_category), () -> { focusChips(); openDrop(chipCat); });
-        if (free) menuItem("\u6587  " + Tr.s(R.string.gd_language), () -> { focusChips(); chipLang.requestFocus(); openDrop(chipLang); });
+        if (free && !"fav".equals(cat)) menuItem("\u6587  " + Tr.s(R.string.gd_language), () -> { focusChips(); chipLang.requestFocus(); openDrop(chipLang); });
         if (c.streams != null && c.streams.length() > 1)
-            menuItem("\u21c4  " + Tr.s(R.string.gd_try_link, c.streams.length()), () -> { if (playing == c) nextStream(); else play(c, 1); });
+            menuItem("\u21c4  " + Tr.s(R.string.gd_try_link, c.streams.length()), () -> { Ch in = current(c); if (playing == in) nextStream(); else play(in, 1); });
         menu.setVisibility(View.VISIBLE);
         menu.getChildAt(1).requestFocus();
     }
@@ -1859,6 +2302,8 @@ public class GuideActivity extends Activity {
     // ------------------------------------------------------------------ playback
 
     private void watch(Ch c) {
+        findFrom = null; // chosen: a search that ends stays on it
+        chose();
         if (playing != c || !video.isPlaying()) play(c, 0);
         setMode(PLAYER);
     }
@@ -1880,6 +2325,7 @@ public class GuideActivity extends Activity {
             return;
         }
         playing = c; streamIdx = idx;
+        grid.invalidate(); // its number is the red one now
         JSONObject s = c.streams.optJSONObject(idx);
         if (s == null) { nextStream(); return; }
         final Map<String, String> h = headers(s);
@@ -1894,7 +2340,7 @@ public class GuideActivity extends Activity {
         // Your playlist's (and add-ons') other links (.ts, Xtream /live/ ...) go straight to the player: paid lists
         // often allow one connection at a time or hand out one-time redirect tokens, so an extra look could break them.
         final boolean probe = shouldProbe(c.cc, url);
-        final boolean own = Playlist.CC.equals(c.cc) || Addons.isTvCc(c.cc);
+        final boolean own = Playlist.isCc(c.cc) || Addons.isTvCc(c.cc);
         U.IO.execute(() -> {
             String[] best = probe ? bestVariant(url, h, Math.max(1088, U.H + 32), own) : new String[] {url, null};
             U.MAIN.post(() -> {
@@ -2000,7 +2446,7 @@ public class GuideActivity extends Activity {
 
     /** Whether to look inside a link for HLS variants first: always for the free lists, only HLS links for your playlist or an add-on. */
     static boolean shouldProbe(String cc, String url) {
-        return (!Playlist.CC.equals(cc) && !Addons.isTvCc(cc)) || PlaylistParser.looksHls(url);
+        return (!Playlist.isCc(cc) && !Addons.isTvCc(cc)) || PlaylistParser.looksHls(url);
     }
 
     /**
@@ -2201,9 +2647,12 @@ public class GuideActivity extends Activity {
     private void showCover(int kind, String title, String sub) {
         coverKind = kind;
         if (kind == COVER_NONE) { cover.setVisibility(View.GONE); return; }
+        // no channel in the list: what's wrong with the one before, and its "Press OK", would only be in the way
+        boolean none = kind == COVER_ERROR && mode == GRID && rows.isEmpty();
+        if (none) { title = null; sub = null; }
         boolean big = kind == COVER_ERROR || kind == COVER_AUDIO;
         cover.setBackgroundColor(kind == COVER_BUFFERING ? 0x00000000 : kind == COVER_ERROR ? 0xFF07080B : 0xFF000000);
-        coverIcon.setVisibility(kind == COVER_ERROR ? View.VISIBLE : View.GONE);
+        coverIcon.setVisibility(kind == COVER_ERROR && !none ? View.VISIBLE : View.GONE);
         status.setText(title == null ? "" : title);
         status.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, V.dpf(big ? 15 : 13));
         status.setTypeface(V.font(this, big ? 800 : 600));
@@ -2238,6 +2687,7 @@ public class GuideActivity extends Activity {
     }
 
     private void stopVideo() {
+        away = true;
         playToken++;
         U.MAIN.removeCallbacks(previewTask);
         U.MAIN.removeCallbacks(audioCheck);
@@ -2261,7 +2711,7 @@ public class GuideActivity extends Activity {
         if (c == null) return;
         long t = System.currentTimeMillis() / 1000;
         Prog[] cn = curNext(c, t);
-        bChan.setText(c.num + "   " + c.name);
+        bChan.setText(tag(c) + "   " + c.name);
         bTitle.setText(cn[0] != null ? cn[0].t : c.name);
         bTime.setText((playingQuality != null ? playingQuality + "   ·   " : "") + (cn[0] != null ? fmt(cn[0].s) + " – " + fmt(cn[0].e) : fmt(t)));
         bNext.setText(cn[1] != null ? Tr.s(R.string.gd_next) + "  " + fmt(cn[1].s) + "  " + cn[1].t : "");
@@ -2280,14 +2730,22 @@ public class GuideActivity extends Activity {
     }
 
     private void previewFocused() {
+        if (stopped) return; // a list that came in meanwhile: once you're back
+        boolean back = away;
+        away = false;
         if (mode != GRID || isFinishing()) return;
         Ch c = grid.sel();
+        if (!find.isEmpty() && (c == null ? "" : c.key()).equals(findOn) && playing != null && coverKind != COVER_ERROR) { // playing or tuning
+            if (back) play(playing, 0);
+            return;
+        }
         if (c != null && (c != playing || !video.isPlaying())) play(c, 0);
     }
 
     // ------------------------------------------------------------------ info panel
 
     private void onFocusChanged() {
+        if (findOn != null && grid.sel() != null && !grid.sel().key().equals(findOn)) findOn = null; // you moved: from now on it shows where you rest
         updateInfo();
         U.MAIN.removeCallbacks(infoTask);
         U.MAIN.postDelayed(infoTask, 350);
@@ -2338,11 +2796,11 @@ public class GuideActivity extends Activity {
             // the name is the title here, so the line above says where it's from instead of repeating it
             String cat1 = c.cats.length > 0 ? catName(c.cats[0]) : null;
             boolean showCat = cat1 != null && !"Other".equals(cat1) && !Tr.s(R.string.gd_other).equals(cat1);
-            iChan.setText(c.num + (showCat ? "  ·  " + cat1 : "") + (favs.contains(c.key()) ? "  ★" : ""));
+            iChan.setText(place(c) + (showCat ? "  ·  " + cat1 : "") + (favs.contains(c.key()) ? "  ★" : ""));
             iTitle.setText(c.name);
             boolean aoBusy = Addons.isTvCc(c.cc) && !c.full && !c.loadingFull
                     && System.currentTimeMillis() - c.aoFailAt < SCHEDULE_RETRY_MS;
-            boolean loadingGuide = (plGuideLoading && Playlist.CC.equals(c.cc) && !c.guide)
+            boolean loadingGuide = (plBusy.contains(c.cc) && !c.guide)
                     || (Addons.isTvCc(c.cc) && !c.full && !aoBusy);
             iMeta.setText(aoBusy ? Tr.s(R.string.gd_addon_guide_busy)
                     : loadingGuide ? Tr.s(R.string.gd_loading_the_guide) : c.guide ? Tr.s(R.string.gd_no_listing) : Tr.s(R.string.gd_no_guide_channel));
@@ -2351,7 +2809,7 @@ public class GuideActivity extends Activity {
             iNext.setText(links > 1 ? Tr.n(R.plurals.gd_links, links) + "  \u00b7  " + Tr.s(R.string.gd_hold_ok_other) : "");
             iBar.setVisibility(View.INVISIBLE);
         } else {
-            iChan.setText(c.num + "  ·  " + c.name + (favs.contains(c.key()) ? "  ★" : ""));
+            iChan.setText(place(c) + "  ·  " + c.name + (favs.contains(c.key()) ? "  ★" : ""));
             iTitle.setText(p.t);
             String when = p.s <= t && p.e > t ? Tr.s(R.string.gd_on_now) + "  \u00b7  " + Tr.n(R.plurals.gd_min_left, (int) Math.max(1, (p.e - t) / 60))
                     : (p.s > t ? (sameDay(p.s, t) ? Tr.s(R.string.gd_today) : DAY.format(p.s * 1000)) : Tr.s(R.string.gd_ended)); // the times follow
@@ -2406,8 +2864,13 @@ public class GuideActivity extends Activity {
 
     @Override
     public boolean onKeyDown(int code, KeyEvent e) {
+        if (glassMenu.isOpen()) return code == KeyEvent.KEYCODE_BACK ? glassMenu.handleBack() : super.onKeyDown(code, e);
         if (dropOpen()) {
             if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) { closeDrop(); return true; }
+            // past its first or last row Android would go to a button behind the open menu (seen on a pretend TV, 26 Dec)
+            View on = drop.getFocusedChild();
+            if (on != null && (code == KeyEvent.KEYCODE_DPAD_UP && on == drop.getChildAt(0)
+                    || code == KeyEvent.KEYCODE_DPAD_DOWN && on == drop.getChildAt(drop.getChildCount() - 1))) return true;
             return super.onKeyDown(code, e);
         }
         if (menuOpen()) {
@@ -2436,16 +2899,17 @@ public class GuideActivity extends Activity {
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_UP:
                 if (mode == GRID && grid.atTop()) { focusChips(); return true; }
-                grid.move(-1); onFocusChanged(); return true;
-            case KeyEvent.KEYCODE_DPAD_DOWN: grid.move(1); onFocusChanged(); return true;
-            case KeyEvent.KEYCODE_CHANNEL_UP: case KeyEvent.KEYCODE_PAGE_UP: grid.move(-grid.visibleRows()); onFocusChanged(); return true;
-            case KeyEvent.KEYCODE_CHANNEL_DOWN: case KeyEvent.KEYCODE_PAGE_DOWN: grid.move(grid.visibleRows()); onFocusChanged(); return true;
+                chose(); grid.move(-1); onFocusChanged(); return true;
+            case KeyEvent.KEYCODE_DPAD_DOWN: chose(); grid.move(1); onFocusChanged(); return true;
+            case KeyEvent.KEYCODE_CHANNEL_UP: case KeyEvent.KEYCODE_PAGE_UP: chose(); grid.move(-grid.visibleRows()); onFocusChanged(); return true;
+            case KeyEvent.KEYCODE_CHANNEL_DOWN: case KeyEvent.KEYCODE_PAGE_DOWN: chose(); grid.move(grid.visibleRows()); onFocusChanged(); return true;
             case KeyEvent.KEYCODE_DPAD_LEFT: if (!grid.step(-1)) { if (mode == GRID) focusChips(); } else onFocusChanged(); return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT: grid.step(1); onFocusChanged(); return true;
             case KeyEvent.KEYCODE_MENU: openMenu(grid.sel()); return true;
             case KeyEvent.KEYCODE_BACK:
                 if (mode == OVERLAY) { setMode(PLAYER); return true; }
                 if (grid.offNow()) { grid.toNow(); onFocusChanged(); return true; }
+                if (!find.isEmpty()) { leaveFind(); return true; }
                 finish(); return true;
         }
         if (center) { if (e.getRepeatCount() == 0) { e.startTracking(); okDown = true; } return true; }
@@ -2465,11 +2929,11 @@ public class GuideActivity extends Activity {
     @Override
     public boolean onKeyUp(int code, KeyEvent e) {
         boolean center = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER;
-        if (center && okDown && !dropOpen() && !menuOpen() && !chipBar.hasFocus()) {
+        if (center && okDown && !glassMenu.isOpen() && !dropOpen() && !menuOpen() && !chipBar.hasFocus()) {
             okDown = false;
             if (e.isCanceled()) return true;
             if (mode == PLAYER) { setMode(OVERLAY); onFocusChanged(); }
-            else if (rows.isEmpty()) focusChips();
+            else if (rows.isEmpty()) { if (!findAnywhere()) focusChips(); }
             else { Ch c = grid.sel(); if (c != null) watch(c); }
             return true;
         }
@@ -2630,8 +3094,6 @@ public class GuideActivity extends Activity {
                 fill.setColor(0x73FF5A5A);
                 cv.drawRect(nx - V.dpf(1), headH, nx + V.dpf(1), H, fill);
             }
-            boolean plLoading = plGuideLoading && Playlist.CC.equals(country);
-
             int vis = (int) Math.ceil((H - headH) / rowH);
             for (int i = 0; i < vis && top + i < list.size(); i++) {
                 Ch c = list.get(top + i);
@@ -2642,7 +3104,7 @@ public class GuideActivity extends Activity {
                 fill.setColor(isSel ? 0x2EFFFFFF : (overlay ? 0x14FFFFFF : 0x0DFFFFFF));
                 cv.drawRoundRect(r, V.dpf(8), V.dpf(8), fill);
                 num.setColor(c == playing ? accent : 0x80FFFFFF);
-                cv.drawText(String.valueOf(c.num), padX + V.dpf(8), y + rowH / 2 + V.dpf(4), num);
+                cv.drawText(tag(c), padX + V.dpf(8), y + rowH / 2 + V.dpf(4), num);
                 float lx = padX + V.dpf(34);
                 Bitmap b = c.logo == null || failed.contains(c.logo) ? null : Img.cached(c.logo, V.dp(64));
                 if (b != null) {
@@ -2707,7 +3169,7 @@ public class GuideActivity extends Activity {
                     r.set(gx + V.dpf(2), y + V.dpf(2), W - padX - V.dpf(2), y + rowH - V.dpf(2));
                     fill.setColor(isSel ? accent : (overlay ? 0x14FFFFFF : 0x0DFFFFFF));
                     cv.drawRoundRect(r, V.dpf(8), V.dpf(8), fill);
-                    String why = plLoading && Playlist.CC.equals(c.cc) && !c.guide ? Tr.s(R.string.gd_loading_guide)
+                    String why = plBusy.contains(c.cc) && !c.guide ? Tr.s(R.string.gd_loading_guide)
                             : c.guide ? Tr.s(R.string.gd_no_listing) : Tr.s(R.string.gd_no_guide);
                     txt.setColor(isSel ? V.INK : 0x66FFFFFF);
                     cv.drawText(why, gx + V.dpf(12), y + rowH / 2 + V.dpf(4.5f), txt);

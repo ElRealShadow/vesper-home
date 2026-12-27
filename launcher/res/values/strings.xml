@@ -111,8 +111,11 @@
     <string name="set_spotlight_for_you_help">Show personalized TMDB recommendations alongside your Watchlist (built on your TV)</string>
     <string name="set_spotlight_for_you_words">recommendations suggestions personal</string>
     <string name="set_spotlight_shelf_lists">Lists from add-ons</string>
-    <string name="set_spotlight_shelf_lists_help">Up to 3 film or series lists from add-ons on the Watchlist shelf; its first tile switches</string>
+    <string name="set_spotlight_shelf_lists_help">Up to 10 film or series lists from add-ons on the Watchlist shelf; its first tile switches</string>
     <string name="set_spotlight_shelf_lists_words">watchlist shelf catalogs sides addons</string>
+    <string name="set_spotlight_games">Today\'s games</string>
+    <string name="set_spotlight_games_help">From VesperTV, as one more list on the Watchlist shelf</string>
+    <string name="set_spotlight_games_words">today games sports football soccer hockey basketball match matches score scores live team vespertv</string>
     <string name="set_profiles_add">Add profile</string>
     <string name="set_profiles_add_tag">+ Add profile</string>
     <string name="set_profiles_add_help">Create a profile with its own Watchlist, For you, Continue watching, theme &amp; language</string>
@@ -133,6 +136,15 @@
     <string name="set_layout_services">Streaming services shelf</string>
     <string name="set_layout_services_help">Turn off to hide the streaming services on Home</string>
     <string name="set_layout_services_words">hide remove streaming services row shelf off home</string>
+    <string name="set_layout_shelf_order">Order of the rows</string>
+    <string name="set_layout_shelf_order_help">For you, add-on lists and Nuvio collections stay with the Watchlist</string>
+    <string name="set_layout_shelf_order_words">order sort move first top up above below rows shelves continue watching watchlist streaming services home</string>
+    <string name="set_layout_collections">Nuvio collections</string>
+    <string name="set_layout_collections_help">Choose which of your collections show on Home</string>
+    <string name="set_layout_collections_words">hide show choose pick which collection folders shelves rows nuvio home</string>
+    <string name="set_layout_see_all">See all card</string>
+    <string name="set_layout_see_all_help">Where a row has it, on Home and on the streaming pages</string>
+    <string name="set_layout_see_all_words">see all more whole list card first last begin start end row</string>
     <string name="set_layout_dock_shape">Dock shape</string>
     <string name="set_layout_dock_shape_help">How the apps in the dock look. Wide and Pill show an app\'s own wide picture</string>
     <string name="set_layout_dock_shape_words">apps app icon icons round circle square wide landscape banner pill rounded look</string>
@@ -213,7 +225,7 @@
     <string name="set_sources_tmdb_key_help">Paste either TMDB\'s short 32-char API Key or long Read Access Token</string>
     <string name="set_sources_tmdb_key_words">token</string>
     <string name="set_sources_player">Player app</string>
-    <string name="set_sources_player_help">Default app for opening titles (Auto, any installed Nuvio fork, Stremio or VesperTV 1.0.77 or newer)</string>
+    <string name="set_sources_player_help">Default app for opening titles (Auto, any installed Nuvio fork, Stremio, WuPlay, STRMR or VesperTV 1.0.77 or newer)</string>
     <string name="set_sources_player_words">open with default play</string>
     <string name="set_sources_fill">Fill in from other apps</string>
     <string name="set_sources_fill_help">Add available titles from YouTube, Prime Video and other apps</string>
@@ -488,6 +500,8 @@
     <string name="rating_any">Any</string>
     <string name="labels_focused">Focused</string>
     <string name="labels_always">Always</string>
+    <string name="see_all_end">At the end</string>
+    <string name="see_all_start">At the start</string>
     <string name="size_compact">Compact</string>
     <string name="size_normal">Normal</string>
     <string name="size_small">Small</string>
@@ -693,6 +707,8 @@
     <string name="pl_updated">Updated %s.</string>
     <string name="pl_loads_on_open">Loads when you open Live TV.</string>
     <string name="pl_guide_error">Guide: %s.</string>
+    <!-- %s: My playlist, as the guide calls it. Under "My playlist 2" while that isn't set -->
+    <string name="pl_another_help">Another M3U list. The TV guide shows the channels of all your lists together under %s. Add it with Phone setup (QR)</string>
     <string name="pl_change_link">Change the link with Phone setup (QR).</string>
     <string name="pl_change_link_phone">Change link on your phone</string>
     <string name="pl_own_guide">Use the playlist\'s own guide</string>
@@ -700,8 +716,9 @@
     <string name="pl_updated_when">updated %s</string>
     <string name="pl_reload_failed">Couldn\'t reload: %s</string>
     <string name="pl_using_own_guide">Now using the guide named in your playlist</string>
-    <string name="pl_remove_title">Remove your playlist?</string>
     <string name="pl_remove_text">Removes the playlist link, its guide link, the saved channels and your favourites from it on this TV. The free channels stay.</string>
+    <!-- After pl_remove_text, while there are more -->
+    <string name="pl_others_stay">Your other playlists stay.</string>
     <string name="pl_removed">Your playlist was removed</string>
     <string name="pl_reloaded_now">Reloaded just now: %s</string>
     <string name="livetv_set_link">Set your Live TV add-on link first (see the setup guide)</string>
@@ -835,9 +852,9 @@
     <string name="hm_greeting_name">%1$s, %2$s</string>
     <!-- Before setup is done; the first is shown in capitals -->
     <string name="hm_welcome">Welcome to Vesper</string>
-    <string name="hm_setup_title">Set up Vesper</string>
-    <string name="hm_setup_line">4 steps: TMDB key (QR), default home, Home button &amp; Continue watching</string>
-    <string name="hm_setup_button">Open setup checklist</string>
+    <string name="hm_setup_title">Make it yours</string>
+    <string name="hm_setup_line">Four short steps, or look around first</string>
+    <string name="hm_setup_button">Set up Vesper</string>
     <!-- Read aloud by screen readers -->
     <string name="hm_more_info_desc">More info (hold OK for Details or Open)</string>
     <string name="hm_settings">Vesper settings</string>
@@ -864,6 +881,7 @@
     <string name="hm_fy_extra">picked from what you save and watch</string>
     <!-- %s: the add-on a list comes from -->
     <string name="hm_from_addon">from %s</string>
+    <string name="hm_games">Today\'s games</string>
     <string name="hm_saved">saved</string>
     <string name="hm_ok_switch">OK to switch</string>
     <!-- The last card of an add-on list's row on Home, where the list has more: opens all of it as a grid of posters (1.9.1) -->
@@ -968,6 +986,11 @@
     <string name="gd_pick_other_list">Pick another list at the top.</string>
     <string name="gd_no_channels">No channels for this choice</string>
     <string name="gd_pick_other_filter">Pick another category or language at the top</string>
+    <string name="gd_find">Find channel</string>
+    <string name="gd_find_hint">Channel name</string>
+    <string name="gd_find_none">No channel with that name</string>
+    <string name="gd_find_elsewhere">With all filters off: %d. Press OK to see.</string>
+    <string name="gd_find_back">Press Back for all channels</string>
     <!-- Playing a channel; %s: its name -->
     <string name="gd_tuning">Tuning %s…</string>
     <string name="gd_no_link">No link for this channel</string>
@@ -1168,11 +1191,6 @@
     <string name="ps_f_tmdb_verified">TMDB key (verified)</string>
     <string name="ps_f_tmdb_unchecked">TMDB key (couldn\'t reach TMDB right now to verify)</string>
     <string name="ps_f_livetv">Live TV URL</string>
-    <string name="ps_f_playlist">My playlist</string>
-    <plurals name="ps_f_playlist_n">
-        <item quantity="one">My playlist (%d channel)</item>
-        <item quantity="other">My playlist (%d channels)</item>
-    </plurals>
     <string name="ps_f_guide">Guide link</string>
     <string name="ps_f_nextdns">NextDNS ID</string>
     <!-- %s: an add-on's name; %2$s: what it's used for -->
@@ -1653,17 +1671,11 @@
     <string name="wn_next">Next</string>
     <string name="wn_previous">← Previous</string>
     <string name="wn_back_closes">Back closes</string>
-    <!-- The steps of 1.9.2: a title within 32 characters and a line within about 140, so the card fits a TV. A name in a line is the one on screen: the four shapes, Watchlist, For you, Search, Open, and Settings' Home and ambient page. "Straight to the streams" is a step's title: Open on a film skips the film's page in the player -->
-    <string name="wn_dock_shape">Square, Round, Wide or Pill: choose how the apps in your dock look in Settings, under Home &amp; ambient.</string>
-    <string name="wn_lists">Watchlist, For you and your add-on lists can each have their own shelf. Switch it on in Settings, under Home &amp; ambient.</string>
-    <string name="wn_collections">Collections you made in Nuvio can be shelves on Home. Add the file with your phone: Settings, under Backup &amp; updates.</string>
-    <string name="wn_see_all">A long row from a streaming service or an add-on ends with See all. Go right to its last card: OK opens up to 500 titles.</string>
-    <string name="wn_phone">Press Phone in Search and scan the code. Type on your phone and the TV follows. Tap a title to open it on the TV.</string>
-    <string name="wn_streams_title">Straight to the streams</string>
-    <string name="wn_streams">Open on a film now goes straight to its list of streams in your player. You pick one there. Series open as before.</string>
-    <!-- Small labels on the steps' drawn examples: the phone you type on; the player app that opened -->
-    <string name="wn_on_phone">On your phone</string>
-    <string name="wn_in_player">In your player</string>
+    <!-- The steps of 1.9.3: a title within 32 characters and a line within about 140, so the card fits a TV. A name in a line is the one on screen: See all, Find channel, and Settings' pages Home and ambient and Spotlight and feeds. A folder is one of a Nuvio collection -->
+    <string name="wn_collections">Choose which collections you see in Settings, under Home &amp; ambient. The rows in a folder now have their own names.</string>
+    <string name="wn_see_all">The See all card can now come first in a row, instead of last. Switch it in Settings, under Home &amp; ambient.</string>
+    <string name="wn_channel">In the TV guide, open the second menu at the top and choose Find channel. Part of the name is enough.</string>
+    <string name="wn_games">The games VesperTV shares can have their own place on Home. Switch it on in Settings, under Spotlight &amp; feeds.</string>
     <!-- All apps (AllAppsActivity), 1.7.0 -->
     <!-- Under the All apps title: two hints, shown side by side -->
     <string name="aa_ok_open">OK to open</string>

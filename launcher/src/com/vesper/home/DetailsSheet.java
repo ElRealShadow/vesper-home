@@ -818,13 +818,18 @@ final class DetailsSheet {
             cardArt.setImageDrawable(null);
             cardArt.setAlpha(0f);
         }
-        String art = it.art();
+        final String art = it.art();
         if (!TextUtils.isEmpty(art)) {
-            Img.load(act, Img.sized(art, "w780"), V.dp(720), Img.Lane.HERO, this, null, bm -> {
+            final Img.Cb show = bm -> {
                 if (token == loadToken && bm != null) {
                     cardArt.setImageBitmap(bm);
                     cardArt.animate().alpha(Finish.art(0.24f)).setDuration(240).start();
                 }
+            };
+            final String clean = FilmPictures.clean(art); // without text, as in the Spotlight (1.9.3)
+            Img.load(act, Img.sized(clean == null ? art : clean, "w780"), V.dp(720), Img.Lane.HERO, this, null, bm -> {
+                if (bm != null || clean == null || token != loadToken) show.done(bm);
+                else Img.load(act, Img.sized(art, "w780"), V.dp(720), Img.Lane.HERO, this, null, show); // it doesn't load: its own after all
             });
         }
 
@@ -847,9 +852,10 @@ final class DetailsSheet {
                 });
                 return;
             }
-            if (TextUtils.isEmpty(it.logo)) {
+            final boolean noLogo = TextUtils.isEmpty(it.logo);
+            if (noLogo || !FilmPictures.known(art)) { // or it was saved with the title, and whether its picture has text isn't known yet (1.9.3)
                 final String l = Streaming.tmdbLogo(app, it);
-                if (l != null) {
+                if (noLogo && l != null) {
                     it.logo = l;
                     U.MAIN.post(() -> {
                         if (token == loadToken && open) loadLogo(l, token);

@@ -60,13 +60,19 @@ final class Folders {
     }
 
     static final class Shelf {
+        /** Nuvio's own id of the collection (1.9.3), by which another file finds it again; null: a file from before. */
+        String id;
         String title;
+        /** Not on Home (1.9.3, GitHub #21): unticked in Settings. */
+        boolean hidden;
         final List<Folder> folders = new ArrayList<>();
     }
 
     /** What a file holds: the shelves to show, and how many folders can't be shown (yet). */
     static final class Kept {
         final List<Shelf> shelves = new ArrayList<>();
+        /** Those on Home: all but the hidden ones. Filled when read back ({@link #parse}). */
+        final List<Shelf> shown = new ArrayList<>();
         int left;
 
         int folders() {
@@ -128,6 +134,7 @@ final class Folders {
         for (JSONObject c : byId.values()) {
             JSONArray fs = c.optJSONArray("folders");
             Shelf s = new Shelf();
+            s.id = id(c, "id");
             s.title = title(c, null);
             String back = link(c, "backdropImageUrl");
             Set<String> seen = new HashSet<>();
@@ -218,15 +225,65 @@ final class Folders {
 
     // ------------------------------------------------------------------ keeping it
 
-    /** Reads the file and puts it in place of the one before; nothing changes when it's no good. */
+    /** Reads the file and puts it in place of the one before; nothing changes when it's no good. What you hid stays hidden. */
     static Kept save(Context c, String file) throws Bad {
         Kept s = read(file);
-        U.prefs(c).edit().putString(P_FILE, write(s)).apply();
+        synchronized (LOCK) { // never between show()'s look at the file and its change
+            keepHidden(load(c), s);
+            U.prefs(c).edit().putString(P_FILE, write(s)).apply();
+        }
+        askAgain(); // it may ask for lists made since the add-ons were last read
         return s;
     }
 
+    /**
+     * What was hidden is hidden in another file too: the same collection by Nuvio's id, and else by its name, for a file
+     * from before 1.9.3 or one made anew. Each counts once: two add-ons of one maker can have a collection of the same name.
+     */
+    static void keepHidden(Kept old, Kept now) {
+        List<Shelf> before = new ArrayList<>(old.shelves), after = new ArrayList<>(now.shelves);
+        for (boolean byId : new boolean[] {true, false}) {
+            for (java.util.Iterator<Shelf> it = after.iterator(); it.hasNext(); ) {
+                Shelf s = it.next();
+                for (Shelf o : before) {
+                    if (byId ? s.id == null || !s.id.equals(o.id) : !s.title.equals(o.title)) continue;
+                    s.hidden = o.hidden;
+                    before.remove(o);
+                    it.remove();
+                    break;
+                }
+            }
+        }
+    }
+
+    /**
+     * Shows or hides the collection at {@code at} of {@code seen}, what the list in Settings was made of. False: another
+     * file came in meanwhile (from the phone), and nothing changed.
+     */
+    static boolean show(Context c, Kept seen, int at, boolean on) {
+        synchronized (LOCK) {
+            if (load(c) != seen) return false;
+            Kept k = parse(U.prefs(c).getString(P_FILE, "")); // one of its own: Home may be reading the other
+            k.shelves.get(at).hidden = !on;
+            U.prefs(c).edit().putString(P_FILE, write(k)).apply();
+            return true;
+        }
+    }
+
+    /**
+     * Writes a restore's settings: never between {@link #show}'s look at the file and its change, or the old collections
+     * could come back over the restored ones. {@code has}: the backup has collections; else they stay as they are now.
+     */
+    static void restore(Context c, SharedPreferences.Editor ed, boolean has) {
+        synchronized (LOCK) {
+            if (!has) ed.putString(P_FILE, U.prefs(c).getString(P_FILE, null)); // null: none
+            ed.commit();
+        }
+        askAgain(); // as for a file from the phone
+    }
+
     static void remove(Context c) {
-        U.prefs(c).edit().remove(P_FILE).apply();
+        synchronized (LOCK) { U.prefs(c).edit().remove(P_FILE).apply(); }
     }
 
     static String write(Kept set) {
@@ -241,7 +298,7 @@ final class Folders {
                     }
                     folders.put(new JSONObject().put("t", f.title).put("c", f.cover).put("b", f.back).put("l", lists));
                 }
-                shelves.put(new JSONObject().put("t", s.title).put("f", folders));
+                shelves.put(new JSONObject().put("d", s.id).put("t", s.title).put("h", s.hidden ? Boolean.TRUE : null).put("f", folders));
             }
             return new JSONObject().put("x", set.left).put("s", shelves).toString();
         } catch (org.json.JSONException e) {
@@ -263,7 +320,9 @@ final class Folders {
                 JSONArray fs = so == null ? null : so.optJSONArray("f");
                 if (fs == null) continue;
                 Shelf s = new Shelf();
+                s.id = id(so, "d");
                 s.title = keptTitle(so);
+                s.hidden = Boolean.TRUE.equals(so.opt("h"));
                 for (int k = 0; k < fs.length() && s.folders.size() < MAX_FOLDERS; k++) {
                     JSONObject fo = fs.optJSONObject(k);
                     JSONArray ls = fo == null ? null : fo.optJSONArray("l");
@@ -292,6 +351,7 @@ final class Folders {
         } catch (Throwable e) { // damaged: no collections, rather than half of them
             return new Kept();
         }
+        for (Shelf s : out.shelves) if (!s.hidden) out.shown.add(s);
         return out;
     }
 
@@ -368,16 +428,65 @@ final class Folders {
         return out;
     }
 
+    /** The add-ons read again for a list they didn't have ({@link #toRead}): once each, until another file comes. */
+    private static final Set<String> AGAIN = new HashSet<>();
+    /** Goes up with every other file: what was read for the one before doesn't count for it. */
+    private static int files;
+
+    private static void askAgain() {
+        synchronized (AGAIN) {
+            files++;
+            AGAIN.clear();
+        }
+    }
+
+    /**
+     * The add-ons to read before every row of this folder can be right: the ones not read on this TV yet, and the one a
+     * list comes from when the saved copy of what it offers, up to a day old, doesn't have that list (1.9.3, GitHub #21:
+     * "Películas" for a list that's called "Nuevas Películas" by now). Not on the main thread.
+     */
+    static List<Addons.Addon> toRead(Context c, Folder f) {
+        List<Addons.Addon> here = Addons.list(c);
+        Set<String> wanted = new HashSet<>();
+        for (Addons.Addon a : unread(c)) wanted.add(a.fp);
+        for (Source s : f.lists) {
+            Set<String> without = new HashSet<>();
+            for (Addons.Addon a : here) {
+                Stremio.Manifest m = Addons.manifest(c, a);
+                if (m == null || !m.id.equals(s.addon)) continue;
+                if (catalog(m, s) != null) {
+                    without.clear();
+                    break;
+                }
+                synchronized (AGAIN) { if (!AGAIN.contains(a.fp)) without.add(a.fp); }
+            }
+            wanted.addAll(without);
+        }
+        List<Addons.Addon> out = new ArrayList<>();
+        for (Addons.Addon a : here) if (wanted.contains(a.fp)) out.add(a);
+        return out;
+    }
+
+    /** Reads one of {@link #toRead}. One that can't be reached now is tried again another time. Not on the main thread. */
+    static void read(Context c, Addons.Addon a) {
+        final int file;
+        synchronized (AGAIN) { file = files; }
+        if (Addons.refresh(c, a, true)) synchronized (AGAIN) { if (file == files) AGAIN.add(a.fp); }
+    }
+
     /**
      * Whether the add-on the file names is here with this list, and none before it is still to be read: that one may be
      * the same add-on, set up another way, and {@link #from} takes the first. Until then, what {@link #from} picks is
-     * only second best (Codex's seventh, eighth and ninth review of 1.9.2).
+     * only second best (Codex's seventh, eighth and ninth review of 1.9.2). {@code reading}: the ones being read again,
+     * which may have the list by then.
      */
-    static boolean sure(Context c, Source s) {
+    static boolean sure(Context c, Source s, Set<String> reading) {
         for (Addons.Addon a : Addons.list(c)) {
             Stremio.Manifest m = Addons.manifest(c, a);
             if (m == null) return false;
-            if (m.id.equals(s.addon) && catalog(m, s) != null) return true;
+            if (!m.id.equals(s.addon)) continue;
+            if (catalog(m, s) != null) return true;
+            if (reading.contains(a.fp)) return false;
         }
         return false;
     }
@@ -395,21 +504,26 @@ final class Folders {
         int at = from(all, s);
         if (at < 0) return null;
         Stremio.Catalog cat = catalog(all.get(at), s);
-        if (cat == null) { // not among the lists it offers: asked for by name, one page
-            cat = new Stremio.Catalog();
-            cat.type = s.type;
-            cat.id = s.id;
-        }
-        return Addons.folderList(addons.get(at), cat, s.genre);
+        return Addons.folderList(addons.get(at), cat == null ? named(s) : cat, s.genre); // not among the lists it offers: asked for by name, one page
+    }
+
+    private static Stremio.Catalog named(Source s) {
+        Stremio.Catalog cat = new Stremio.Catalog();
+        cat.type = s.type;
+        cat.id = s.id;
+        return cat;
     }
 
     /** The folder's list with this {@link Addons.HomeList#key}: See all of its row. Null: gone. Not on the main thread. */
     static Addons.HomeList list(Context c, String folderKey, String listKey) {
         Folder f = folder(c, folderKey);
-        if (f != null) for (Source s : f.lists) {
+        if (f == null) return null;
+        for (Source s : f.lists) {
             Addons.HomeList h = list(c, s);
             if (h != null && h.key.equals(listKey)) return h;
         }
+        // its add-on doesn't offer it any more since the row was drawn: from the one that has it now
+        for (Source s : f.lists) for (Addons.Addon a : Addons.list(c)) if (Addons.folderList(a, named(s), s.genre).key.equals(listKey)) return list(c, s);
         return null;
     }
 }

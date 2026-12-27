@@ -277,11 +277,20 @@
     <!-- en: Lists from add-ons -->
     <string name="set_spotlight_shelf_lists">Listes des extensions</string>
 
-    <!-- en: Up to 3 film or series lists from add-ons on the Watchlist shelf; its first tile switches -->
-    <string name="set_spotlight_shelf_lists_help">Jusqu\'à 3 listes d\'extensions dans Ma liste ; la première tuile permet de changer de liste</string>
+    <!-- en: Up to 10 film or series lists from add-ons on the Watchlist shelf; its first tile switches -->
+    <string name="set_spotlight_shelf_lists_help">Jusqu\'à 10 listes d\'extensions dans Ma liste ; la première tuile permet de changer de liste</string>
 
     <!-- en: watchlist shelf catalogs sides addons -->
     <string name="set_spotlight_shelf_lists_words">ma liste rangée catalogues faces extensions addons</string>
+
+    <!-- en: Today\'s games -->
+    <string name="set_spotlight_games">Matchs du jour</string>
+
+    <!-- en: From VesperTV, as one more list on the Watchlist shelf -->
+    <string name="set_spotlight_games_help">De VesperTV, comme une liste de plus dans Ma liste</string>
+
+    <!-- en: today games sports football soccer hockey basketball match matches score scores live team vespertv -->
+    <string name="set_spotlight_games_words">matchs jour sport football hockey basket match score scores direct équipe vespertv</string>
 
     <!-- en: Add profile -->
     <string name="set_profiles_add">Ajouter un profil</string>
@@ -342,6 +351,33 @@
 
     <!-- en: hide remove streaming services row shelf off home -->
     <string name="set_layout_services_words">masquer retirer services de streaming rangée accueil</string>
+
+    <!-- en: Order of the rows -->
+    <string name="set_layout_shelf_order">Ordre des rangées</string>
+
+    <!-- en: For you, add-on lists and Nuvio collections stay with the Watchlist -->
+    <string name="set_layout_shelf_order_help">Pour vous, les listes d\'extensions et les collections Nuvio restent avec Ma liste</string>
+
+    <!-- en: order sort move first top up above below rows shelves continue watching watchlist streaming services home -->
+    <string name="set_layout_shelf_order_words">ordre trier déplacer premier haut bas dessus rangées continuer à regarder ma liste services de streaming accueil</string>
+
+    <!-- en: Nuvio collections -->
+    <string name="set_layout_collections">Collections Nuvio</string>
+
+    <!-- en: Choose which of your collections show on Home -->
+    <string name="set_layout_collections_help">Choisissez les collections affichées sur l\'accueil</string>
+
+    <!-- en: hide show choose pick which collection folders shelves rows nuvio home -->
+    <string name="set_layout_collections_words">masquer afficher choisir collection dossiers rangées nuvio accueil</string>
+
+    <!-- en: See all card -->
+    <string name="set_layout_see_all">Carte Tout voir</string>
+
+    <!-- en: Where a row has it, on Home and on the streaming pages -->
+    <string name="set_layout_see_all_help">Sa place dans les rangées, sur l\'accueil et les pages de streaming</string>
+
+    <!-- en: see all more whole list card first last begin start end row -->
+    <string name="set_layout_see_all_words">tout voir liste entière carte début fin première dernière rangée</string>
 
     <!-- en: Dock shape -->
     <string name="set_layout_dock_shape">Forme du dock</string>
@@ -574,8 +610,8 @@
     <!-- en: Player app -->
     <string name="set_sources_player">Lecteur</string>
 
-    <!-- en: Default app for opening titles (Auto, any installed Nuvio fork, Stremio or VesperTV 1.0.77 or newer) -->
-    <string name="set_sources_player_help">Application par défaut pour ouvrir les titres (Auto, tout fork de Nuvio installé, Stremio ou VesperTV 1.0.77 ou plus récent)</string>
+    <!-- en: Default app for opening titles (Auto, any installed Nuvio fork, Stremio, WuPlay, STRMR or VesperTV 1.0.77 or newer) -->
+    <string name="set_sources_player_help">Application par défaut pour ouvrir les titres (Auto, tout fork de Nuvio installé, Stremio, WuPlay, STRMR ou VesperTV 1.0.77 ou plus récent)</string>
 
     <!-- en: open with default play -->
     <string name="set_sources_player_words">ouvrir avec défaut lire lecture</string>
@@ -945,8 +981,10 @@
 
     <!-- en: This Fire TV shows Amazon\'s Ambient Experience as its screensaver, also on Vesper\'s Home when it starts sooner. With Ambient mode after set, Back on Home starts Vesper\'s at once. -->
     <string name="screensaver_firetv_text">Cette Fire TV affiche Ambient Experience d\'Amazon comme économiseur d\'écran, y compris sur l\'accueil de Vesper s\'il démarre plus tôt. Une fois « Mode Ambient après » réglé, Retour sur l\'accueil lance aussitôt le mode Ambient de Vesper.</string>
+
     <!-- en: Vesper\'s Ambient can be this TV\'s screensaver after a setup with a computer, though maybe not on every Fire TV. The steps are on Vesper\'s help page on GitHub, under “Fire TV with a computer”. -->
     <string name="screensaver_firetv_how">Avec un ordinateur, vous pouvez choisir le mode Ambient de Vesper comme économiseur d\'écran de cette TV, mais peut-être pas sur toutes les Fire TV. Les étapes sont en anglais sur la page d\'aide de Vesper sur GitHub, sous « Fire TV with a computer ».</string>
+
     <!-- en: You can put Amazon\'s back from a computer. The steps are on Vesper\'s help page on GitHub, under “Fire TV with a computer”. -->
     <string name="screensaver_firetv_back">Avec un ordinateur, vous pouvez remettre celui d\'Amazon. Les étapes sont en anglais sur la page d\'aide de Vesper sur GitHub, sous « Fire TV with a computer ».</string>
 
@@ -970,6 +1008,7 @@
 
     <!-- en: Amazon\'s home screen stays on a Fire TV, so nothing needs to be put back first. Android\'s uninstall screen opens next. -->
     <string name="uninstall_firetv_text">L\'écran d\'accueil d\'Amazon reste sur une Fire TV : rien n\'est à remettre en place avant. L\'écran de désinstallation d\'Android s\'ouvre ensuite.</string>
+
     <!-- en: Vesper\'s Ambient is this TV\'s screensaver. Put Amazon\'s back from a computer first, or this TV may be left without one. The steps are on Vesper\'s help page on GitHub, under “Fire TV with a computer”. -->
     <string name="uninstall_firetv_saver">Le mode Ambient de Vesper est l\'économiseur d\'écran de cette TV. Remettez d\'abord celui d\'Amazon avec un ordinateur, sinon cette TV risque de ne plus en avoir. Les étapes sont en anglais sur la page d\'aide de Vesper sur GitHub, sous « Fire TV with a computer ».</string>
 
@@ -1319,6 +1358,12 @@
     <!-- en: Always -->
     <string name="labels_always">Toujours</string>
 
+    <!-- en: At the end -->
+    <string name="see_all_end">À la fin</string>
+
+    <!-- en: At the start -->
+    <string name="see_all_start">Au début</string>
+
     <!-- en: Compact -->
     <string name="size_compact">Compacte</string>
 
@@ -1525,6 +1570,7 @@
 
     <!-- en: For a TV where holding Volume moves it only one step while Vesper\'s Home button is on. Vesper then leaves every button to the TV. Home still opens Vesper, but the TV\'s own home screen can show for a moment.\n\nYou lose: holding Home for All apps, pressing Home twice for recent apps, and the jobs you gave under Remote buttons. -->
     <string name="volume_fix_text">Pour une TV où maintenir le bouton de volume ne change le son que d\'un cran tant que le bouton Accueil de Vesper est activé. Vesper laisse alors tous les boutons à la TV. Accueil ouvre toujours Vesper, mais l\'écran d\'accueil de la TV peut apparaître un instant.\n\nVous perdez : l\'appui long sur Accueil pour Toutes les applications, le double appui pour les applications récentes, et les rôles donnés dans Boutons de la télécommande.</string>
+
     <!-- en: For a TV where holding Volume moves it only one step while Vesper\'s Home button is on. Vesper then leaves every button to the TV. Home still opens Vesper.\n\nYou lose: the jobs you gave under Remote buttons. And going back from one of Amazon\'s own pages to its home screen opens Vesper. -->
     <string name="volume_fix_firetv_text">Pour une TV où maintenir le bouton de volume ne change le son que d\'un cran tant que le bouton Accueil de Vesper est activé. Vesper laisse alors tous les boutons à la TV. Accueil ouvre toujours Vesper.\n\nVous perdez : les rôles donnés dans Boutons de la télécommande. Et revenir d\'une page d\'Amazon à son écran d\'accueil ouvre Vesper.</string>
 
@@ -1858,6 +1904,9 @@
     <!-- en: Guide: %s. -->
     <string name="pl_guide_error">Guide : %s.</string>
 
+    <!-- en: Another M3U list. The TV guide shows the channels of all your lists together under %s. Add it with Phone setup (QR) -->
+    <string name="pl_another_help">Une autre liste M3U. Le guide TV affiche les chaînes de toutes vos listes ensemble, sous %s. Ajoutez-la via Configuration par téléphone (QR)</string>
+
     <!-- en: Change the link with Phone setup (QR). -->
     <string name="pl_change_link">Changez le lien via Configuration par téléphone (QR).</string>
 
@@ -1879,11 +1928,11 @@
     <!-- en: Now using the guide named in your playlist -->
     <string name="pl_using_own_guide">Le guide indiqué dans votre playlist est maintenant utilisé</string>
 
-    <!-- en: Remove your playlist? -->
-    <string name="pl_remove_title">Supprimer votre playlist ?</string>
-
     <!-- en: Removes the playlist link, its guide link, the saved channels and your favourites from it on this TV. The free channels stay. -->
     <string name="pl_remove_text">Supprime de cette TV le lien de la playlist, le lien de son guide, les chaînes enregistrées et vos favoris de cette playlist. Les chaînes gratuites restent.</string>
+
+    <!-- en: Your other playlists stay. -->
+    <string name="pl_others_stay">Vos autres playlists restent.</string>
 
     <!-- en: Your playlist was removed -->
     <string name="pl_removed">Votre playlist a été supprimée</string>
@@ -2230,14 +2279,14 @@
     <!-- en: Welcome to Vesper -->
     <string name="hm_welcome">Bienvenue dans Vesper</string>
 
+    <!-- en: Make it yours -->
+    <string name="hm_setup_title">Faites-en le vôtre</string>
+
+    <!-- en: Four short steps, or look around first -->
+    <string name="hm_setup_line">Quatre étapes rapides, ou commencez par un tour</string>
+
     <!-- en: Set up Vesper -->
-    <string name="hm_setup_title">Configurer Vesper</string>
-
-    <!-- en: 4 steps: TMDB key (QR), default home, Home button & Continue watching -->
-    <string name="hm_setup_line">4 étapes : clé TMDB (QR), accueil par défaut, bouton Accueil et Continuer à regarder</string>
-
-    <!-- en: Open setup checklist -->
-    <string name="hm_setup_button">Ouvrir la liste de démarrage</string>
+    <string name="hm_setup_button">Configurer Vesper</string>
 
     <!-- en: More info (hold OK for Details or Open) -->
     <string name="hm_more_info_desc">Plus d\'infos (maintenez OK pour Détails ou Ouvrir)</string>
@@ -2301,6 +2350,9 @@
 
     <!-- en: from %s -->
     <string name="hm_from_addon">de %s</string>
+
+    <!-- en: Today\'s games -->
+    <string name="hm_games">Matchs du jour</string>
 
     <!-- en: saved -->
     <string name="hm_saved">enregistrés</string>
@@ -2548,6 +2600,21 @@
 
     <!-- en: Pick another category or language at the top -->
     <string name="gd_pick_other_filter">Choisissez une autre catégorie ou langue en haut</string>
+
+    <!-- en: Find channel -->
+    <string name="gd_find">Trouver une chaîne</string>
+
+    <!-- en: Channel name -->
+    <string name="gd_find_hint">Nom de la chaîne</string>
+
+    <!-- en: No channel with that name -->
+    <string name="gd_find_none">Aucune chaîne avec ce nom</string>
+
+    <!-- en: With all filters off: %d. Press OK to see. -->
+    <string name="gd_find_elsewhere">Sans aucun filtre : %d. Appuyez sur OK pour voir.</string>
+
+    <!-- en: Press Back for all channels -->
+    <string name="gd_find_back">Appuyez sur Retour pour toutes les chaînes</string>
 
     <!-- en: Tuning %s… -->
     <string name="gd_tuning">Ouverture de %s…</string>
@@ -3010,16 +3077,6 @@
 
     <!-- en: Live TV URL -->
     <string name="ps_f_livetv">URL TV en direct</string>
-
-    <!-- en: My playlist -->
-    <string name="ps_f_playlist">Ma playlist</string>
-
-    <!-- en one: My playlist (%d channel) -->
-    <!-- en other: My playlist (%d channels) -->
-    <plurals name="ps_f_playlist_n">
-        <item quantity="one">Ma playlist (%d chaîne)</item>
-        <item quantity="other">Ma playlist (%d chaînes)</item>
-    </plurals>
 
     <!-- en: Guide link -->
     <string name="ps_f_guide">lien du guide</string>
@@ -3917,10 +3974,11 @@
     <!-- en: Actors & Directors -->
     <string name="sr_people">Acteurs et réalisateurs</string>
 
-    <!-- en: Type on your phone -->
-    <string name="sr_phone">Écrire sur le téléphone</string>
     <!-- en: Phone -->
     <string name="sr_phone_btn">Téléphone</string>
+
+    <!-- en: Type on your phone -->
+    <string name="sr_phone">Écrire sur le téléphone</string>
 
     <!-- en: Scan the code with its camera (same Wi-Fi) -->
     <string name="sr_phone_how">Scannez le code avec l\'appareil photo (même Wi-Fi)</string>
@@ -4124,31 +4182,17 @@
     <!-- en: Back closes -->
     <string name="wn_back_closes">Retour ferme</string>
 
-    <!-- en: Square, Round, Wide or Pill: choose how the apps in your dock look in Settings, under Home & ambient. -->
-    <string name="wn_dock_shape">Carré, Rond, Large ou Pilule : choisissez l\'apparence des applications du dock dans Paramètres, sous Accueil et Ambient.</string>
+    <!-- en: Choose which collections you see in Settings, under Home & ambient. The rows in a folder now have their own names. -->
+    <string name="wn_collections">Choisissez les collections à voir dans Paramètres, sous Accueil et Ambient. Les rangées d’un dossier portent leur propre nom.</string>
 
-    <!-- en: Watchlist, For you and your add-on lists can each have their own shelf. Switch it on in Settings, under Home & ambient. -->
-    <string name="wn_lists">Ma liste, Pour vous et vos listes d\'extensions peuvent avoir chacune leur rangée. Activez-le dans Paramètres, sous Accueil et Ambient.</string>
+    <!-- en: The See all card can now come first in a row, instead of last. Switch it in Settings, under Home & ambient. -->
+    <string name="wn_see_all">La carte Tout voir peut maintenant ouvrir la rangée au lieu de la finir. À changer dans Paramètres, sous Accueil et Ambient.</string>
 
-    <!-- en: Collections you made in Nuvio can be shelves on Home. Add the file with your phone: Settings, under Backup & updates. -->
-    <string name="wn_collections">Vos collections Nuvio peuvent devenir des rangées. Ajoutez le fichier avec votre téléphone : Paramètres, Sauvegarde et mises à jour.</string>
-    <!-- en: A long row from a streaming service or an add-on ends with See all. Go right to its last card: OK opens up to 500 titles. -->
-    <string name="wn_see_all">Une longue rangée d\'un service ou d\'une extension finit par Tout voir. Allez jusqu\'à la dernière carte : OK ouvre jusqu\'à 500 titres.</string>
+    <!-- en: In the TV guide, open the second menu at the top and choose Find channel. Part of the name is enough. -->
+    <string name="wn_channel">Dans le guide TV, ouvrez le deuxième menu en haut et choisissez Trouver une chaîne. Une partie du nom suffit.</string>
 
-    <!-- en: Press Phone in Search and scan the code. Type on your phone and the TV follows. Tap a title to open it on the TV. -->
-    <string name="wn_phone">Dans Rechercher, choisissez Téléphone et scannez le code. Ce que vous écrivez sur le téléphone s\'affiche sur la TV. Touchez un titre.</string>
-
-    <!-- en: Straight to the streams -->
-    <string name="wn_streams_title">Directement aux flux</string>
-
-    <!-- en: Open on a film now goes straight to its list of streams in your player. You pick one there. Series open as before. -->
-    <string name="wn_streams">Pour un film, Ouvrir mène maintenant directement aux flux dans votre lecteur. À vous de choisir. Les séries s\'ouvrent comme avant.</string>
-
-    <!-- en: On your phone -->
-    <string name="wn_on_phone">Sur votre téléphone</string>
-
-    <!-- en: In your player -->
-    <string name="wn_in_player">Dans votre lecteur</string>
+    <!-- en: The games VesperTV shares can have their own place on Home. Switch it on in Settings, under Spotlight & feeds. -->
+    <string name="wn_games">Les matchs partagés par VesperTV peuvent s\'afficher sur l\'accueil. À activer dans Paramètres, sous À la une et flux.</string>
 
     <!-- en: OK to open -->
     <string name="aa_ok_open">OK pour ouvrir</string>

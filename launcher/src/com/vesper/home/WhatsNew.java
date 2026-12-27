@@ -27,7 +27,7 @@ final class WhatsNew {
     private WhatsNew() {}
 
     /** The release the walkthrough is about: Home offers it once per TV for this name. */
-    static final String RELEASE = "1.9.2";
+    static final String RELEASE = "1.9.3";
 
     // ------------------------------------------------------------------ when Home offers it
 
@@ -73,8 +73,8 @@ final class WhatsNew {
     /** The steps for this TV, in the profile in use. */
     static int[] stepsHere(Context c) {
         SharedPreferences p = U.prefs(c);
-        return Tour.steps(p.getBoolean(U.P_CINEMA_DOCK, true), p.getBoolean(U.P_ONE_SHELF, true),
-                !Streaming.tmdbKey(c).isEmpty(), Streaming.takesStreams(c, U.playerPkg(c)), Addons.any(c));
+        return Tour.steps(p.getBoolean(U.P_CINEMA_DOCK, true) && Folders.any(c), !Streaming.tmdbKey(c).isEmpty() || Addons.any(c),
+                p.getBoolean(U.P_LIVE_HOME, true) && Apps.liveTvApp(c) == null, Games.here || p.getBoolean(U.P_GAMES, false));
     }
 
     // ------------------------------------------------------------------ the card

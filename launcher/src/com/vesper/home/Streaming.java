@@ -215,6 +215,12 @@ final class Streaming {
             return "stremio:///detail/" + ("series".equals(type) ? "series" : "movie") + "/" + imdbId;
         }
 
+        /** A title's page in a player with links of its own ({@link U.Forks#scheme}); an episode's is its series'. Null without an IMDb id. */
+        static String ownUri(String scheme, String type, String imdbId) {
+            String imdb = Addons.imdbOf(imdbId);
+            return imdb == null ? null : scheme + "://" + ("series".equals(type) ? "series" : "movie") + "/" + imdb;
+        }
+
         /**
          * The link that opens a title's page in VesperTV, as agreed on GitHub #9: both ids when known (the best match),
          * and only real ones. Vesper keeps "tmdb:603" where a title has no IMDb id. Null without any id.
@@ -631,8 +637,15 @@ final class Streaming {
         String k = tmdbKey(c), title = it.tmdbPath();
         if (TextUtils.isEmpty(k) || title == null) return null;
         String prefLang = LocaleCfg.langCode(contentLanguage(c));
-        JSONArray logos = cachedGet(c, "https://api.themoviedb.org/3/" + title
-                + "/images?api_key=" + k + "&include_image_language=" + LocaleCfg.logoLanguages(prefLang), "logos");
+        JSONObject images = cachedObj(c, "https://api.themoviedb.org/3/" + title
+                + "/images?api_key=" + k + "&include_image_language=" + LocaleCfg.logoLanguages(prefLang), 6 * 3600_000L);
+        // Is there text on its picture (1.9.3)? On Home's, and on its app's own, which Details shows.
+        if (images != null) for (String own : new String[] {SpotSource.picture(it), it.art()}) {
+            if (FilmPictures.known(own)) continue;
+            FilmPictures.learn(own, backdrops(images.optJSONArray("backdrops")), !own.equals(it.wide) && !TextUtils.isEmpty(it.episode));
+            if (FilmPictures.known(own)) Log.d(TAG, FilmPictures.clean(own) == null ? "film picture: its own" : "film picture: text on it, one without comes");
+        }
+        JSONArray logos = images == null ? null : images.optJSONArray("logos");
         if (logos == null || logos.length() == 0) return null;
         String bestRaster = null, bestSvg = null;
         double bestRasterScore = -1e9, bestSvgScore = -1e9;
@@ -675,14 +688,19 @@ final class Streaming {
         JSONArray all = cachedGet(c, "https://api.themoviedb.org/3/" + title
                 + "/images?api_key=" + k + "&include_image_language=" + LocaleCfg.logoLanguages(prefLang), "backdrops");
         if (all == null || all.length() == 0) return null;
+        return Art.backdrop(FilmPictures.choose(backdrops(all), first));
+    }
+
+    /** TMDB's list of a title's backdrops; empty without one. */
+    private static List<FilmPictures.Backdrop> backdrops(JSONArray all) {
         List<FilmPictures.Backdrop> list = new ArrayList<>();
-        for (int i = 0; i < all.length(); i++) {
+        for (int i = 0; all != null && i < all.length(); i++) {
             JSONObject o = all.optJSONObject(i);
             if (o == null) continue;
             list.add(new FilmPictures.Backdrop(o.optString("file_path", ""), o.isNull("iso_639_1") ? null : o.optString("iso_639_1", ""),
                     o.optInt("width", 0), o.optDouble("aspect_ratio", 0), o.optInt("vote_count", 0), o.optDouble("vote_average", 0)));
         }
-        return Art.backdrop(FilmPictures.choose(list, first));
+        return list;
     }
 
     // ---------------------------------------------------------------- Continue watching helpers
@@ -2063,7 +2081,7 @@ final class Streaming {
         }
     }
 
-    // ---------------------------------------------------------------- open in player (Nuvio forks, Stremio, VesperTV)
+    // ---------------------------------------------------------------- open in player (Nuvio forks, Stremio, VesperTV, WuPlay, STRMR)
 
     /** Open in <player>: a film goes straight to its list of streams where that's known to work (1.9.2, {@link Streams}). */
     static boolean open(Context c, Nuvio.Item it) {
@@ -2083,9 +2101,9 @@ final class Streaming {
         }
     }
 
-    /** Nuvio, Stremio, VesperTV, or the app picked as the player: an app a title's page opens in. */
+    /** Nuvio, Stremio, VesperTV, WuPlay, STRMR, or the app picked as the player: an app a title's page opens in. */
     private static boolean isPlayer(Context c, String pkg) {
-        return U.isNuvioPkg(pkg) || U.isStremioPkg(pkg) || U.VESPERTV.equals(pkg) || (pkg != null && pkg.equals(U.playerPkg(c)));
+        return U.isNuvioPkg(pkg) || U.isStremioPkg(pkg) || U.VESPERTV.equals(pkg) || U.Forks.scheme(pkg) != null || (pkg != null && pkg.equals(U.playerPkg(c)));
     }
 
     /** Opens an app for {@code title}, or says why it didn't open. */
@@ -2105,7 +2123,7 @@ final class Streaming {
                 android.widget.Toast.LENGTH_LONG).show();
     }
 
-    /** Opens a title's page in a specific player package (Nuvio fork, Stremio or VesperTV). Says so when it can't. */
+    /** Opens a title's page in a specific player package (Nuvio fork, Stremio, VesperTV, WuPlay or STRMR). Says so when it can't. */
     static boolean openIn(Context c, Nuvio.Item it, String pkg) {
         return openIn(c, it, pkg, false);
     }
@@ -2134,61 +2152,60 @@ final class Streaming {
         // Populate discovered Nuvio/Stremio sets on cold start if a saved custom fork package isn't a known prefix.
         if (!U.isNuvioPkg(target) && !U.isStremioPkg(target)) U.installedPlayerPkgs(c);
         final Context app = c.getApplicationContext();
-        if (U.isStremioPkg(target)) {
+        if (U.isStremioPkg(target) || U.Forks.scheme(target) != null) { // by its IMDb id
             if (!TextUtils.isEmpty(it.imdbId) && it.imdbId.startsWith("tt")) {
-                goes(c, it, target);
-                return launchStremio(c, target, it.type, it.imdbId, it.title);
+                goes(c, it);
+                return went(c, it, target, launchStremio(c, target, it.type, it.imdbId, it.title));
             }
             // Its IMDb id from TMDB first, when launching directly (e.g. long-press).
             lookUp(app, it, target, what, 0, 0, () -> {
                 if (it.tmdbId <= 0) resolveTmdb(app, it);
                 return resolveImdbId(app, it);
-            }, imdb -> {
-                if (!TextUtils.isEmpty(imdb)) launchStremio(app, target, it.type, imdb, it.title);
-                else openApp(app, target, it.title);
-            });
+            }, imdb -> went(app, it, target, !TextUtils.isEmpty(imdb) ? launchStremio(app, target, it.type, imdb, it.title) : openApp(app, target, it.title)));
             return true;
         }
         if (!U.isNuvioPkg(target) && !U.VESPERTV.equals(target)) {
-            goes(c, it, target);
-            return openApp(c, target, it.title);
+            goes(c, it);
+            return went(c, it, target, openApp(c, target, it.title));
         }
-        final boolean vesperTv = U.VESPERTV.equals(target);
+        final boolean vesperTv = U.VESPERTV.equals(target), byImdb = Streams.byImdb(target, versionOf(c, target));
         if (vesperTv ? LocaleCfg.missesAnId(it.imdbId, it.linkId()) : it.tmdbId <= 0 && TextUtils.isEmpty(it.imdbId)) {
             // Known only by name (a title from a Stremio add-on list with the add-on's own id): find it on TMDB first.
             // VesperTV finds a title by its IMDb id in add-ons and by its TMDB id in playlists, so it gets both.
             lookUp(app, it, target, what, 0, 0, () -> {
                 if (vesperTv && it.tmdbId <= 0) it.tmdbId = Addons.tmdbOf(it.imdbId);
                 resolveTmdb(app, it);
-                return vesperTv ? resolveImdbId(app, it) : null;
-            }, imdb -> {
-                if (vesperTv || it.tmdbId > 0) launchTitle(app, it, target, imdb);
-                else openApp(app, target, it.title);
-            });
+                return vesperTv || byImdb ? resolveImdbId(app, it) : null;
+            }, imdb -> went(app, it, target, vesperTv || it.tmdbId > 0 ? launchTitle(app, it, target, byImdb, imdb) : openApp(app, target, it.title)));
             return true;
         }
         final boolean toStreams = streams && toStreams(c, it, target);
-        if (toStreams && !Streams.now(it)) {
-            lookUp(app, it, target, what, STREAMS_SAY_MS, STREAMS_LOOKUP_MS, () -> resolveImdbId(app, it), imdb -> {
-                if (imdb == null || !startStreams(app, it.title, target, imdb)) launchTitle(app, it, target, null);
-            });
+        final String own = byImdb ? Addons.imdbOf(it.imdbId) : null;
+        if (toStreams ? !Streams.now(it) : byImdb && own == null) {
+            lookUp(app, it, target, what, STREAMS_SAY_MS, STREAMS_LOOKUP_MS, () -> {
+                if (byImdb && it.tmdbId <= 0) it.tmdbId = Addons.tmdbOf(it.imdbId);
+                return resolveImdbId(app, it);
+            }, imdb -> went(app, it, target, imdb != null && toStreams && startStreams(app, it.title, target, imdb) || launchTitle(app, it, target, byImdb, byImdb ? imdb : null)));
             return true;
         }
-        goes(c, it, target);
-        return toStreams && startStreams(c, it.title, target, it.imdbId) || launchTitle(c, it, target, null);
+        goes(c, it);
+        return went(c, it, target, toStreams && startStreams(c, it.title, target, it.imdbId) || launchTitle(c, it, target, byImdb, own));
     }
 
-    /** It really goes to the player now: this profile's in Continue watching, and in Recently opened. */
-    private static void goes(Context c, Nuvio.Item it, String target) {
-        Profiles.claimCwOnOpen(c, it);
-        if (isPlayer(c, target)) Opened.note(c, it);
+    /** It really goes to the player now: this profile's in Continue watching, before the player can say it's there. */
+    private static void goes(Context c, Nuvio.Item it) { Profiles.claimCwOnOpen(c, it); }
+
+    /** The player came up, or didn't: only then is it in Recently opened (1.9.3). Gives back whether it did. */
+    private static boolean went(Context c, Nuvio.Item it, String target, boolean opened) {
+        if (opened && isPlayer(c, target)) Opened.note(c, it);
+        return opened;
     }
 
     /** Looks {@code it} up, then opens it, unless you went on to something else meanwhile. "Opening in…" after {@code sayMs}. */
     private static void lookUp(Context app, Nuvio.Item it, String target, String what, long sayMs, long mostMs, Opening.Lookup lookup, Opening.Open open) {
         OPENING.after(what, lookup, () -> android.widget.Toast.makeText(app, Tr.s(R.string.st_opening_in, U.playerLabel(app, target)),
                 android.widget.Toast.LENGTH_SHORT).show(), sayMs, mostMs, found -> {
-            goes(app, it, target);
+            goes(app, it);
             open.with(found);
         });
     }
@@ -2196,14 +2213,29 @@ final class Streaming {
     /** When a film goes straight to its list of streams (1.9.2). Plain Java. */
     static final class Streams {
         /**
-         * The apps with a page of streams Vesper can open, each from the version it was tried on (a TV, 22 December 2026).
-         * An app that doesn't know the way in opens its home page instead, and nothing says so: never add one untried.
+         * The apps with a page of streams Vesper can open, each from the version it was tried on (Nuvio and Nuvio Arc on
+         * a TV, 22 December 2026; the forks on an emulator, 26 December). An app that doesn't know the way in opens its
+         * home page instead, and nothing says so: never add one untried.
          */
-        private static final String[][] TO_STREAMS = {{"com.nuvio.tv", "1.1.1"}, {"com.nuvio.tv.test", "1.2.0-arc.6"}};
+        private static final String[][] TO_STREAMS = {{"com.nuvio.tv", "1.1.1"}, {"com.nuvio.tv.test", "1.2.0-arc.6"},
+                {"com.nuvio.tv.ke", "1.4.0"}, {"com.notflix.tv", "1.1.0-beta.5"}, {"com.nuviobeta.tv", "1.1.0-beta.6"}, // Nuvio KE, Notflix, Nuvio Echo
+                {"com.nuvio.tv.test", "1.0.1-custom"}};
 
         static boolean takes(String pkg, String version) {
-            for (String[] a : TO_STREAMS) if (a[0].equals(pkg)) return version != null && !version.isEmpty() && !olderThan(version, a[1]);
+            if (version == null || version.isEmpty()) return false;
+            for (String[] a : TO_STREAMS) if (a[0].equals(pkg) && custom(a[1]) == custom(version)) return !olderThan(version, a[1]);
             return false;
+        }
+
+        /** NuvioTV Custom goes by Nuvio Arc's package name, with version numbers of its own: 1.0.1-custom. */
+        private static boolean custom(String version) { return version.endsWith("-custom"); }
+
+        /**
+         * The apps that can't find a title by its TMDB id: they come without a TMDB key to look it up with, and say they
+         * couldn't load it (seen 26 December 2026). Their page opens by the IMDb id.
+         */
+        static boolean byImdb(String pkg, String version) {
+            return "com.nuvio.tv.ke".equals(pkg) || "com.nuvio.tv.test".equals(pkg) && version != null && custom(version);
         }
 
         /** As versions go, and two test builds of one version by the numbers after the dash: arc.5, arc.6, arc.6.1, arc.9.3, arc.10. */
@@ -2243,10 +2275,11 @@ final class Streaming {
     }
 
     /** Whether {@code target}, as it's on this TV, is one that a film can go straight to its streams in. */
-    static boolean takesStreams(Context c, String target) {
-        String version = null;
-        try { version = c.getPackageManager().getPackageInfo(target, 0).versionName; } catch (Throwable ignored) {}
-        return Streams.takes(target, version);
+    static boolean takesStreams(Context c, String target) { return Streams.takes(target, versionOf(c, target)); }
+
+    /** The version of an app on this TV; null when it isn't there. */
+    private static String versionOf(Context c, String pkg) {
+        try { return c.getPackageManager().getPackageInfo(pkg, 0).versionName; } catch (Throwable ignored) { return null; }
     }
 
     /** The start Nuvio's own Continue watching cards give it, to the screen of it that answers its links. */
@@ -2264,18 +2297,22 @@ final class Streaming {
     /**
      * Opens a title in a Nuvio app by its TMDB id, else its IMDb id, or in VesperTV by both; the app itself when no
      * link works. Never by a TMDB id that's only a guess next to the title's own IMDb id: the two could be two titles.
-     * {@code imdb}: the IMDb id just looked up, or null.
+     * {@code imdb}: the IMDb id to go by, just looked up or its own; null for a Nuvio app that takes the TMDB id. With
+     * {@code byImdb} the app can't use that one: without an IMDb id the app itself opens, not a page that can't load.
      */
-    private static boolean launchTitle(Context c, Nuvio.Item it, String target, String imdb) {
+    private static boolean launchTitle(Context c, Nuvio.Item it, String target, boolean byImdb, String imdb) {
         List<String> links = new ArrayList<>();
         if (U.VESPERTV.equals(target)) {
             String link = LocaleCfg.vesperTvUri(it.type, imdb != null ? imdb : it.imdbId, it.linkId());
             if (link != null) links.add(link);
-        } else if (it.linkId() > 0) {
+        } else if (byImdb && imdb == null) {
+            return openApp(c, target, it.title);
+        } else if (imdb == null && it.linkId() > 0) {
             links.add("nuvio://tmdb/" + it.type + "/" + it.tmdbId);
         } else {
-            links.add("nuvio://" + it.type + "/" + it.imdbId);
-            links.add("nuvio://detail/" + it.type + "/" + it.imdbId);
+            String id = imdb != null ? imdb : it.imdbId;
+            links.add("nuvio://" + it.type + "/" + id);
+            links.add("nuvio://detail/" + it.type + "/" + id);
         }
         for (String l : links) {
             Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(l)).setPackage(target);
@@ -2284,8 +2321,9 @@ final class Streaming {
         return openApp(c, target, it.title);
     }
 
+    /** Stremio, or a player with links of its own (WuPlay, STRMR): both go by the IMDb id. */
     private static boolean launchStremio(Context c, String pkg, String type, String imdbId, String title) {
-        String uri = LocaleCfg.stremioUri(type, imdbId);
+        String own = U.Forks.scheme(pkg), uri = own != null ? LocaleCfg.ownUri(own, type, imdbId) : LocaleCfg.stremioUri(type, imdbId);
         if (uri != null) {
             Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage(pkg);
             if (Apps.start(c, i)) { Apps.noteLaunch(c, pkg); return true; }

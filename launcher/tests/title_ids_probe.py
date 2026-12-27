@@ -100,12 +100,21 @@ public class Probe {
             Streaming.resolveTmdb(c, it);
             imdb = Streaming.resolveImdbId(c, it);
         }
-        Streaming.launchTitle(c, it, U.VESPERTV, imdb);
+        Streaming.launchTitle(c, it, U.VESPERTV, false, imdb);
         return link;
     }
     static String nuvio(Nuvio.Item it) {
         if (it.tmdbId <= 0 && TextUtils.isEmpty(it.imdbId)) Streaming.resolveTmdb(c, it);
-        Streaming.launchTitle(c, it, "nuvio", null);
+        Streaming.launchTitle(c, it, "nuvio", false, null);
+        return link;
+    }
+
+    /** The link an app gets that can't look a TMDB id up (Nuvio KE). */
+    static String byImdb(Nuvio.Item it) {
+        if (it.tmdbId <= 0 && TextUtils.isEmpty(it.imdbId)) Streaming.resolveTmdb(c, it);
+        String own = Addons.imdbOf(it.imdbId);
+        if (own == null && it.tmdbId <= 0) it.tmdbId = Addons.tmdbOf(it.imdbId);
+        Streaming.launchTitle(c, it, "ke", true, own != null ? own : Streaming.resolveImdbId(c, it));
         return link;
     }
 
@@ -119,6 +128,10 @@ public class Probe {
 
         is("vespertv://title?type=movie&imdb=tt1&tmdb=1", vesperTv(item("tt1", "Same name")), "found by its IMDb id: both ids");
         String only = "vespertv://title?type=movie&imdb=tt2", by = "nuvio://movie/tt2";
+
+        // Codex's first review of 1.9.3: no IMDb id to be had (no network, or TMDB has none)
+        Nuvio.Item slow = item("tmdb:9", "Slow Show"); slow.type = "series"; slow.tmdbId = 9;
+        is("app", byImdb(slow), "an app that goes by the IMDb id only: the app itself, never a page that can't load"); is("nuvio://tmdb/series/9", nuvio(slow), "any other by the number there is");
 
         Nuvio.Item it = item("tt2", "Same name");
         is(only, vesperTv(it), "TMDB doesn't know its IMDb id: that id alone, not a namesake's number next to it");
@@ -153,6 +166,11 @@ public class Probe {
         is("vespertv://title?type=movie&imdb=tt42&tmdb=42", vesperTv(it), "the second time too");
         is("nuvio://tmdb/movie/42", nuvio(it), "and the same one in Nuvio");
         is(null, it.tmdbPath(), "still a guess, so no logo");
+        is("nuvio://movie/tt42", byImdb(it), "by the IMDb id: that one's");
+        is("nuvio://movie/tt7", byImdb(item("tmdb:7", "Same name")), "a title from a service's page, by the IMDb id");
+        it = item("tt3:2:4", "Same name"); it.type = "series"; it.tmdbId = 9;
+        is("nuvio://series/tt3", byImdb(it), "an episode, by its series' IMDb id");
+        is("nuvio://tmdb/series/9", nuvio(it), "and in Nuvio by the TMDB id, as before");
 
         it = item("tmdb:7", "Same name");
         is("vespertv://title?type=movie&imdb=tt7&tmdb=7", vesperTv(it), "a title from a service's page: its IMDb id is looked up");

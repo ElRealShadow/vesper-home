@@ -136,6 +136,27 @@ final class Glyphs {
         return d;
     }
 
+    /** A ball with its seams, for today's games (1.9.3). */
+    static Drawable ball(final int size, final int color) {
+        Drawable d = new Base() {
+            @Override public void draw(Canvas c) {
+                float sw = Math.max(1.2f, size / 11f), r = size / 2f - sw / 2;
+                p.setColor(color);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(sw);
+                c.drawCircle(size / 2f, size / 2f, r, p);
+                c.drawLine(size / 2f, size / 2f - r, size / 2f, size / 2f + r, p);
+                c.save();
+                c.clipRect(0, 0, size, size);
+                c.drawCircle(-size * 0.12f, size / 2f, size * 0.40f, p);
+                c.drawCircle(size * 1.12f, size / 2f, size * 0.40f, p);
+                c.restore();
+            }
+        };
+        d.setBounds(0, 0, size, size);
+        return d;
+    }
+
     /** A four-point sparkle with a small companion, for For you. */
     static Drawable sparkle(final int size, final int color) {
         Drawable d = new Base() {

@@ -277,11 +277,20 @@
     <!-- en: Lists from add-ons -->
     <string name="set_spotlight_shelf_lists">Lijsten van add-ons</string>
 
-    <!-- en: Up to 3 film or series lists from add-ons on the Watchlist shelf; its first tile switches -->
-    <string name="set_spotlight_shelf_lists_help">Tot 3 film- of serielijsten uit add-ons in de rij Kijklijst; de eerste tegel wisselt</string>
+    <!-- en: Up to 10 film or series lists from add-ons on the Watchlist shelf; its first tile switches -->
+    <string name="set_spotlight_shelf_lists_help">Tot 10 film- of serielijsten uit add-ons in de rij Kijklijst; de eerste tegel wisselt</string>
 
     <!-- en: watchlist shelf catalogs sides addons -->
     <string name="set_spotlight_shelf_lists_words">kijklijst rij catalogi lijsten addons add-ons</string>
+
+    <!-- en: Today\'s games -->
+    <string name="set_spotlight_games">Wedstrijden van vandaag</string>
+
+    <!-- en: From VesperTV, as one more list on the Watchlist shelf -->
+    <string name="set_spotlight_games_help">Uit VesperTV, als extra lijst in de rij Kijklijst</string>
+
+    <!-- en: today games sports football soccer hockey basketball match matches score scores live team vespertv -->
+    <string name="set_spotlight_games_words">wedstrijden vandaag sport voetbal hockey basketbal wedstrijd score stand live ploeg vespertv</string>
 
     <!-- en: Add profile -->
     <string name="set_profiles_add">Profiel toevoegen</string>
@@ -342,6 +351,33 @@
 
     <!-- en: hide remove streaming services row shelf off home -->
     <string name="set_layout_services_words">verbergen weg streamingdiensten rij uit startscherm</string>
+
+    <!-- en: Order of the rows -->
+    <string name="set_layout_shelf_order">Volgorde van de rijen</string>
+
+    <!-- en: For you, add-on lists and Nuvio collections stay with the Watchlist -->
+    <string name="set_layout_shelf_order_help">Voor jou, add-onlijsten en Nuvio-collecties blijven bij de Kijklijst</string>
+
+    <!-- en: order sort move first top up above below rows shelves continue watching watchlist streaming services home -->
+    <string name="set_layout_shelf_order_words">volgorde sorteren verplaatsen eerst bovenaan boven onder rijen verder kijken kijklijst streamingdiensten startscherm</string>
+
+    <!-- en: Nuvio collections -->
+    <string name="set_layout_collections">Nuvio-collecties</string>
+
+    <!-- en: Choose which of your collections show on Home -->
+    <string name="set_layout_collections_help">Kies welke collecties op het startscherm staan</string>
+
+    <!-- en: hide show choose pick which collection folders shelves rows nuvio home -->
+    <string name="set_layout_collections_words">verbergen tonen kiezen collectie mappen rijen nuvio startscherm</string>
+
+    <!-- en: See all card -->
+    <string name="set_layout_see_all">Kaart Alles bekijken</string>
+
+    <!-- en: Where a row has it, on Home and on the streaming pages -->
+    <string name="set_layout_see_all_help">Waar die in een rij staat, op het startscherm en op de streamingpagina\'s</string>
+
+    <!-- en: see all more whole list card first last begin start end row -->
+    <string name="set_layout_see_all_words">alles bekijken hele lijst kaart begin einde eerste laatste rij</string>
 
     <!-- en: Dock shape -->
     <string name="set_layout_dock_shape">Vorm van het dock</string>
@@ -574,8 +610,8 @@
     <!-- en: Player app -->
     <string name="set_sources_player">Speler-app</string>
 
-    <!-- en: Default app for opening titles (Auto, any installed Nuvio fork, Stremio or VesperTV 1.0.77 or newer) -->
-    <string name="set_sources_player_help">Standaardapp om titels te openen (Auto, een geïnstalleerde Nuvio-fork, Stremio of VesperTV 1.0.77 of nieuwer)</string>
+    <!-- en: Default app for opening titles (Auto, any installed Nuvio fork, Stremio, WuPlay, STRMR or VesperTV 1.0.77 or newer) -->
+    <string name="set_sources_player_help">Standaardapp om titels te openen (Auto, een geïnstalleerde Nuvio-fork, Stremio, WuPlay, STRMR of VesperTV 1.0.77 of nieuwer)</string>
 
     <!-- en: open with default play -->
     <string name="set_sources_player_words">openen met standaard afspelen speler</string>
@@ -945,8 +981,10 @@
 
     <!-- en: This Fire TV shows Amazon\'s Ambient Experience as its screensaver, also on Vesper\'s Home when it starts sooner. With Ambient mode after set, Back on Home starts Vesper\'s at once. -->
     <string name="screensaver_firetv_text">Deze Fire TV toont Ambient Experience van Amazon als screensaver, ook op het startscherm van Vesper als die eerder start. Is “Ambient-modus na” ingesteld, dan start Terug op het startscherm Ambient van Vesper meteen.</string>
+
     <!-- en: Vesper\'s Ambient can be this TV\'s screensaver after a setup with a computer, though maybe not on every Fire TV. The steps are on Vesper\'s help page on GitHub, under “Fire TV with a computer”. -->
     <string name="screensaver_firetv_how">Met een computer kun je Ambient van Vesper als screensaver van deze tv instellen, al lukt dat misschien niet op elke Fire TV. De stappen staan in het Engels op de helppagina van Vesper op GitHub, onder “Fire TV with a computer”.</string>
+
     <!-- en: You can put Amazon\'s back from a computer. The steps are on Vesper\'s help page on GitHub, under “Fire TV with a computer”. -->
     <string name="screensaver_firetv_back">Met een computer kun je die van Amazon terugzetten. De stappen staan in het Engels op de helppagina van Vesper op GitHub, onder “Fire TV with a computer”.</string>
 
@@ -970,6 +1008,7 @@
 
     <!-- en: Amazon\'s home screen stays on a Fire TV, so nothing needs to be put back first. Android\'s uninstall screen opens next. -->
     <string name="uninstall_firetv_text">Het startscherm van Amazon blijft op een Fire TV, dus er hoeft eerst niets teruggezet te worden. Daarna opent het verwijderscherm van Android.</string>
+
     <!-- en: Vesper\'s Ambient is this TV\'s screensaver. Put Amazon\'s back from a computer first, or this TV may be left without one. The steps are on Vesper\'s help page on GitHub, under “Fire TV with a computer”. -->
     <string name="uninstall_firetv_saver">Ambient van Vesper is de screensaver van deze tv. Zet eerst met een computer die van Amazon terug, anders heeft deze tv er misschien geen meer. De stappen staan in het Engels op de helppagina van Vesper op GitHub, onder “Fire TV with a computer”.</string>
 
@@ -1319,6 +1358,12 @@
     <!-- en: Always -->
     <string name="labels_always">Altijd</string>
 
+    <!-- en: At the end -->
+    <string name="see_all_end">Aan het einde</string>
+
+    <!-- en: At the start -->
+    <string name="see_all_start">Aan het begin</string>
+
     <!-- en: Compact -->
     <string name="size_compact">Compact</string>
 
@@ -1525,6 +1570,7 @@
 
     <!-- en: For a TV where holding Volume moves it only one step while Vesper\'s Home button is on. Vesper then leaves every button to the TV. Home still opens Vesper, but the TV\'s own home screen can show for a moment.\n\nYou lose: holding Home for All apps, pressing Home twice for recent apps, and the jobs you gave under Remote buttons. -->
     <string name="volume_fix_text">Voor een tv waarop het volume maar één stap verandert als je de volumeknop ingedrukt houdt, zolang de Home-knop van Vesper aanstaat. Vesper laat dan alle knoppen aan de tv over. De Home-knop opent nog steeds Vesper, maar het eigen startscherm van de tv kan even te zien zijn.\n\nDit valt weg: de Home-knop ingedrukt houden voor Alle apps, twee keer drukken voor recente apps, en de functies die je gaf onder Knoppen van de afstandsbediening.</string>
+
     <!-- en: For a TV where holding Volume moves it only one step while Vesper\'s Home button is on. Vesper then leaves every button to the TV. Home still opens Vesper.\n\nYou lose: the jobs you gave under Remote buttons. And going back from one of Amazon\'s own pages to its home screen opens Vesper. -->
     <string name="volume_fix_firetv_text">Voor een tv waarop het volume maar één stap verandert als je de volumeknop ingedrukt houdt, zolang de Home-knop van Vesper aanstaat. Vesper laat dan alle knoppen aan de tv over. De Home-knop opent nog steeds Vesper.\n\nDit valt weg: de functies die je gaf onder Knoppen van de afstandsbediening. En ga je van een pagina van Amazon terug naar het startscherm van Amazon, dan opent Vesper.</string>
 
@@ -1858,6 +1904,9 @@
     <!-- en: Guide: %s. -->
     <string name="pl_guide_error">Gids: %s.</string>
 
+    <!-- en: Another M3U list. The TV guide shows the channels of all your lists together under %s. Add it with Phone setup (QR) -->
+    <string name="pl_another_help">Nog een M3U-lijst. De tv-gids toont de zenders van al je lijsten samen onder %s. Voeg die toe met Instellen met je telefoon (QR)</string>
+
     <!-- en: Change the link with Phone setup (QR). -->
     <string name="pl_change_link">Wijzig de link met Instellen met je telefoon (QR).</string>
 
@@ -1879,11 +1928,11 @@
     <!-- en: Now using the guide named in your playlist -->
     <string name="pl_using_own_guide">Gebruikt nu de gids die in je afspeellijst staat</string>
 
-    <!-- en: Remove your playlist? -->
-    <string name="pl_remove_title">Je afspeellijst verwijderen?</string>
-
     <!-- en: Removes the playlist link, its guide link, the saved channels and your favourites from it on this TV. The free channels stay. -->
     <string name="pl_remove_text">Verwijdert de link van de afspeellijst, de link van de gids, de opgeslagen zenders en je favorieten daaruit van deze tv. De gratis zenders blijven.</string>
+
+    <!-- en: Your other playlists stay. -->
+    <string name="pl_others_stay">Je andere afspeellijsten blijven.</string>
 
     <!-- en: Your playlist was removed -->
     <string name="pl_removed">Je afspeellijst is verwijderd</string>
@@ -2230,14 +2279,14 @@
     <!-- en: Welcome to Vesper -->
     <string name="hm_welcome">Welkom bij Vesper</string>
 
+    <!-- en: Make it yours -->
+    <string name="hm_setup_title">Maak het van jou</string>
+
+    <!-- en: Four short steps, or look around first -->
+    <string name="hm_setup_line">Vier korte stappen, of kijk eerst even rond</string>
+
     <!-- en: Set up Vesper -->
-    <string name="hm_setup_title">Vesper instellen</string>
-
-    <!-- en: 4 steps: TMDB key (QR), default home, Home button & Continue watching -->
-    <string name="hm_setup_line">4 stappen: TMDB-sleutel (QR), standaard startscherm, Home-knop en Verder kijken</string>
-
-    <!-- en: Open setup checklist -->
-    <string name="hm_setup_button">Checklist openen</string>
+    <string name="hm_setup_button">Vesper instellen</string>
 
     <!-- en: More info (hold OK for Details or Open) -->
     <string name="hm_more_info_desc">Meer info (houd OK ingedrukt voor Details of Openen)</string>
@@ -2301,6 +2350,9 @@
 
     <!-- en: from %s -->
     <string name="hm_from_addon">van %s</string>
+
+    <!-- en: Today\'s games -->
+    <string name="hm_games">Wedstrijden van vandaag</string>
 
     <!-- en: saved -->
     <string name="hm_saved">bewaard</string>
@@ -2548,6 +2600,21 @@
 
     <!-- en: Pick another category or language at the top -->
     <string name="gd_pick_other_filter">Kies bovenaan een andere categorie of taal</string>
+
+    <!-- en: Find channel -->
+    <string name="gd_find">Zender zoeken</string>
+
+    <!-- en: Channel name -->
+    <string name="gd_find_hint">Naam van de zender</string>
+
+    <!-- en: No channel with that name -->
+    <string name="gd_find_none">Geen zender met die naam</string>
+
+    <!-- en: With all filters off: %d. Press OK to see. -->
+    <string name="gd_find_elsewhere">Met alle filters uit: %d. Druk op OK om te kijken.</string>
+
+    <!-- en: Press Back for all channels -->
+    <string name="gd_find_back">Druk op Terug voor alle zenders</string>
 
     <!-- en: Tuning %s… -->
     <string name="gd_tuning">Afstemmen op %s…</string>
@@ -3010,16 +3077,6 @@
 
     <!-- en: Live TV URL -->
     <string name="ps_f_livetv">URL voor Live tv</string>
-
-    <!-- en: My playlist -->
-    <string name="ps_f_playlist">Mijn afspeellijst</string>
-
-    <!-- en one: My playlist (%d channel) -->
-    <!-- en other: My playlist (%d channels) -->
-    <plurals name="ps_f_playlist_n">
-        <item quantity="one">Mijn afspeellijst (%d zender)</item>
-        <item quantity="other">Mijn afspeellijst (%d zenders)</item>
-    </plurals>
 
     <!-- en: Guide link -->
     <string name="ps_f_guide">link van de gids</string>
@@ -3917,10 +3974,11 @@
     <!-- en: Actors & Directors -->
     <string name="sr_people">Acteurs en regisseurs</string>
 
-    <!-- en: Type on your phone -->
-    <string name="sr_phone">Typ op je telefoon</string>
     <!-- en: Phone -->
     <string name="sr_phone_btn">Telefoon</string>
+
+    <!-- en: Type on your phone -->
+    <string name="sr_phone">Typ op je telefoon</string>
 
     <!-- en: Scan the code with its camera (same Wi-Fi) -->
     <string name="sr_phone_how">Scan de code met de camera (zelfde wifi)</string>
@@ -4124,31 +4182,17 @@
     <!-- en: Back closes -->
     <string name="wn_back_closes">Terug sluit</string>
 
-    <!-- en: Square, Round, Wide or Pill: choose how the apps in your dock look in Settings, under Home & ambient. -->
-    <string name="wn_dock_shape">Vierkant, Rond, Breed of Pil: kies bij Instellingen hoe de apps in je dock eruitzien, onder Startscherm en Ambient.</string>
+    <!-- en: Choose which collections you see in Settings, under Home & ambient. The rows in a folder now have their own names. -->
+    <string name="wn_collections">Kies bij Instellingen welke collecties je ziet, onder Startscherm en Ambient. De rijen in een map hebben nu hun eigen naam.</string>
 
-    <!-- en: Watchlist, For you and your add-on lists can each have their own shelf. Switch it on in Settings, under Home & ambient. -->
-    <string name="wn_lists">Kijklijst, Voor jou en je add-onlijsten kunnen elk een eigen rij krijgen. Zet het aan bij Instellingen, onder Startscherm en Ambient.</string>
+    <!-- en: The See all card can now come first in a row, instead of last. Switch it in Settings, under Home & ambient. -->
+    <string name="wn_see_all">De kaart Alles bekijken kan nu vooraan in een rij staan, in plaats van achteraan: bij Instellingen, onder Startscherm en Ambient.</string>
 
-    <!-- en: Collections you made in Nuvio can be shelves on Home. Add the file with your phone: Settings, under Backup & updates. -->
-    <string name="wn_collections">Collecties uit Nuvio kunnen rijen op het startscherm zijn. Voeg het bestand toe met je telefoon: Instellingen, onder Back-up en updates.</string>
-    <!-- en: A long row from a streaming service or an add-on ends with See all. Go right to its last card: OK opens up to 500 titles. -->
-    <string name="wn_see_all">Een lange rij van een streamingdienst of add-on eindigt met Alles bekijken. Ga naar rechts tot de laatste kaart: OK toont tot 500 titels.</string>
+    <!-- en: In the TV guide, open the second menu at the top and choose Find channel. Part of the name is enough. -->
+    <string name="wn_channel">Open in de tv-gids het tweede menu bovenaan en kies Zender zoeken. Een deel van de naam is genoeg.</string>
 
-    <!-- en: Press Phone in Search and scan the code. Type on your phone and the TV follows. Tap a title to open it on the TV. -->
-    <string name="wn_phone">Druk in Zoeken op Telefoon en scan de code. Wat je op je telefoon typt, verschijnt op de tv. Tik op een titel om hem daar te openen.</string>
-
-    <!-- en: Straight to the streams -->
-    <string name="wn_streams_title">Meteen naar de streams</string>
-
-    <!-- en: Open on a film now goes straight to its list of streams in your player. You pick one there. Series open as before. -->
-    <string name="wn_streams">Openen bij een film gaat nu meteen naar de lijst met streams in je speler. Daar kies je er een. Series openen zoals voorheen.</string>
-
-    <!-- en: On your phone -->
-    <string name="wn_on_phone">Op je telefoon</string>
-
-    <!-- en: In your player -->
-    <string name="wn_in_player">In je speler</string>
+    <!-- en: The games VesperTV shares can have their own place on Home. Switch it on in Settings, under Spotlight & feeds. -->
+    <string name="wn_games">De wedstrijden die VesperTV deelt, kunnen op je startscherm staan. Zet het aan bij Instellingen, onder Spotlight en aanbod.</string>
 
     <!-- en: OK to open -->
     <string name="aa_ok_open">OK om te openen</string>

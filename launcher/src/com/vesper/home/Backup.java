@@ -65,12 +65,12 @@ final class Backup {
         private Policy() {}
 
         static boolean isSecretKey(String key) {
-            return key != null && SECRET_KEYS.contains(key);
+            return key != null && SECRET_KEYS.contains(Playlist.first(key)); // a second or third playlist's links too (1.9.3)
         }
 
         static boolean isTransientKey(String key) {
             if (key == null || key.isEmpty()) return true;
-            if (TRANSIENT_KEYS.contains(key)) return true;
+            if (TRANSIENT_KEYS.contains(Playlist.first(key))) return true;
             return key.startsWith("last_") || key.startsWith("count_") || key.startsWith("sleep_");
         }
 
@@ -119,16 +119,16 @@ final class Backup {
             // Optional settings may never have been written on this TV. Their stored value cannot tell us
             // their type then; accepting a different backup type would make the next typed getter crash.
             if (key == null) return null;
-            switch (key) {
+            switch (Playlist.first(key)) {
                 case "ambient_art": case "ambient_clock": case "apps_first": case "art_colours":
                 case "auto_upd_check": case "bright_svc": case "cinema_dock": case "clock_24h": case "clock_date":
-                case "evening": case "fy_on": case "guide_home_v1": case "hero_fill":
-                case "hdmi_button": case "home_in_front": case "home_no_keys": case "intro_on": case "list_shelves": case "live_home": case "one_shelf": case "profile_wake": case "quiet_netflix": case "recently_opened": case "services_shelf":
+                case "evening": case "fy_on": case "games_today": case "guide_home_v1": case "hero_fill":
+                case "hdmi_button": case "home_in_front": case "home_no_keys": case "intro_on": case "list_shelves": case "live_home": case "one_shelf": case "profile_wake": case "quiet_netflix": case "see_all_first": case "recently_opened": case "services_shelf":
                 case "spot_mix_fy": case "temp_f": case "v41_artframe": case "v4_ambient_off":
                 case "weather": case "wl_fy": case "wx_day": case "wx_manual": return "b";
                 case "addons_rev": case "ambient_min": case "atmosphere": case "bedtime": case "dock_shape": case "edge": case "ui_size":
                 case "hero_secs": case "icon_rev": case "pl_count": case "pl_guide_n":
-                case "poster_labels": case "profile_rev": case "sleep_boots": case "sleep_mode": case "song_top":
+                case "poster_labels": case "profile_rev": case "shelf_order": case "sleep_boots": case "sleep_mode": case "song_top":
                 case "spot_batch_min": case "spot_min_rating": case "spot_refresh_min": case "spot_type":
                 case "sun_rise_min": case "sun_set_min": case "wp_rev": case "wx_code":
                 case "wx_rev": case "wx_temp": return "i";
@@ -222,7 +222,8 @@ final class Backup {
     /**
      * As above; with secrets and a passphrase, the secrets leave the readable settings and go in a part sealed with
      * that passphrase (see {@link Seal}). A Vesper before 1.6.0 restores such a backup without them, and keeps the
-     * TV's own, as it does with a backup made without secrets.
+     * TV's own, as it does with a backup made without secrets. The links of a second and third playlist have a part of
+     * their own: 1.9.2 and earlier take them for ordinary settings, or call the locked part damaged (1.9.3).
      */
     static String exportJson(Context c, boolean includeSecrets, char[] passphrase) throws Exception {
         JSONObject root;
@@ -231,20 +232,39 @@ final class Backup {
         synchronized (Profiles.class) {
             root = exportLocked(c, includeSecrets);
         }
+        apart(root);
         // Outside the lock: making the key takes a moment, and a profile switch shouldn't wait for it.
         if (includeSecrets && passphrase != null && passphrase.length > 0) seal(root, passphrase);
         return root.toString(2);
     }
 
-    /** Moves the secrets out of the readable settings into the sealed part; nothing to seal leaves it as it is. */
-    private static void seal(JSONObject root, char[] passphrase) throws Exception {
-        JSONObject shared = root.getJSONObject("shared");
-        JSONObject secrets = new JSONObject();
-        for (String k : SECRET_KEYS) {
-            if (!shared.has(k)) continue;
-            secrets.put(k, shared.get(k));
-            shared.remove(k);
+    /** The links of the later playlists, which a Vesper with room for one doesn't know: "moreLinks", or locked "sealedMore". */
+    private static final String MORE = "moreLinks", SEALED_MORE = "sealedMore";
+
+    /** Moves the later playlists' links out of the settings into a part of their own. */
+    private static void apart(JSONObject root) throws Exception {
+        JSONObject more = secrets(root.getJSONObject("shared"), true);
+        if (more.length() > 0) root.put(MORE, more);
+    }
+
+    /** Takes the secrets out of {@code shared}; {@code later}: only the second and third playlist's. */
+    private static JSONObject secrets(JSONObject shared, boolean later) throws Exception {
+        JSONObject out = new JSONObject();
+        for (Iterator<String> it = shared.keys(); it.hasNext(); ) {
+            String k = it.next();
+            if (Policy.isSecretKey(k) && (!later || !Playlist.first(k).equals(k))) out.put(k, shared.get(k));
         }
+        for (Iterator<String> it = out.keys(); it.hasNext(); ) shared.remove(it.next());
+        return out;
+    }
+
+    /** Moves the secrets out of the readable settings into the sealed parts; nothing to seal leaves it as it is. */
+    private static void seal(JSONObject root, char[] passphrase) throws Exception {
+        seal(root, "sealed", secrets(root.getJSONObject("shared"), false), passphrase);
+        if (root.has(MORE)) seal(root, SEALED_MORE, (JSONObject) root.remove(MORE), passphrase);
+    }
+
+    private static void seal(JSONObject root, String part, JSONObject secrets, char[] passphrase) throws Exception {
         if (secrets.length() == 0) return;
         Seal.Box b = Seal.seal(secrets.toString(), passphrase, new java.security.SecureRandom());
         JSONObject box = new JSONObject();
@@ -254,7 +274,7 @@ final class Backup {
         box.put("salt", b.salt);
         box.put("iv", b.iv);
         box.put("data", b.data);
-        root.put("sealed", box);
+        root.put(part, box);
     }
 
     private static JSONObject exportLocked(Context c, boolean includeSecrets) throws Exception {
@@ -320,7 +340,8 @@ final class Backup {
         }
         JSONObject shared = root.optJSONObject("shared");
         if (shared == null) throw new IllegalArgumentException(Tr.s(R.string.bk_no_settings));
-        if (root.has("sealed")) unseal(root.opt("sealed"), shared, passphrase); // before the lock: see exportJson
+        for (String part : new String[] {"sealed", SEALED_MORE}) if (root.has(part)) unseal(root.opt(part), shared, passphrase); // before the lock: see exportJson
+        if (root.has(MORE)) take(root.optJSONObject(MORE), shared);
         int count;
         synchronized (Profiles.class) { // see exportJson
             validate(c, root, shared); // all of it, before anything on the TV is cleared
@@ -351,6 +372,12 @@ final class Backup {
         } catch (Throwable t) {
             throw new IllegalArgumentException(damaged());
         }
+        take(secrets, shared);
+    }
+
+    /** Puts secrets that were apart back with the settings, for validate. */
+    private static void take(JSONObject secrets, JSONObject shared) throws Exception {
+        if (secrets == null) throw new IllegalArgumentException(damaged());
         for (Iterator<String> it = secrets.keys(); it.hasNext(); ) {
             String k = it.next();
             // only secrets belong there, and none may also be in the readable settings
@@ -588,11 +615,11 @@ final class Backup {
         // Restore shared prefs (keeping existing secrets if backup doesn't include them).
         SharedPreferences.Editor hed = home.edit();
         hed.clear();
-        for (String sec : SECRET_KEYS) {
-            if (!shared.has(sec) && prevAll.containsKey(sec)) {
-                Object v = prevAll.get(sec);
-                if (v instanceof String) hed.putString(sec, (String) v);
-            }
+        for (Map.Entry<String, ?> e : prevAll.entrySet()) {
+            String k = e.getKey();
+            // a playlist in the backup comes with its own guide link, or with none: the one here is another list's
+            if (Playlist.P_GUIDE.equals(Playlist.first(k)) && shared.has(k.replace("_guide_url", "_url"))) continue;
+            if (Policy.isSecretKey(k) && !shared.has(k) && e.getValue() instanceof String) hed.putString(k, (String) e.getValue());
         }
         for (String k : Policy.KEPT_ON_RESTORE) {
             Object v = prevAll.get(k);
@@ -639,7 +666,8 @@ final class Backup {
         // The add-on list may be another one now: its counter (never in a backup) goes up too, so a TV guide left
         // open on a removed add-on's channels lets them go.
         hed.putInt(Addons.P_REV, Policy.nextRevision(prevAll.get(Addons.P_REV)));
-        hed.commit();
+        Folders.restore(c, hed, shared.has(Folders.P_FILE));
+        Playlist.restored();
 
         // The restored active profile's own store wins for its personal keys, as on a profile switch: a key its
         // store doesn't have goes back to its default. Only when the backup has that store.

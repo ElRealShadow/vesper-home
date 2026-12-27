@@ -13,8 +13,19 @@ import java.util.Map;
  * has one row for them, filled again with the list that's next. Your Nuvio collections (1.9.2) come after them the same way.
  */
 final class ShelfStage {
-    /** The shelves from top to bottom. DOCK: none of them, the dock is on screen. */
+    /** The shelves, by name: which comes first is {@link #order}'s. DOCK: none of them, the dock is on screen. */
     static final int DOCK = -1, CONTINUE = 0, WATCHLIST = 1, SERVICES = 2;
+
+    /**
+     * Order of the rows (1.9.3): the orders you can choose, each from top to bottom; the setting is the place in here.
+     * The first is how it always was. Your lists and Nuvio collections go with the Watchlist.
+     */
+    static final int[][] ORDERS = {
+            {CONTINUE, WATCHLIST, SERVICES}, {CONTINUE, SERVICES, WATCHLIST},
+            {WATCHLIST, CONTINUE, SERVICES}, {WATCHLIST, SERVICES, CONTINUE},
+            {SERVICES, CONTINUE, WATCHLIST}, {SERVICES, WATCHLIST, CONTINUE}};
+
+    private int[] order = ORDERS[0];
 
     private int open = DOCK;
     private final Map<String, String> tags = new HashMap<>();
@@ -29,10 +40,25 @@ final class ShelfStage {
     /** Another number after every change of shelf, for who wasn't looking (a menu was open over it). */
     int turn() { return turn; }
 
-    /** The nearest shelf with something in it, that way from {@code from}; DOCK when there's none. */
-    static int next(boolean[] filled, int from, boolean down) {
+    /** The order that was chosen; one that isn't there (a backup of a later Vesper) is the first. Home is built again after it. */
+    void order(int chosen) { order = ORDERS[chosen >= 0 && chosen < ORDERS.length ? chosen : 0]; }
+
+    /** The shelves from top to bottom. */
+    int[] order() { return order; }
+
+    /** A shelf's place from the top; the dock is above them all. */
+    private int place(int shelf) {
+        for (int i = 0; i < order.length; i++) if (order[i] == shelf) return i;
+        return -1;
+    }
+
+    /** Whether {@code shelf} comes below {@code other}. */
+    boolean below(int shelf, int other) { return place(shelf) > place(other); }
+
+    /** The nearest shelf with something in it ({@code filled}: by name), that way from {@code from}; DOCK when there's none. */
+    int next(boolean[] filled, int from, boolean down) {
         int step = down ? 1 : -1;
-        for (int i = from + step; i >= 0 && i < filled.length; i += step) if (filled[i]) return i;
+        for (int i = place(from) + step; i >= 0 && i < order.length; i += step) if (filled[order[i]]) return order[i];
         return DOCK;
     }
 
@@ -77,14 +103,16 @@ final class ShelfStage {
      */
     String list() {
         if (open == WATCHLIST) return list;
-        return lists.isEmpty() ? null : lists.get(open > WATCHLIST ? lists.size() - 1 : 0);
+        return lists.isEmpty() ? null : lists.get(below(open, WATCHLIST) ? lists.size() - 1 : 0);
     }
 
     /** The first list, for the dock's line; null as above. */
     String firstList() { return lists.isEmpty() ? null : lists.get(0); }
 
     /** The list Down shows next; null when it's another shelf's turn. */
-    String listBelow() { return open == WATCHLIST ? beside(true) : open < WATCHLIST ? firstList() : null; }
+    String listBelow(boolean[] filled) {
+        return open == WATCHLIST ? beside(true) : next(filled, open, true) == WATCHLIST ? firstList() : null;
+    }
 
     private String beside(boolean down) {
         int i = lists.indexOf(list) + (down ? 1 : -1);
@@ -128,12 +156,19 @@ final class ShelfStage {
 
     /**
      * The card of the shelf on screen that gets focus, by its place among {@code cards} (their tags): the one you were
-     * on, or the one nearest to where it was. The first time, the first card, but not the list switch before it.
+     * on, or the one nearest to where it was. The first time, the first title, not the list switch or See all before it.
      */
-    int card(List<String> cards, String listSwitch) {
+    int card(List<String> cards, String... before) {
         if (open == DOCK || cards.isEmpty()) return -1;
         if (places.containsKey(shelf())) return HomeActivity.preservedIndex(cards, tags.get(shelf()), places.get(shelf()));
-        return cards.size() > 1 && listSwitch.equals(cards.get(0)) ? 1 : 0;
+        return leads(cards, before);
+    }
+
+    /** How many cards stand before a row's first title ({@code before}: their tags); never all of them. */
+    static int leads(List<String> cards, String... before) {
+        int n = 0;
+        while (n < cards.size() - 1 && java.util.Arrays.asList(before).contains(cards.get(n))) n++;
+        return n;
     }
 
     /** Back on the dock, or Home was built again (another profile, size or theme): nothing is remembered. */

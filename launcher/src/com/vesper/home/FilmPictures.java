@@ -11,12 +11,18 @@ import java.util.Map;
  * alternate from TMDB if it has one ({@link Streaming#tmdbAlternate}), else the normal picture again. At most
  * {@link #PER_FILM} pictures a film. Home's Ambient and the TV's screensaver each keep one. The Spotlight keeps its one
  * picture. Main thread, except the lookup, which runs one at a time.
+ *
+ * <p>And which normal pictures have text on them (1.9.3): TMDB gives those a language. Then its best picture without
+ * one comes instead ({@link #clean}), the same in the Spotlight, Ambient, the screensaver and Details. The marks come
+ * from TMDB's users, so a picture with text can still slip through.
  */
 final class FilmPictures {
     /** Pictures a film can have in Ambient: its normal one and one alternate. */
     static final int PER_FILM = 2;
     /** An alternate not on the TV by then is late: the normal picture comes instead. */
     static final long ALT_WAIT_MS = 12_000L;
+    /** Whether a film's normal picture has text isn't known by then: the normal one comes. */
+    static final long CLEAN_WAIT_MS = 4_000L;
     /** What a clean alternate must be: this wide or more, and this widescreen or more (width over height). */
     static final int MIN_W = 1280;
     static final double MIN_ASPECT = 1.65;
@@ -40,6 +46,43 @@ final class FilmPictures {
     private final Map<String, String[]> alternates = new LinkedHashMap<String, String[]>(32, 0.75f, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<String, String[]> e) { return size() > 256; }
     };
+
+    /** For each normal picture TMDB answered about, by its file: the one without text that comes instead, or "" to keep it. */
+    private static final Map<String, String> CLEAN = java.util.Collections.synchronizedMap(new LinkedHashMap<String, String>(64, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, String> e) { return size() > 256; }
+    });
+
+    /** The picture without text for this normal one (its address, original size); null: keep the normal one, or nothing known yet. */
+    static String clean(String normal) {
+        String file = tmdbFile(normal), found = file == null ? null : CLEAN.get(file);
+        return found == null || found.isEmpty() ? null : Streaming.Art.backdrop(found);
+    }
+
+    /** Whether there's nothing more to ask about this normal picture: TMDB answered, or it isn't TMDB's. */
+    static boolean known(String normal) {
+        String file = tmdbFile(normal);
+        return file == null || CLEAN.containsKey(file);
+    }
+
+    /**
+     * TMDB's list of a title's backdrops came, with its logos: whether its normal picture has text, and what comes
+     * instead. {@code still}: it may be a picture of the episode, which that list never has; then it stays.
+     */
+    static void learn(String normal, List<Backdrop> all, boolean still) {
+        String file = tmdbFile(normal);
+        if (file == null || all == null || all.isEmpty()) return;
+        String instead = hasText(all, file, still) ? choose(all, normal) : null;
+        CLEAN.put(file, instead == null ? "" : instead);
+    }
+
+    /**
+     * Whether TMDB gives the picture a language, so there's text on it. The list has the pictures without one, in
+     * English and in your language: one that isn't in it has another language, unless it's an episode's. Plain Java.
+     */
+    static boolean hasText(List<Backdrop> all, String file, boolean still) {
+        for (Backdrop b : all) if (b != null && file.equals(b.file)) return b.lang != null && !b.lang.isEmpty();
+        return !still;
+    }
 
     /** One of TMDB's backdrops of a title, as its /images answer lists it. */
     static final class Backdrop {
@@ -115,18 +158,63 @@ final class FilmPictures {
      * Loads the film's picture for this turn into {@code cb}: its normal one ({@code picture}, asked for at {@code size}),
      * or, when it's the alternate's turn, the alternate at the same size. Missing, offline or late: the normal one.
      * The same {@code owner} and {@code target} for both, so only the newest is answered; a newer turn, or
-     * {@link #stop}, drops what this one still had on its way.
+     * {@link #stop}, drops what this one still had on its way. Whether the normal one has text is asked first when
+     * TMDB hasn't said so yet (1.9.3), a few seconds at most.
      */
     void load(final Context app, final Nuvio.Item it, String picture, final String size, final int reqW,
               final Object owner, final Object target, final Img.Cb cb) {
-        final String normal = Img.sized(picture, size);
         stop();
         lastTarget = target;
         final int g = gen;
+        if (looking || known(picture) || it == null || it.tmdbPath() == null || android.text.TextUtils.isEmpty(Streaming.tmdbKey(app))) {
+            turn(app, it, picture, size, reqW, owner, target, g, cb);
+            return;
+        }
+        final boolean[] gone = {false};
+        final Runnable go = () -> {
+            if (gone[0] || g != gen) return;
+            gone[0] = true;
+            dropPlain();
+            turn(app, it, picture, size, reqW, owner, target, g, cb);
+        };
+        plainLater = go;
+        U.MAIN.postDelayed(go, CLEAN_WAIT_MS);
+        looking = true;
+        U.IO.execute(() -> {
+            try {
+                Streaming.tmdbLogo(app, it); // the answer with its logo, which Ambient shows too
+            } catch (Throwable ignored) {
+            }
+            U.MAIN.post(() -> {
+                looking = false;
+                go.run();
+            });
+        });
+    }
+
+    /** The turn itself, once it's known (or late) whether the normal picture has text. */
+    private void turn(final Context app, final Nuvio.Item it, final String picture, final String size, final int reqW,
+              final Object owner, final Object target, final int g, final Img.Cb cb) {
+        final String clean = clean(picture);
+        final String normal = Img.sized(clean == null ? picture : clean, size);
         // every answer of this turn, the normal picture's too, only while it's still the newest turn
         final Img.Cb mine = bm -> { if (g == gen) cb.done(bm); };
+        // a better picture than its own, and there's none (Addons.wideBackdrop, as of some YouTube videos): its own, unless
+        // that's a portrait poster (1.9.3)
+        final String own = Img.sized(Addons.ownWide(it), size);
+        final Img.Cb last = own == null || own.equals(Img.sized(picture, size)) ? mine : bm -> {
+            if (g != gen) return;
+            if (bm != null) mine.done(bm);
+            else Img.load(app, own, reqW, Img.Lane.HERO, owner, target, mine);
+        };
+        // the one without text doesn't load: the normal one after all
+        final Img.Cb first = clean == null ? last : bm -> {
+            if (g != gen) return;
+            if (bm != null) mine.done(bm);
+            else Img.load(app, Img.sized(picture, size), reqW, Img.Lane.HERO, owner, target, last);
+        };
         if (looking || it == null || it.tmdbPath() == null || !alternateTurn(times(it)) || android.text.TextUtils.isEmpty(Streaming.tmdbKey(app))) {
-            Img.load(app, normal, reqW, Img.Lane.HERO, owner, target, mine);
+            Img.load(app, normal, reqW, Img.Lane.HERO, owner, target, first);
             return;
         }
         final String film = HomeActivity.trendKey(it);
@@ -135,7 +223,7 @@ final class FilmPictures {
             if (settled[0] || g != gen) return;
             settled[0] = true;
             dropPlain();
-            Img.load(app, normal, reqW, Img.Lane.HERO, owner, target, mine);
+            Img.load(app, normal, reqW, Img.Lane.HERO, owner, target, first);
         };
         plainLater = plain;
         U.MAIN.postDelayed(plain, ALT_WAIT_MS);

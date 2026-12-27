@@ -66,6 +66,10 @@ final class U {
     static final String P_ONE_SHELF = "one_shelf";
     /** With one shelf at a time: the Watchlist, For you and each add-on list get a shelf of their own (1.9.2). Off until chosen, TV-wide. */
     static final String P_LIST_SHELVES = "list_shelves";
+    /** See all before a row's first title instead of after its last (1.9.3, GitHub #10). Off until chosen, TV-wide. */
+    static final String P_SEE_ALL_FIRST = "see_all_first";
+    /** Which row comes first on Home (1.9.3): a place in {@link ShelfStage#ORDERS}. TV-wide. */
+    static final String P_SHELF_ORDER = "shelf_order";
     /** The streaming services' shelf on Home (1.9.2, GitHub #21); on until switched off. */
     static final String P_SERVICES = "services_shelf";
     /** The shape of the apps in the Cinema Dock (1.9.2), see {@link Dock}; the TV's, like the dock itself. */
@@ -112,6 +116,8 @@ final class U {
     static final String P_FY_HIDDEN = "fy_hidden_v1";
     /** The Watchlist shelf shows For you instead of saved titles (flipped by the switch tile). */
     static final String P_WL_FY = "wl_fy";
+    /** Today's games from VesperTV on the Watchlist shelf (1.9.3, {@link Games}); off until switched on, for each profile. */
+    static final String P_GAMES = "games_today";
     static final String P_SPOT_TYPE = "spot_type";
     /** Where the spotlight's titles come from (1.8.0, per profile): see {@link SpotSource}. */
     static final String P_SPOT_SOURCE = "spot_source";
@@ -226,13 +232,27 @@ final class U {
             if (pkg == null || pkg.isEmpty() || "com.vesper.home".equals(pkg)) return false;
             return !matches(pkg) && (nuvioPkgs == null || !nuvioPkgs.contains(pkg));
         }
+        /**
+         * Whether an app counts as a player only because it answers a player's link: not one that came with the TV. On a
+         * Fire TV, apps of Amazon's own answer it too (1.9.3). A player we know always counts.
+         */
+        static boolean answers(String pkg, boolean cameWithTv) {
+            if (pkg == null || pkg.isEmpty() || "com.vesper.home".equals(pkg)) return false;
+            return !cameWithTv || matches(pkg) || isStremio(pkg);
+        }
         static String fallbackLabel(String pkg) {
             if ("com.nuvio.tv.test".equals(pkg)) return "Nuvio Arc";
             if ("com.nuvio.tv.ke".equals(pkg)) return "Nuvio KE";
             if ("com.nuvio.enhanced".equals(pkg)) return "Nuvio Enhanced";
             if (isStremio(pkg)) return "Stremio";
             if (VESPERTV.equals(pkg)) return "VesperTV";
+            if (scheme(pkg) != null) return "wuplay".equals(scheme(pkg)) ? "WuPlay" : "STRMR";
             return "Nuvio";
+        }
+        /** A player with links of its own (1.9.3, GitHub #23), which open a title's page by its IMDb id: how those start. Null for the others. */
+        static String scheme(String pkg) {
+            if (pkg == null) return null;
+            return pkg.startsWith("app.wuplay.") ? "wuplay" : pkg.startsWith("com.strmr") ? "strmr" : null;
         }
     }
 
@@ -241,7 +261,9 @@ final class U {
         return WeatherGlyph.formatTemp(tempC, prefs(c).getBoolean(P_TEMP_F, false));
     }
 
-    /** Every installed Nuvio app / fork (known packages, any com.nuvio.*, and any nuvio:// intent handler). */
+    private static boolean cameWithTv(ApplicationInfo a) { return a != null && (a.flags & ApplicationInfo.FLAG_SYSTEM) != 0; }
+
+    /** Every installed Nuvio app / fork (known packages, any com.nuvio.*, and any app you installed that takes nuvio:// links). */
     static List<String> installedNuvioPkgs(Context c) {
         PackageManager pm = c.getPackageManager();
         LinkedHashSet<String> found = new LinkedHashSet<>();
@@ -249,10 +271,7 @@ final class U {
         try {
             Intent probe = new Intent(Intent.ACTION_VIEW, Uri.parse("nuvio://tmdb/movie/1"));
             for (ResolveInfo ri : pm.queryIntentActivities(probe, 0)) {
-                if (ri.activityInfo != null && ri.activityInfo.packageName != null) {
-                    String p = ri.activityInfo.packageName;
-                    if (!"com.vesper.home".equals(p)) found.add(p);
-                }
+                if (ri.activityInfo != null && Forks.answers(ri.activityInfo.packageName, cameWithTv(ri.activityInfo.applicationInfo))) found.add(ri.activityInfo.packageName);
             }
         } catch (Throwable ignored) {}
         try {
@@ -296,7 +315,7 @@ final class U {
 
     static void clearNuvioCache() { resolvedNuvio = null; resolvedPlayer = null; }
 
-    /** Every installed Stremio app / fork (known packages and any stremio:// intent handler, excluding Nuvio). */
+    /** Every installed Stremio app / fork (known packages and any app you installed that takes stremio:// links, excluding Nuvio). */
     static List<String> installedStremioPkgs(Context c) {
         // Nuvio registers stremio:// for addon installs; discover Nuvio first so no Nuvio build is misclassified as Stremio.
         if (discoveredNuvio.isEmpty()) installedNuvioPkgs(c);
@@ -306,23 +325,32 @@ final class U {
         try {
             Intent probe = new Intent(Intent.ACTION_VIEW, Uri.parse("stremio:///detail/movie/tt0133093"));
             for (ResolveInfo ri : pm.queryIntentActivities(probe, 0)) {
-                if (ri.activityInfo != null && ri.activityInfo.packageName != null) {
-                    String p = ri.activityInfo.packageName;
-                    if (Forks.acceptStremioHandler(p, discoveredNuvio)) found.add(p);
-                }
+                if (ri.activityInfo != null && Forks.answers(ri.activityInfo.packageName, cameWithTv(ri.activityInfo.applicationInfo))
+                        && Forks.acceptStremioHandler(ri.activityInfo.packageName, discoveredNuvio)) found.add(ri.activityInfo.packageName);
             }
         } catch (Throwable ignored) {}
         discoveredStremio = new HashSet<>(found);
         return new ArrayList<>(found);
     }
 
-    /** All installed playback apps supported by "Open with…": Nuvio forks, Stremio, then VesperTV. Auto picks the first. */
+    /** All installed playback apps supported by "Open with…": Nuvio forks, Stremio, VesperTV, then WuPlay and STRMR. Auto picks the first. */
     static List<String> installedPlayerPkgs(Context c) {
         LinkedHashSet<String> all = new LinkedHashSet<>();
         all.addAll(installedNuvioPkgs(c));
         all.addAll(installedStremioPkgs(c));
         if (vesperTvTakesTitles(c)) all.add(VESPERTV);
+        for (String scheme : new String[] {"wuplay", "strmr"}) addOwnLinkPkgs(c, scheme, all);
         return new ArrayList<>(all);
+    }
+
+    /** The app these links belong to, when the version on this TV says it takes them. */
+    private static void addOwnLinkPkgs(Context c, String scheme, Set<String> all) {
+        try {
+            Intent probe = new Intent(Intent.ACTION_VIEW, Uri.parse(scheme + "://movie/tt0133093"));
+            for (ResolveInfo ri : c.getPackageManager().queryIntentActivities(probe, PackageManager.MATCH_DEFAULT_ONLY)) {
+                if (ri.activityInfo != null && scheme.equals(Forks.scheme(ri.activityInfo.packageName))) all.add(ri.activityInfo.packageName);
+            }
+        } catch (Throwable ignored) {}
     }
 
     /** Whether the VesperTV on this TV opens a title from a link. Older versions don't, and aren't offered as a player. */

@@ -59,9 +59,23 @@ public class ServiceActivity extends Activity {
             30, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>());
     static { ASK.allowCoreThreadTimeOut(true); }
 
+    /** See all before the titles of a row (1.9.3); as it was when this page opened. */
+    private boolean seeAllFirst;
+
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         if (U.isNetflixButton(e)) return true;
+        if (seeAllFirst && e.getAction() == KeyEvent.ACTION_DOWN && pastSeeAll(e.getKeyCode())) return true;
         return super.dispatchKeyEvent(e);
+    }
+
+    /** Up or Down that would stop on a See all at the start of a row (1.9.3): on to that row's first title. */
+    private boolean pastSeeAll(int code) {
+        final int way = code == KeyEvent.KEYCODE_DPAD_DOWN ? View.FOCUS_DOWN : code == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP : 0;
+        final View f = way == 0 ? null : getCurrentFocus(), next = f == null ? null : f.focusSearch(way);
+        final View to = next == null || next == f ? null : HomeActivity.pastSeeAll(next); // a poster, or it with its caption
+        if (to == null || to == next || !to.requestFocus(way)) return false;
+        f.playSoundEffect(android.view.SoundEffectConstants.getContantForFocusDirection(way));
+        return true;
     }
 
     private Streaming.Service svc;
@@ -99,6 +113,7 @@ public class ServiceActivity extends Activity {
         U.init(this);
         V.init(this);
         EDGE = V.edge(this);
+        seeAllFirst = U.prefs(this).getBoolean(U.P_SEE_ALL_FIRST, false);
         svc = Streaming.find(getIntent().getStringExtra("service"));
         listKey = getIntent().getStringExtra(EXTRA_LIST);
         if (listKey != null) { // See all: an add-on list, not a service
@@ -391,20 +406,22 @@ public class ServiceActivity extends Activity {
         grid.addView(h, hp);
 
         LinearLayout row = newRow();
-        View first = null, last = null;
+        final boolean before = r.id != null && seeAllFirst;
+        View first = null, last = null, start = before ? addSeeAll(row, r, true) : null;
         for (int k = 0; k < idx.size(); k++) {
-            View card = addPoster(row, idx.get(k), r.id == null && k == idx.size() - 1);
+            View card = addPoster(row, idx.get(k), (r.id == null || before) && k == idx.size() - 1);
             if (first == null) first = card;
             last = card;
         }
-        if (r.id != null) last = addSeeAll(row, r);
-        if (first != null) {
-            first.setId(View.generateViewId());
-            first.setNextFocusLeftId(first.getId());
+        if (r.id != null && !before) last = addSeeAll(row, r, false);
+        if (start == null) start = first;
+        if (start != null) {
+            start.setId(View.generateViewId());
+            start.setNextFocusLeftId(start.getId());
         }
         if (folder != null) folderRows++;
         if (last != null) {
-            if (last != first) last.setId(View.generateViewId());
+            if (last != start) last.setId(View.generateViewId());
             last.setNextFocusRightId(last.getId());
         }
         return first;
@@ -414,18 +431,21 @@ public class ServiceActivity extends Activity {
      * See all, at the end of a row TMDB has more of (1.9.2, GitHub #10): a poster's size, Home's drawing and words. OK
      * opens the row as a page of posters; Back comes back here. The Intent says which row, never its address (the key).
      */
-    private View addSeeAll(LinearLayout row, final Streaming.Row r) {
+    private View addSeeAll(LinearLayout row, final Streaming.Row r, boolean atStart) {
         int ph = V.dp(130), pw = Math.round(ph * 2f / 3f), pad = V.dp(3);
-        final int at = folderRows, end = r.items.size();
+        final int at = folderRows, col = atStart ? 0 : r.items.size();
         View card = framed(HomeActivity.seeAllFace(this, 10), pw, ph, Tr.s(R.string.hm_see_all) + ", " + r.title, null, 0, () -> {
-            if (folder != null) folderFocus(at, end);
+            if (folder != null) folderFocus(at, col);
         });
+        card.setTag(HomeActivity.SEE_ALL);
         card.setOnClickListener(v -> startActivity(folder != null
                 ? new Intent(this, ServiceActivity.class).putExtra(EXTRA_FOLDER, folder.key).putExtra(EXTRA_LIST, r.id)
                         .putExtra(EXTRA_NAME, r.title).putExtra(EXTRA_FROM, folder.title)
                 : new Intent(this, ServiceActivity.class).putExtra("service", svc.key)
                         .putExtra(EXTRA_ROW, r.id).putExtra(EXTRA_NAME, r.title)));
-        row.addView(card, new LinearLayout.LayoutParams(pw + pad * 2, ph + pad * 2));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(pw + pad * 2, ph + pad * 2);
+        cp.rightMargin = atStart ? V.dp(7) : 0; // as between two posters
+        row.addView(card, cp);
         return card;
     }
 
@@ -612,7 +632,7 @@ public class ServiceActivity extends Activity {
      * A folder of your collections (1.9.2): all its lists are asked for at the same time, each from its saved copy when
      * that's fresh (Addons.shelfItems), and come up in the folder's order, so a row never pushes down the one you're on.
      * An add-on that's slow or gone holds the others up for {@link #FOLDER_WAIT_MS} at most. One that hasn't been read
-     * on this TV yet (after a restore) is read alongside. Only the lists that may be its own wait for that, until it has
+     * on this TV yet (after a restore), or whose saved copy lacks one of these lists, is read alongside. Only the lists that may be its own wait for that, until it has
      * answered or can't be read: the next best before then would show other films, and See all wouldn't find them back.
      */
     private void loadFolder() {
@@ -627,27 +647,27 @@ public class ServiceActivity extends Activity {
             folderCame();
         }, FOLDER_WAIT_MS);
         ASK.execute(() -> {
-            final List<Addons.Addon> unread = Folders.unread(app);
-            folderAsk(app, wait, unread.isEmpty());
+            final List<Addons.Addon> read = Folders.toRead(app, folder);
+            final java.util.Set<String> reading = new java.util.HashSet<>();
+            for (Addons.Addon a : read) reading.add(a.fp);
+            folderAsk(app, wait, reading);
             synchronized (wait) { if (wait.isEmpty()) return; }
-            final int[] toRead = {unread.size()};
-            for (final Addons.Addon a : unread) ASK.execute(() -> {
+            for (final Addons.Addon a : read) ASK.execute(() -> {
                 try {
-                    if (!isFinishing() && !isDestroyed()) Addons.refreshStale(app, a);
+                    if (!isFinishing() && !isDestroyed()) Folders.read(app, a);
                 } catch (Throwable ignored) {}
-                final boolean last;
-                synchronized (toRead) { last = --toRead[0] == 0; }
-                folderAsk(app, wait, last);
+                synchronized (wait) { reading.remove(a.fp); }
+                folderAsk(app, wait, reading);
             });
         });
     }
 
-    /** Asks for the lists of {@code wait} whose add-on is certain; {@code all}: nothing better comes any more. */
-    private void folderAsk(final Context app, final List<Integer> wait, boolean all) {
+    /** Asks for the lists of {@code wait} whose add-on is certain; all of them once nothing is {@code reading} any more: nothing better comes. */
+    private void folderAsk(final Context app, final List<Integer> wait, java.util.Set<String> reading) {
         synchronized (wait) {
             for (java.util.Iterator<Integer> it = wait.iterator(); it.hasNext(); ) {
                 int i = it.next();
-                if (!all && !Folders.sure(app, folder.lists.get(i))) continue;
+                if (!reading.isEmpty() && !Folders.sure(app, folder.lists.get(i), reading)) continue;
                 it.remove();
                 loadFolderList(app, folder.lists.get(i), i);
             }

@@ -29,6 +29,7 @@ def block(text, start):
 
 
 addons = (src / "Addons.java").read_text(encoding="utf-8")
+letters = block((src / "SettingsIndex.java").read_text(encoding="utf-8"), "static String letters(")
 service = (src / "ServiceActivity.java").read_text(encoding="utf-8")
 home = (src / "HomeActivity.java").read_text(encoding="utf-8")
 lists = "\n".join(block(addons, s) for s in ("static String homeKey(", "static boolean homeType(", "static String listName(", "static HomeList folderList("))
@@ -149,12 +150,17 @@ STUBS = {
     "android/content/SharedPreferences": """package android.content;
 public class SharedPreferences {
     public final java.util.Map<String, String> m = new java.util.HashMap<>();
-    public String getString(String k, String d) { return m.getOrDefault(k, d); }
+    public Runnable afterRead; public int reads;
+    public String getString(String k, String d) { String s = m.getOrDefault(k, d); if (++reads == 2 && afterRead != null) { Runnable r = afterRead; afterRead = null; r.run(); } return s; }
     public Editor edit() { return new Editor(); }
+    /** As Android's: nothing changes before apply or commit, and what's cleared goes first. */
     public class Editor {
-        public Editor putString(String k, String v) { m.put(k, v); return this; }
-        public Editor remove(String k) { m.remove(k); return this; }
-        public void apply() {}
+        final java.util.Map<String, String> to = new java.util.LinkedHashMap<>(); boolean clear;
+        public Editor putString(String k, String v) { to.put(k, v); return this; }
+        public Editor remove(String k) { to.put(k, null); return this; }
+        public Editor clear() { clear = true; return this; }
+        public void apply() { if (clear) m.clear(); for (java.util.Map.Entry<String, String> e : to.entrySet()) if (e.getValue() == null) m.remove(e.getKey()); else m.put(e.getKey(), e.getValue()); }
+        public boolean commit() { apply(); return true; }
     }
 }""",
 }
@@ -166,6 +172,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.text.Normalizer;
 import java.util.*;
 import org.json.*;
 
@@ -187,6 +194,9 @@ class Queue {
     final List<Runnable> later = new ArrayList<>();
     void postDelayed(Runnable r, int ms) { Probe.yes(ms >= 1000 && ms <= 5000, "a few seconds"); later.add(r); }
 }
+class SettingsIndex {
+    //LETTERS
+}
 class U {
     static final int WRAP = -2;
     static final SharedPreferences prefs = new SharedPreferences();
@@ -207,11 +217,11 @@ class Addons {
     static class HomeList { String key, name, addonName, base, genre; Stremio.Catalog catalog; int firstPage; boolean answered; }
     static final Map<Addon, Stremio.Manifest> here = new LinkedHashMap<>(), later = new HashMap<>();
     static int stale;
-    static boolean down;
+    static boolean down; static Runnable meanwhile;
     static int asked;
     static List<Addon> list(Context c) { return new ArrayList<>(here.keySet()); }
     static Stremio.Manifest manifest(Context c, Addon a) { return here.get(a); }
-    static void refreshStale(Context c, Addon a) { stale++; if (!down && later.containsKey(a)) here.put(a, later.remove(a)); }
+    static boolean refresh(Context c, Addon a, boolean always) { stale++; if (!always) throw new IllegalStateException("a folder's add-on is read at once"); if (down) return false; if (meanwhile != null) { Runnable r = meanwhile; meanwhile = null; r.run(); } if (later.containsKey(a)) here.put(a, later.remove(a)); return true; }
     static List<Nuvio.Item> shelfItems(Context c, HomeList h, boolean network) {
         asked++;
         if (h.catalog.id.equals("boom")) throw new IllegalStateException("odd titles");
@@ -328,7 +338,7 @@ public class Probe {
     static String all(Folders.Kept k) {
         StringBuilder b = new StringBuilder();
         for (Folders.Shelf s : k.shelves) {
-            b.append("[").append(s.title);
+            b.append("[").append(s.title).append(s.hidden ? " HIDDEN" : "");
             for (Folders.Folder f : s.folders) {
                 b.append(" (").append(f.title).append(" ").append(f.cover).append(" ").append(f.back);
                 for (Folders.Source l : f.lists) b.append(" ").append(l.addon).append("/").append(l.type).append("/").append(l.id).append("/").append(l.genre);
@@ -347,7 +357,7 @@ public class Probe {
     }
 
     public static void main(String[] a) throws Exception {
-        reading(); odd(); random(); keeping(); addons(); page();
+        reading(); odd(); random(); keeping(); choosing(); addons(); page(); newer();
         System.out.println("PASS: your Nuvio collections, " + checks + " checks (the file, what's kept, the add-ons and a folder's page)");
     }
 
@@ -503,6 +513,129 @@ public class Probe {
     static Stremio.Catalog cat(String t, String i, String n) { return new Stremio.Catalog(t, i, n); }
     static Folders.Source s(String addon, String type, String id, String genre) { return new Folders.Source(addon, type, id, genre); }
 
+    static String names(List<Folders.Shelf> l) { StringBuilder b = new StringBuilder(); for (Folders.Shelf s : l) b.append(s.title).append(" "); return b.toString().trim(); }
+
+    /** Which collections are on Home (1.9.3, GitHub #21). */
+    static void choosing() throws Exception {
+        String f = folder("f", "F", src("a", "movie", "x")), three = file(shelf("1", "One", f), shelf("2", "Two", f), shelf("3", "Three", f));
+        Folders.save(C, three);
+        Folders.Kept k = Folders.load(C);
+        is("One Two Three", names(k.shown), "all of them at first");
+        String asWas = U.prefs.getString(Folders.P_FILE, "");
+        yes(Folders.show(C, k, 1, false), "hidden");
+        is("One Two Three false", names(k.shown) + " " + k.shelves.get(1).hidden, "what Home is reading meanwhile isn't touched");
+        k = Folders.load(C);
+        is("One Three", names(k.shown), "the second one is gone from Home"); is(3, k.shelves.size(), "and still in the list");
+        is("Three", Folders.shelfOf(C, Folders.folder(C, "2/0")), "the others keep their place, so a folder that's open stays the same one");
+        yes(Folders.load(C).shown == k.shown, "the same ones again: Home has nothing to do");
+        Folders.Kept old = k;
+        Folders.save(C, file(shelf("3", "Three", f), shelf("4", "Four", f), shelf("2", "Two, renamed", f)));
+        k = Folders.load(C);
+        is("Three Four", names(k.shown), "another file: the hidden one stays hidden, also under a new name; a new one shows");
+        yes(!Folders.show(C, old, 0, false), "the list in Settings was of the file before"); is("Three Four", names(Folders.load(C).shown), "then nothing changes");
+        yes(Folders.show(C, k, 2, true), "back"); is("Three Four Two, renamed", names(Folders.load(C).shown), "ticked again");
+        for (int i = 0; i < 3; i++) yes(Folders.show(C, Folders.load(C), i, false), "one by one");
+        is("", names(Folders.load(C).shown), "all hidden: none on Home"); yes(Folders.any(C), "and the file is still here");
+        String before = U.prefs.getString(Folders.P_FILE, "");
+        try { Folders.save(C, "[]"); throw new AssertionError("taken"); } catch (Folders.Bad e) { is(before, U.prefs.getString(Folders.P_FILE, ""), "a wrong file changes nothing here either"); }
+        Folders.remove(C); Folders.save(C, three); is(asWas, U.prefs.getString(Folders.P_FILE, ""), "taken away and added again: a fresh start");
+        // a file from 1.9.2: no ids. Two add-ons of one maker, each with a collection "Films"
+        String l = "'f':[{'t':'F','c':'https://p/1.png','l':[{'a':'a','t':'movie','i':'x'}]}]";
+        U.prefs.m.put(Folders.P_FILE, q("{'x':0,'s':[{'t':'Films'," + l + "},{'t':'Films'," + l + "},{'t':'Kids'," + l + "}]}"));
+        k = Folders.load(C);
+        is("Films Films Kids", names(k.shown), "all on Home, as before");
+        Folders.show(C, k, 1, false);
+        is("Films Kids", names(Folders.load(C).shown), "the second");
+        Folders.save(C, file(shelf("a", "Films", f), shelf("b", "Films", folder("g", "G", src("a", "movie", "y"))), shelf("c", "Kids", f)));
+        k = Folders.load(C);
+        is("Films Kids", names(k.shown), "found by name, and only one of the two"); yes(k.shelves.get(1).hidden && !k.shelves.get(0).hidden, "the second is still the hidden one");
+        // Nuvio made the ids anew: by name then; an id goes before a name
+        Folders.save(C, file(shelf("z", "Films", f), shelf("b", "Mine", f)));
+        k = Folders.load(C); is("Films", names(k.shown), "by its id, whatever it's called now");
+        Folders.save(C, file(shelf("new", "Mine", f), shelf("y", "Films", f)));
+        k = Folders.load(C); is("Films", names(k.shown), "a new id, the same name");
+        Folders.save(C, file(shelf("y", "Mine", f), shelf("q", "Films", f)));
+        k = Folders.load(C); is("Mine", names(k.shown).split(" ")[0], "an id goes before a name: the one that showed, by its id");
+        is("", names(Folders.parse("damaged").shown), "damaged: none");
+        // the phone sends another file just while you tick one (Codex's first review of 1.9.3): one after the other
+        for (String next : new String[] {file(shelf("1", "One", f)), three}) {
+            Folders.remove(C); Folders.save(C, three); Folders.Kept seen = Folders.load(C); Throwable[] wrong = {null};
+            Thread phone = new Thread(() -> { try { Folders.save(C, next); } catch (Throwable e) { wrong[0] = e; } });
+            U.prefs.reads = 0; U.prefs.afterRead = () -> { phone.start(); try { phone.join(150); } catch (InterruptedException e) { throw new AssertionError(e); } };
+            yes(Folders.show(C, seen, 2, false), "unticked"); phone.join(5000); is(null, wrong[0], "no crash");
+            is(next == three ? "One Two" : "One", names(Folders.load(C).shown), "the new file, and what you just hid stays hidden");
+        }
+        // a backup is put back just then (Codex's second review of 1.9.3)
+        String fewer = Folders.write(Folders.read(file(shelf("9", "Restored", f)))), asIs;
+        for (String in : new String[] {fewer, null}) {
+            Folders.remove(C); Folders.save(C, three); Folders.Kept seen = Folders.load(C); Throwable[] wrong = {null}; asIs = U.prefs.m.get(Folders.P_FILE);
+            SharedPreferences.Editor ed = U.prefs.edit().clear().putString("other", "1").putString(Folders.P_FILE, in == null ? asIs : in); // a backup without them has what was here when it began
+            Thread phone = new Thread(() -> { try { Folders.restore(C, ed, in != null); } catch (Throwable e) { wrong[0] = e; } });
+            U.prefs.reads = 0; U.prefs.afterRead = () -> { phone.start(); try { phone.join(150); } catch (InterruptedException e) { throw new AssertionError(e); } };
+            yes(Folders.show(C, seen, 2, false), "unticked"); phone.join(5000); is(null, wrong[0], "no crash");
+            is(in == null ? "One Two" : "Restored", names(Folders.load(C).shown), in == null ? "a backup without collections: they stay, and so does what you just hid" : "the backup's own collections"); is("1", U.prefs.m.get("other"), "and the rest of the backup");
+        }
+        Folders.remove(C); Folders.restore(C, U.prefs.edit().clear().putString(Folders.P_FILE, "left over"), false); is(null, U.prefs.m.get(Folders.P_FILE), "none here and none in the backup: none");
+        U.prefs.m.clear();
+    }
+
+    /** A folder's list, as its page asks for it. */
+    static Addons.HomeList list(Folders.Source s) { return Folders.list(C, s); }
+    static String named(String type, String name) { return Addons.listName(cat(type, "x", name)); }
+    static String toRead(Folders.Source... l) { StringBuilder b = new StringBuilder(); for (Addons.Addon a : Folders.toRead(C, folderOf(l))) b.append(a.name).append(" "); return b.toString().trim(); }
+
+    /** A list that isn't in the saved copy of what its add-on offers (1.9.3, GitHub #21): read again, once. */
+    static void newer() throws Exception {
+        Addons.Addon one = new Addons.Addon("A"), two = new Addons.Addon("B");
+        Folders.Source fresh = s("org.a", "movie", "nuevas", null), old = s("org.a", "movie", "top", null), gone = s("org.a", "movie", "never", null), other = s("org.b", "movie", "new", null);
+        Stremio.Manifest was = new Stremio.Manifest("org.a", cat("movie", "top", "Popular")), now = new Stremio.Manifest("org.a", cat("movie", "top", "Popular"), cat("movie", "nuevas", "Nuevas Peliculas")), b = new Stremio.Manifest("org.b", cat("movie", "new", "New movies"));
+        Runnable start = () -> { Addons.here.clear(); Addons.later.clear(); Addons.here.put(two, b); Addons.here.put(one, was); Addons.stale = 0; Addons.down = false; };
+        String file = file(shelf("1", "One", folder("f", "F", src("a", "movie", "x"))));
+        Folders.save(C, file); start.run();
+        is("", toRead(old, other), "all its lists are in the copies: nothing to read"); is("", toRead(s("org.zz", "movie", "x", null)), "an add-on that isn't here can't be read");
+        is("A", toRead(old, fresh, gone, other), "the one that lacks a list, once"); is("Films", list(fresh).name, "until then it only has its kind");
+        // the page: the rows that are sure come at once, the other when its add-on has answered, with its name and See all
+        Addons.later.put(one, now); ServiceActivity p = new ServiceActivity(folderOf(old, fresh, other));
+        ServiceActivity.ASK.waiting.remove(0).run(); is(3, ServiceActivity.ASK.waiting.size(), "two lists, and the add-on that's read again");
+        ServiceActivity.ASK.waiting.remove(0).run(); ServiceActivity.ASK.waiting.remove(0).run(); is("[Popular \u00b7 Films]", p.rows, "the first one shows, the third waits for the second");
+        run(null); is("[Popular \u00b7 Films, Nuevas Peliculas, New movies]", p.rows, "each by its own name"); is("[fpA|movie|top, fpA|movie|nuevas, fpB|movie|new]", p.ids, "with See all"); is(1, Addons.stale, "one add-on read, once");
+        is("", toRead(old, fresh, gone), "read just now: a list it still doesn't have doesn't ask again");
+        p = new ServiceActivity(folderOf(gone, old)); run(null); is("[Films, Popular \u00b7 Films]", p.rows, "that one keeps its kind, as in Nuvio"); is(1, Addons.stale, "and nothing is read for it");
+        Folders.save(C, file); is("A", toRead(gone), "another file: once more, its lists can be new"); is("", toRead(old), "not for the ones it has"); Folders.read(C, one);
+        is("", toRead(gone), "until then not"); Folders.read(C, one); is("", toRead(gone), "read"); Folders.restore(C, U.prefs.edit(), true); is("A", toRead(gone), "a backup put back: once more too");
+        // two set-ups of one add-on, and one list is in neither copy: the first may get both, so nothing is asked of the second before (Codex's second review of 1.9.3)
+        for (int seed = 0; seed < 20; seed++) for (boolean gets : new boolean[] {true, false}) {
+            Addons.Addon t1 = new Addons.Addon("T1"), t2 = new Addons.Addon("T2"); Folders.restore(C, U.prefs.edit(), true); Addons.here.clear(); Addons.later.clear();
+            Addons.here.put(t1, new Stremio.Manifest("org.t", cat("movie", "else", "Else"))); Addons.here.put(t2, new Stremio.Manifest("org.t", cat("movie", "one", "One of two")));
+            Addons.later.put(t1, gets ? new Stremio.Manifest("org.t", cat("movie", "else", "Else"), cat("movie", "one", "One"), cat("movie", "two", "Two")) : new Stremio.Manifest("org.t", cat("movie", "else", "Else"), cat("movie", "two", "Two")));
+            Folders.save(C, file(shelf("c", "T", folder("f", "F", src("org.t", "movie", "else"), src("org.t", "movie", "one"), src("org.t", "movie", "two")))));
+            p = new ServiceActivity(Folders.folder(C, "0/0")); ServiceActivity.ASK.waiting.remove(0).run(); is(3, ServiceActivity.ASK.waiting.size(), "the first list is certain; both are read again"); run(new Random(seed));
+            is(gets ? "[fpT1|movie|else, fpT1|movie|one, fpT1|movie|two]" : "[fpT1|movie|else, fpT2|movie|one, fpT1|movie|two]", p.ids, "each from the first that has it");
+            for (String id : p.ids) yes(Folders.list(C, "0/0", id) != null, "See all finds it: " + id);
+        }
+        // the first set-up had the list, and lost it when it was read again: its row is there already, and See all takes the other's
+        for (boolean other2 : new boolean[] {true, false}) {
+            Addons.Addon t1 = new Addons.Addon("T1"), t2 = new Addons.Addon("T2"); Addons.here.clear(); Addons.later.clear();
+            Addons.here.put(t1, new Stremio.Manifest("org.t", cat("movie", "one", "One"))); if (other2) Addons.here.put(t2, new Stremio.Manifest("org.t", cat("movie", "one", "Other one"))); Addons.later.put(t1, new Stremio.Manifest("org.t", cat("movie", "two", "Two")));
+            Folders.save(C, file(shelf("c", "T", folder("f", "F", src("org.t", "movie", "one"), src("org.t", "movie", "two"))))); p = new ServiceActivity(Folders.folder(C, "0/0")); ServiceActivity.ASK.waiting.remove(0).run(); while (ServiceActivity.ASK.waiting.size() > (other2 ? 2 : 1)) ServiceActivity.ASK.waiting.remove(ServiceActivity.ASK.waiting.size() - 1).run(); // the row's own list last, or it waits
+            run(null); is(2, p.ids.size(), "both rows"); for (String id : p.ids) yes(Folders.list(C, "0/0", id) != null, "See all still finds it: " + id);
+            is(null, Folders.list(C, "0/0", "fpGone|movie|one"), "not for an add-on that's gone"); is(null, Folders.list(C, "0/0", "fpT1|movie|three"), "nor for a list the folder doesn't have");
+            is(other2 ? "https://T2.example/secret" : "https://T1.example/secret", Folders.list(C, "0/0", "fpT1|movie|one").base, "from the one that has it, else its own, by name");
+        }
+        // a backup put back while an add-on was being read for the file before: it's read once more for the new one
+        start.run(); Addons.meanwhile = () -> Folders.restore(C, U.prefs.edit(), true); Folders.read(C, one); is("A", toRead(gone), "that read was for the old file"); Folders.read(C, one); is("", toRead(gone), "this one counts");
+        // the first set-up isn't read again: then the second's row doesn't wait for some other add-on
+        Addons.Addon t1 = new Addons.Addon("T1"), t2 = new Addons.Addon("T2"), slow = new Addons.Addon("S"); Folders.restore(C, U.prefs.edit(), true); Addons.here.clear(); Addons.later.clear();
+        Addons.here.put(t1, new Stremio.Manifest("org.t", cat("movie", "else", "Else"))); Addons.here.put(t2, new Stremio.Manifest("org.t", cat("movie", "one", "One"))); Addons.here.put(slow, null); Addons.later.put(slow, new Stremio.Manifest("org.s", cat("movie", "s", "Slow")));
+        p = new ServiceActivity(folderOf(s("org.t", "movie", "one", null), s("org.s", "movie", "s", null))); ServiceActivity.ASK.waiting.remove(0).run(); ServiceActivity.ASK.waiting.remove(0).run(); is("[fpT2|movie|one]", p.ids, "it's there while the slow one is still being read"); run(null); is("[fpT2|movie|one, fpS|movie|s]", p.ids, "and then the slow one");
+        // it can't be reached: the row shows as before, and another time it's tried again
+        start.run(); Addons.down = true; p = new ServiceActivity(folderOf(old, fresh)); run(null); is("[Popular \u00b7 Films, Films]", p.rows, "no answer: what there is"); is(1, Addons.stale, "tried"); is("A", toRead(fresh), "and it will be again");
+        // the same add-on twice, set up two ways: the one that has the list is enough
+        start.run(); Addons.Addon twin = new Addons.Addon("T"); Addons.here.put(twin, now); is("", toRead(fresh), "one of the two has it"); is("A T", toRead(gone), "neither: both");
+        Addons.here.put(twin, null); is("T", toRead(old), "not read yet: always"); is("A T", toRead(fresh), "with the other");
+        Addons.here.clear(); Addons.later.clear(); Addons.stale = 0; Addons.down = false; Folders.remove(C); U.prefs.m.clear();
+    }
+
     static void addons() {
         Stremio.Manifest a = new Stremio.Manifest("org.a", cat("movie", "top", "Popular"), cat("series", "top", "Popular")), b = new Stremio.Manifest("org.b", cat("movie", "new", "New movies"), cat("movie", "top", "Mine"));
         is(0, Folders.from(Arrays.asList(a, b), s("org.a", "movie", "top", null)), "the add-on the file names");
@@ -519,14 +652,19 @@ public class Probe {
         is(1, Folders.from(Arrays.asList(b, a), s("org.a", "movie", "hidden", null)), "nobody offers it: never another one");
 
         Addons.here.clear(); Addons.here.put(new Addons.Addon("A"), a); Addons.here.put(new Addons.Addon("B"), b);
-        Addons.HomeList h = Folders.list(C, s("org.a", "movie", "top", null));
+        Addons.HomeList h = list(s("org.a", "movie", "top", null));
         is("fpA|movie|top Popular \\u00b7 Films A null", h.key + " " + h.name + " " + h.addonName + " " + h.genre, "as a list of the Watchlist shelf");
-        h = Folders.list(C, s("org.a", "series", "top", "Crime"));
+        h = list(s("org.a", "series", "top", "Crime"));
         is("fpA|series|top|Crime Popular \\u00b7 Series \\u00b7 Crime Crime", h.key + " " + h.name + " " + h.genre, "a genre has its own key, and says so");
-        h = Folders.list(C, s("org.b", "movie", "new", null)); is("New movies", h.name, "it says films already");
-        h = Folders.list(C, s("org.b", "series", "hidden", null));
-        is("Series fpB|series|hidden false", h.name + " " + h.key + " " + h.catalog.skip, "one that isn't offered: asked by name, one page");
-        is(null, Folders.list(C, s("org.gone", "movie", "hidden", null)), "not here");
+        h = list(s("org.b", "movie", "new", null)); is("New movies", h.name, "it says films already");
+        h = list(s("org.b", "series", "hidden", null));
+        is("Series fpB|series|hidden false", h.name + " " + h.key + " " + h.catalog.skip, "one that isn't offered: asked by name, one page, and its kind for a name");
+        is("Films \\u00b7 Drama", list(s("org.b", "movie", "hidden", "Drama")).name, "with its genre");
+        // the kind isn't said twice, whatever language the add-on speaks (1.9.3)
+        for (String n : new String[] {"New movies", "Nuevas Peliculas", "Netflix Pelis", "Pel\\u00edculas", "Films d'action", "FILMY", "Filme"}) is(n, named("movie", n), "it says films itself");
+        for (String n : new String[] {"Nuevas Series", "S\\u00e9ries", "Serien", "Serie TV", "Seriale", "TV shows"}) is(n, named("series", n), "it says series itself");
+        is("Popular \\u00b7 Films", named("movie", "Popular"), "one that doesn't"); is("Serial killers \\u00b7 Films", named("movie", "Serial killers"), "nearly isn't"); is("Series", named("series", ""), "no name at all: the kind");
+        is(null, list(s("org.gone", "movie", "hidden", null)), "not here");
         yes(!h.key.contains("secret") && !h.key.contains("http"), "the key never holds the add-on's link");
     }
 
@@ -648,7 +786,7 @@ public class Probe {
             Addons.here.put(other, new Stremio.Manifest("org.o", cat("movie", "mine", "Of the same name"))); Addons.here.put(one, oneHere ? without : null); Addons.here.put(two, null);
             if (!oneHere) Addons.later.put(one, without); Addons.later.put(two, with);
             p = new ServiceActivity(folderOf(s("org.t", "movie", "mine", null), s("org.t", "movie", "else", null), s("org.a", "movie", "top", null))); Addons.asked = 0;
-            if (oneHere) { ServiceActivity.ASK.waiting.remove(0).run(); is(3, ServiceActivity.ASK.waiting.size(), "two lists that are sure and one add-on to read"); }
+            if (oneHere) { ServiceActivity.ASK.waiting.remove(0).run(); is(seed == 0 ? 4 : 3, ServiceActivity.ASK.waiting.size(), "two lists that are sure, one add-on to read, and the first time the other set-up once more (1.9.3)"); }
             run(new Random(seed));
             is("[The right one \\u00b7 Films, Something else \\u00b7 Films, Popular \\u00b7 Films]", p.rows, "the one the file means, whichever add-on is read first"); is(3, Addons.asked, "each asked once");
             // and when that one never answers: the next best, as before
@@ -717,7 +855,7 @@ public class Probe {
 }
 """
 
-probe = PROBE.replace("//LISTS", lists).replace("//SAVED", saved).replace("//SEES", sees).replace("//PAGE", page).replace("//OPENS", opens.strip())
+probe = PROBE.replace("//LISTS", lists).replace("//LETTERS", letters).replace("//SAVED", saved).replace("//SEES", sees).replace("//PAGE", page).replace("//OPENS", opens.strip())
 
 work = Path(tempfile.mkdtemp())
 try:

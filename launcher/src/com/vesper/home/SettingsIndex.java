@@ -25,7 +25,7 @@ final class SettingsIndex {
         final String id, cat;
         /** The row that has to be on first for this one to show (another Def's id). */
         final String parent;
-        /** Only on some devices: "shield", "xgimi", or "hdmi" (a TV with HDMI inputs); null for all. */
+        /** Only on some devices: "shield", "xgimi", "hdmi" (a TV with HDMI inputs), "collections" (Nuvio's are here) or "games" (VesperTV shares them); null for all. */
         final String only;
         /**
          * Its texts in strings.xml (1.7.0): the title, help line, other words people search with, and what to tell
@@ -189,6 +189,13 @@ final class SettingsIndex {
             R.string.set_layout_list_shelves_help, R.string.set_layout_list_shelves_words, "layout.one_shelf", R.string.set_needs_layout_one_shelf, null));
     /** The streaming services' shelf (1.9.2, GitHub #21): in both layouts. */
     static final Def SERVICES = def("layout.services", "layout", R.string.set_layout_services, R.string.set_layout_services_help, R.string.set_layout_services_words);
+    /** Which row comes first (1.9.3, asked on Reddit): in both layouts. */
+    static final Def SHELF_ORDER = def("layout.shelf_order", "layout", R.string.set_layout_shelf_order, R.string.set_layout_shelf_order_help, R.string.set_layout_shelf_order_words);
+    /** Which of your Nuvio collections show (1.9.3, GitHub #21): only with a file of them, and over the Cinema Dock. */
+    static final Def COLLECTIONS = add(new Def("layout.collections", "layout", R.string.set_layout_collections, new int[] {R.string.set_layout_collections},
+            R.string.set_layout_collections_help, R.string.set_layout_collections_words, "layout.dock", R.string.set_needs_layout_dock_on, "collections"));
+    /** Where a row's See all card stands (1.9.3, GitHub #10): on Home and on the streaming pages, in both layouts. */
+    static final Def SEE_ALL = def("layout.see_all", "layout", R.string.set_layout_see_all, R.string.set_layout_see_all_help, R.string.set_layout_see_all_words);
     /** Only with the Cinema Dock (1.9.2): Square, as it always was, Round, Wide or Pill. */
     static final Def DOCK_SHAPE = add(new Def("layout.dock_shape", "layout", R.string.set_layout_dock_shape, new int[] {R.string.set_layout_dock_shape},
             R.string.set_layout_dock_shape_help, R.string.set_layout_dock_shape_words, "layout.dock", R.string.set_needs_layout_dock_on, null));
@@ -252,6 +259,9 @@ final class SettingsIndex {
             R.string.set_sources_addons_help, R.string.set_sources_addons_words);
     static final Def SHELF_LISTS = def("spotlight.shelf_lists", "spotlight", R.string.set_spotlight_shelf_lists,
             R.string.set_spotlight_shelf_lists_help, R.string.set_spotlight_shelf_lists_words);
+    /** Only while VesperTV shares them with this TV (1.9.3, GitHub #16). */
+    static final Def GAMES = add(new Def("spotlight.games", "spotlight", R.string.set_spotlight_games, new int[] {R.string.set_spotlight_games},
+            R.string.set_spotlight_games_help, R.string.set_spotlight_games_words, null, 0, "games"));
 
     // ---- Apps & Live TV (player, Continue watching, Live TV and one collapsed Hidden items row)
     static final Def PLAYER = def("sources.player", "sources", R.string.set_sources_player,
@@ -361,12 +371,15 @@ final class SettingsIndex {
      */
     static String norm(String s) {
         if (s == null) return "";
+        return letters(s).replaceAll("[^a-z0-9]+", " ").trim();
+    }
+
+    /** Small letters without their accents, in any alphabet; also the ones that don't come apart by themselves (see above). */
+    static String letters(String s) {
         String t = s.replace("\u0142", "l").replace("\u0141", "L").replace("\u00df", "ss").replace("\u1e9e", "SS")
                 .replace("\u00f8", "o").replace("\u00d8", "O").replace("\u00e6", "ae").replace("\u00c6", "AE")
                 .replace("\u0153", "oe").replace("\u0152", "OE").replace("\u0111", "d").replace("\u0110", "D");
-        t = Normalizer.normalize(t, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
-        t = t.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
-        return t;
+        return Normalizer.normalize(t, Normalizer.Form.NFD).replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT);
     }
 
     private static String[] split(String normed) {
@@ -439,7 +452,7 @@ final class SettingsIndex {
 
     /**
      * The best {@code max} results for {@code query} among {@code all}, best first; equal ones keep their order.
-     * {@code device} names what this TV is and has, by spaces: "shield", "xgimi", "hdmi" (HDMI inputs), or "" (a
+     * {@code device} names what this TV is and has, by spaces: "shield", "xgimi", "hdmi" (HDMI inputs), "collections", or "" (a
      * setting only some devices have is left out elsewhere).
      */
     static List<Def> find(List<Def> all, String query, String device, int max) {
@@ -509,7 +522,7 @@ final class SettingsIndex {
             if (d.moved() && d.tags().size() != d.tagIds.length) bad.add(d.id + ": tags");
             if ((d.parent == null) != (d.needs() == null)) bad.add(d.id + ": parent and needs go together");
             if (d.parent != null && (d.parent.equals(d.id) || byId(d.parent) == null)) bad.add(d.id + ": parent");
-            if (d.only != null && !d.only.matches("shield|xgimi|hdmi")) bad.add(d.id + ": only");
+            if (d.only != null && !d.only.matches("shield|xgimi|hdmi|collections|games")) bad.add(d.id + ": only");
             List<String> texts = new ArrayList<>(Arrays.asList(d.title(), d.help(), d.words(), d.needs()));
             texts.addAll(d.tags());
             for (String text : texts) {

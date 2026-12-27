@@ -21,6 +21,7 @@ import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -35,17 +36,30 @@ import java.util.concurrent.locks.ReentrantLock;
  * "My playlist": your own M3U/M3U8 list (and optionally an XMLTV guide) as one more source in the Live TV
  * guide. Vesper ships no lists. Playlist links usually hold the provider's username and password, so they are
  * kept only in this app's private storage on the TV, never logged, and never shown again after saving.
+ * Up to three (1.9.3), shown as one: the guide has all their channels together. Underneath each keeps its own link,
+ * guide and last good copy, and its channels are only matched with its own guide. Removing one leaves the others their
+ * number, which their favourites go by.
  */
 final class Playlist {
-    private Playlist() {}
+    /** The first keeps the names 1.9.2 and earlier gave the only one: its settings, files and favourites. */
+    private Playlist(int n) {
+        this.n = n;
+        cc = CC + (n == 1 ? "" : n);
+    }
 
-    /** Pseudo-country of the guide that holds the playlist (no real country code is this long). */
+    /** Which one: 1 to 3. */
+    final int n;
+    /** What this playlist's channels go by (their key is "cc:id"): "playlist", "playlist2", "playlist3". */
+    final String cc;
+
+    /** Pseudo-country of the guide that holds all of them (no real country code is this long). */
     static final String CC = "playlist";
     /** Source key in the guide's source filter. */
     static final String SRC = "my";
     /** Its name, as Settings calls it (a text id). */
     static final int NAME = R.string.set_livetv_playlist;
 
+    /** The settings as the first one has them; {@link #k} gives this one's, {@link #first} goes back. */
     static final String P_URL = "pl_url", P_GUIDE = "pl_guide_url";
     private static final String P_COUNT = "pl_count", P_AT = "pl_at", P_FP = "pl_fp";
     private static final String P_GUIDE_AT = "pl_guide_at", P_GUIDE_FP = "pl_guide_fp", P_GUIDE_N = "pl_guide_n";
@@ -53,7 +67,7 @@ final class Playlist {
     private static final String P_ERR = "pl_err", P_GUIDE_ERR = "pl_guide_err";
     /** When a guide download started and hasn't finished: if the app died meanwhile, don't try again right away. */
     private static final String P_GUIDE_TRY = "pl_guide_try";
-    /** The guide's country before the playlist took its place, put back when the playlist is removed. */
+    /** The guide's country before the playlists took its place, put back when the last one is removed. */
     private static final String P_PREV_CC = "pl_prev_cc";
 
     static final long REFRESH_MS = 24 * 3600_000L;
@@ -66,7 +80,10 @@ final class Playlist {
     private static final long MAX_LIST = 200L << 20, MAX_GUIDE_RAW = 1L << 30, MAX_GUIDE_XML = 1L << 30;
     private static final String UA = "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 Chrome/120 Safari/537.36";
 
-    /** Guide downloads can take a minute on a big list, so they get their own thread instead of the shared pool. */
+    /**
+     * Guide downloads can take a minute on a big list, so they get their own thread instead of the shared pool: one for
+     * all playlists, one download after the other, as a small TV hasn't the memory for two big ones.
+     */
     static final java.util.concurrent.ExecutorService BG = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "vesper-playlist");
         t.setDaemon(true);
@@ -79,16 +96,64 @@ final class Playlist {
     private static final Object FETCH_LOCK = new Object();
     private static final ReentrantLock GUIDE_LOCK = new ReentrantLock();
     /**
-     * Bumped when the playlist is saved, replaced or removed ({@code LIST_GEN}), or when its guide link changes
-     * ({@code GUIDE_GEN}, also bumped with the list): downloads still running for the old one stop at their next read.
+     * Bumped when the playlist is saved, replaced or removed ({@code listGen}), or when its guide link changes
+     * ({@code guideGen}, also bumped with the list): downloads still running for the old one stop at their next read.
      */
-    private static final AtomicInteger LIST_GEN = new AtomicInteger(), GUIDE_GEN = new AtomicInteger();
+    private final AtomicInteger listGen = new AtomicInteger(), guideGen = new AtomicInteger();
     private static final AtomicBoolean REFRESH_QUEUED = new AtomicBoolean();
     /** When this process started using the playlist: a guide attempt marked before this one didn't finish. */
     private static final long STARTED = System.currentTimeMillis();
-    private static volatile long chFailAt, guideFailAt;
-    private static volatile PlaylistParser.Result memo;
-    private static volatile String memoTag;
+    private volatile long chFailAt, guideFailAt;
+    /** The channels last read, kept while all playlists' together aren't more than one may have ({@link #keep}). */
+    private volatile PlaylistParser.Result memo;
+    private volatile String memoTag;
+    /** The saved copy that names no guide, once it was read ({@link #due}). */
+    private volatile String noGuide;
+
+    /** All of them, set or not, in order. */
+    static final Playlist[] ALL = {new Playlist(1), new Playlist(2), new Playlist(3)};
+
+    /** The playlist a channel's code stands for, or null (a country, an add-on list). */
+    static Playlist of(String cc) {
+        for (Playlist p : ALL) if (p.cc.equals(cc)) return p;
+        return null;
+    }
+
+    /** Whether this is a channel of one of your playlists. */
+    static boolean isCc(String cc) { return of(cc) != null; }
+
+    /** Whether there's a playlist at all: then the guide has "My playlist". */
+    static boolean any(Context c) { return !set(c).isEmpty(); }
+
+    /** The ones that are set, in order. */
+    static List<Playlist> set(Context c) {
+        List<Playlist> l = new ArrayList<>();
+        for (Playlist p : ALL) if (p.configured(c)) l.add(p);
+        return l;
+    }
+
+    /** The ones Settings and the phone page show: those that are set and the first free one, where a new link goes. */
+    static boolean offered(boolean[] set, int i) {
+        if (set[i]) return true;
+        for (int k = 0; k < i; k++) if (!set[k]) return false;
+        return true;
+    }
+
+    /** Which are set, for {@link #offered}. */
+    static boolean[] which(Context c) {
+        boolean[] b = new boolean[ALL.length];
+        for (int i = 0; i < b.length; i++) b[i] = ALL[i].configured(c);
+        return b;
+    }
+
+    /** How Settings and the phone page tell them apart: "My playlist", "My playlist 2", "My playlist 3". */
+    String name() { return Tr.t(NAME) + (n == 1 ? "" : " " + n); }
+
+    /** This playlist's own setting for one of the first's: pl_url, pl2_url, pl3_url. */
+    private String k(String key) { return n == 1 ? key : "pl" + n + key.substring(2); }
+
+    /** The first playlist's setting of the same kind (pl2_url: pl_url), any other setting as it is: for {@link Backup}. */
+    static String first(String key) { return key != null && key.matches("pl[2-9]_.+") ? "pl" + key.substring(3) : key; }
 
     /** A failure whose message is safe to show (it never contains the link). */
     static final class Failure extends Exception {
@@ -97,36 +162,40 @@ final class Playlist {
         Failure(String msg, boolean temporary) { super(msg); this.temporary = temporary; }
     }
 
-    static boolean configured(Context c) { return !url(c).isEmpty(); }
-    static String url(Context c) { return U.prefs(c).getString(P_URL, ""); }
-    static String guideUrl(Context c) { return U.prefs(c).getString(P_GUIDE, ""); }
-    static int count(Context c) { return U.prefs(c).getInt(P_COUNT, 0); }
+    boolean configured(Context c) { return !url(c).isEmpty(); }
+    String url(Context c) { return U.prefs(c).getString(k(P_URL), ""); }
+    String guideUrl(Context c) { return U.prefs(c).getString(k(P_GUIDE), ""); }
+    int count(Context c) { return U.prefs(c).getInt(k(P_COUNT), 0); }
+    /** The same, of its saved copy: 0 while there's none. A list that can't be reached takes no room from the others. */
+    int saved(Context c) { String u = url(c); return !u.isEmpty() && hasCopy(c, u) ? count(c) : 0; }
     /** Channels with a guide in the last guide that was read (0 when none). */
-    static int guideCount(Context c) { return U.prefs(c).getInt(P_GUIDE_N, 0); }
+    int guideCount(Context c) { return U.prefs(c).getInt(k(P_GUIDE_N), 0); }
     /** When the channel list was last downloaded (ms), 0 if never. */
-    static long updatedAt(Context c) { return U.prefs(c).getLong(P_AT, 0); }
+    long updatedAt(Context c) { return U.prefs(c).getLong(k(P_AT), 0); }
+    /** When its guide was last downloaded (ms), 0 if never. */
+    long guideAt(Context c) { return U.prefs(c).getLong(k(P_GUIDE_AT), 0); }
     /** Why the last reload of the list failed, or "" (the saved channels keep working meanwhile). */
-    static String lastError(Context c) { return U.prefs(c).getString(P_ERR, ""); }
+    String lastError(Context c) { return U.prefs(c).getString(k(P_ERR), ""); }
     /** Why the last guide download failed or came up short, or "". */
-    static String lastGuideError(Context c) { return U.prefs(c).getString(P_GUIDE_ERR, ""); }
+    String lastGuideError(Context c) { return U.prefs(c).getString(k(P_GUIDE_ERR), ""); }
     /** Which playlist is set: a one-way fingerprint of its link, or "" when none. Changes when it's replaced. */
-    static String id(Context c) { String u = url(c); return u.isEmpty() ? "" : PlaylistParser.fingerprint(u); }
+    String id(Context c) { String u = url(c); return u.isEmpty() ? "" : PlaylistParser.fingerprint(u); }
 
-    private static File chFile(Context c) { return new File(c.getCacheDir(), "playlist_channels.m3u"); }
-    private static File guideFile(Context c) { return new File(c.getCacheDir(), "playlist_guide.tsv"); }
-    private static File guideTmp(Context c) { return new File(c.getCacheDir(), "playlist_guide.tmp"); }
-    private static final String CH_TMP = "playlist_channels-";
+    private File chFile(Context c) { return new File(c.getCacheDir(), cc + "_channels.m3u"); }
+    private File guideFile(Context c) { return new File(c.getCacheDir(), cc + "_guide.tsv"); }
+    private File guideTmp(Context c) { return new File(c.getCacheDir(), cc + "_guide.tmp"); }
+    private String chTmp() { return cc + "_channels-"; }
     private static final int STORE_FAILED = R.string.pl_store_failed;
 
     /** For Settings and the phone page: how many channels, never any part of the link. */
-    static String label(Context c) {
+    String label(Context c) {
         if (!configured(c)) return "";
         int n = count(c);
         return n > 0 ? Tr.n(R.plurals.pl_channels, n) : "";
     }
 
     /** "155 channels · 20 with guide" (or just the channels), "" before the first load. */
-    static String summary(Context c) {
+    String summary(Context c) {
         String l = label(c);
         if (l.isEmpty()) return "";
         int g = guideCount(c);
@@ -140,17 +209,17 @@ final class Playlist {
      * showable reason otherwise; a {@link Failure#temporary} one means the link may still be fine (background thread).
      * A different link drops the guide link that went with the old one.
      */
-    static int save(Context c, String url) throws Failure {
-        PlaylistParser.Result r = download(c, url, LIST_GEN, LIST_GEN.get());
+    int save(Context c, String url) throws Failure {
+        PlaylistParser.Result r = download(c, url, listGen, listGen.get());
         synchronized (CH_LOCK) {
             boolean other = !url.equals(url(c));
-            SharedPreferences.Editor ed = rememberCountry(c).putString(P_URL, url).putString(GuideActivity.P_CC, CC)
+            SharedPreferences.Editor ed = rememberCountry(c).putString(k(P_URL), url).putString(GuideActivity.P_CC, CC)
                     .remove(GuideActivity.P_CAT + "_" + CC).remove(GuideActivity.P_LANG + "_" + CC)
-                    .putLong(P_GUIDE_AT, 0).putString(P_GUIDE_FP, "").remove(P_GUIDE_N).remove(P_ERR).remove(P_GUIDE_ERR).remove(P_GUIDE_TRY);
-            if (other) ed.remove(P_GUIDE).putInt(P_COUNT, 0).putLong(P_AT, 0).putString(P_FP, "");
+                    .putLong(k(P_GUIDE_AT), 0).putString(k(P_GUIDE_FP), "").remove(k(P_GUIDE_N)).remove(k(P_ERR)).remove(k(P_GUIDE_ERR)).remove(k(P_GUIDE_TRY));
+            if (other) ed.remove(k(P_GUIDE)).putInt(k(P_COUNT), 0).putLong(k(P_AT), 0).putString(k(P_FP), "");
             ed.commit();
-            LIST_GEN.incrementAndGet();
-            GUIDE_GEN.incrementAndGet();
+            listGen.incrementAndGet();
+            guideGen.incrementAndGet();
             guideFile(c).delete();
             chFailAt = 0;
             guideFailAt = 0;
@@ -169,17 +238,17 @@ final class Playlist {
      * Keeps a link that couldn't be checked right now (offline); its channels load the next time the guide opens.
      * The same link again keeps what's saved.
      */
-    static void saveUnchecked(Context c, String url) {
+    void saveUnchecked(Context c, String url) {
         synchronized (CH_LOCK) {
             chFailAt = 0;
             if (url.equals(url(c))) return;
-            rememberCountry(c).putString(P_URL, url).putString(GuideActivity.P_CC, CC)
+            rememberCountry(c).putString(k(P_URL), url).putString(GuideActivity.P_CC, CC)
                     .remove(GuideActivity.P_CAT + "_" + CC).remove(GuideActivity.P_LANG + "_" + CC)
-                    .putInt(P_COUNT, 0).putLong(P_AT, 0).putString(P_FP, "").remove(P_GUIDE)
-                    .putLong(P_GUIDE_AT, 0).putString(P_GUIDE_FP, "").remove(P_GUIDE_N).remove(P_ERR).remove(P_GUIDE_ERR).remove(P_GUIDE_TRY)
+                    .putInt(k(P_COUNT), 0).putLong(k(P_AT), 0).putString(k(P_FP), "").remove(k(P_GUIDE))
+                    .putLong(k(P_GUIDE_AT), 0).putString(k(P_GUIDE_FP), "").remove(k(P_GUIDE_N)).remove(k(P_ERR)).remove(k(P_GUIDE_ERR)).remove(k(P_GUIDE_TRY))
                     .commit();
-            LIST_GEN.incrementAndGet();
-            GUIDE_GEN.incrementAndGet();
+            listGen.incrementAndGet();
+            guideGen.incrementAndGet();
             guideFailAt = 0;
             memo = null;
             memoTag = null;
@@ -191,17 +260,17 @@ final class Playlist {
     private static SharedPreferences.Editor rememberCountry(Context c) {
         SharedPreferences p = U.prefs(c);
         SharedPreferences.Editor ed = p.edit();
-        String cc = p.getString(GuideActivity.P_CC, null);
-        if (cc != null && !CC.equals(cc)) ed.putString(P_PREV_CC, cc);
+        String was = p.getString(GuideActivity.P_CC, null);
+        if (was != null && !CC.equals(was)) ed.putString(P_PREV_CC, was);
         return ed;
     }
 
     /** Sets the guide link, or with "" goes back to the guide named inside the playlist. */
-    static void setGuideUrl(Context c, String url) {
+    void setGuideUrl(Context c, String url) {
         synchronized (CH_LOCK) {
-            U.prefs(c).edit().putString(P_GUIDE, url == null ? "" : url).putLong(P_GUIDE_AT, 0).putString(P_GUIDE_FP, "")
-                    .remove(P_GUIDE_N).remove(P_GUIDE_ERR).remove(P_GUIDE_TRY).commit();
-            GUIDE_GEN.incrementAndGet();
+            U.prefs(c).edit().putString(k(P_GUIDE), url == null ? "" : url).putLong(k(P_GUIDE_AT), 0).putString(k(P_GUIDE_FP), "")
+                    .remove(k(P_GUIDE_N)).remove(k(P_GUIDE_ERR)).remove(k(P_GUIDE_TRY)).commit();
+            guideGen.incrementAndGet();
             guideFailAt = 0;
             guideFile(c).delete();
         }
@@ -209,31 +278,36 @@ final class Playlist {
 
     /**
      * Forgets the playlist: both links, the cached channels and guide, its favourites, the guide's place in it and
-     * any download still running for it.
+     * any download still running for it. Nothing of another playlist's changes; when it was the last one, the guide goes
+     * back to the country from before.
      */
-    static void clear(Context c) {
+    void clear(Context c) {
         synchronized (CH_LOCK) {
-            LIST_GEN.incrementAndGet();
-            GUIDE_GEN.incrementAndGet();
+            listGen.incrementAndGet();
+            guideGen.incrementAndGet();
             SharedPreferences p = U.prefs(c);
-            SharedPreferences.Editor ed = p.edit().remove(P_URL).remove(P_GUIDE).remove(P_COUNT).remove(P_AT).remove(P_FP)
-                    .remove(P_GUIDE_AT).remove(P_GUIDE_FP).remove(P_GUIDE_N).remove(P_ERR).remove(P_GUIDE_ERR).remove(P_GUIDE_TRY)
-                    .remove(GuideActivity.P_CAT + "_" + CC).remove(GuideActivity.P_LANG + "_" + CC);
-            if (CC.equals(p.getString(GuideActivity.P_CC, null))) {
-                String prev = p.getString(P_PREV_CC, null);
-                if (prev != null) ed.putString(GuideActivity.P_CC, prev);
-                else ed.remove(GuideActivity.P_CC);
+            SharedPreferences.Editor ed = p.edit().remove(k(P_URL)).remove(k(P_GUIDE)).remove(k(P_COUNT)).remove(k(P_AT)).remove(k(P_FP))
+                    .remove(k(P_GUIDE_AT)).remove(k(P_GUIDE_FP)).remove(k(P_GUIDE_N)).remove(k(P_ERR)).remove(k(P_GUIDE_ERR)).remove(k(P_GUIDE_TRY));
+            boolean only = true; // no other one is set
+            for (Playlist o : ALL) if (o != this && o.configured(c)) only = false;
+            if (only) {
+                ed.remove(GuideActivity.P_CAT + "_" + CC).remove(GuideActivity.P_LANG + "_" + CC);
+                if (CC.equals(p.getString(GuideActivity.P_CC, null))) {
+                    String prev = p.getString(P_PREV_CC, null);
+                    if (prev != null) ed.putString(GuideActivity.P_CC, prev);
+                    else ed.remove(GuideActivity.P_CC);
+                }
+                ed.remove(P_PREV_CC);
             }
-            ed.remove(P_PREV_CC);
             String last = p.getString(GuideActivity.P_LAST, "");
-            if (last.startsWith(CC + ":")) ed.remove(GuideActivity.P_LAST);
+            if (last.startsWith(cc + ":")) ed.remove(GuideActivity.P_LAST);
             Set<String> favs = p.getStringSet(GuideActivity.P_FAV, Collections.<String>emptySet());
             Set<String> keep = new HashSet<>();
-            for (String f : favs) if (!f.startsWith(CC + ":")) keep.add(f);
+            for (String f : favs) if (!f.startsWith(cc + ":")) keep.add(f);
             if (keep.size() != favs.size()) ed.putStringSet(GuideActivity.P_FAV, keep);
             if (SRC.equals(p.getString(GuideActivity.P_SRC_F, null))) ed.remove(GuideActivity.P_SRC_F);
             ed.commit();
-            Profiles.prunePlaylistFavs(c, Collections.<String>emptySet());
+            Profiles.prunePlaylistFavs(c, cc);
             chFailAt = 0;
             guideFailAt = 0;
             memo = null;
@@ -242,7 +316,22 @@ final class Playlist {
             guideFile(c).delete();
             guideTmp(c).delete();
             File[] tmps = c.getCacheDir().listFiles();
-            if (tmps != null) for (File f : tmps) if (f.getName().startsWith(CH_TMP)) f.delete();
+            if (tmps != null) for (File f : tmps) if (f.getName().startsWith(chTmp())) f.delete();
+        }
+    }
+
+    /**
+     * The settings come from a backup now: downloads for the links from before stop, and one that just failed says nothing
+     * about these. Without this a playlist could stay empty for half an hour ({@link #RETRY_MS}). It takes no lock: a restore
+     * holds the profiles' one, and {@link #clear} takes that one while it holds {@link #CH_LOCK}.
+     */
+    static void restored() {
+        for (Playlist p : ALL) {
+            p.listGen.incrementAndGet();
+            p.guideGen.incrementAndGet();
+            p.chFailAt = 0;
+            p.guideFailAt = 0;
+            p.memo = null;
         }
     }
 
@@ -251,24 +340,24 @@ final class Playlist {
      * "412 channels · 380 with guide" (playlist thread). Throws when the list can't be downloaded (the saved
      * channels keep working); a guide that fails is named in the result.
      */
-    static String reload(Context c) throws Failure {
+    String reload(Context c) throws Failure {
         String url = url(c);
         if (url.isEmpty()) throw new Failure(Tr.s(R.string.pl_none), false);
         PlaylistParser.Result r;
         synchronized (FETCH_LOCK) {
-            int mine = LIST_GEN.get();
+            int mine = listGen.get();
             try {
-                r = download(c, url, LIST_GEN, mine);
+                r = download(c, url, listGen, mine);
             } catch (Failure f) {
-                if (mine == LIST_GEN.get()) { // not one stopped by a new link or Remove
+                if (mine == listGen.get()) { // not one stopped by a new link or Remove
                     chFailAt = System.currentTimeMillis();
-                    note(c, url, P_ERR, f.getMessage());
+                    note(c, url, k(P_ERR), f.getMessage());
                 }
                 throw f;
             }
             if (!writeChannels(c, url, r)) {
                 if (!url.equals(url(c))) throw new Failure(Tr.s(R.string.pl_changed), false);
-                note(c, url, P_ERR, Tr.t(STORE_FAILED));
+                note(c, url, k(P_ERR), Tr.t(STORE_FAILED));
                 throw new Failure(Tr.t(STORE_FAILED), true);
             }
             chFailAt = 0;
@@ -285,7 +374,7 @@ final class Playlist {
     }
 
     /** Records a problem for Settings, unless the playlist was replaced or removed meanwhile. */
-    private static void note(Context c, String url, String key, String msg) {
+    private void note(Context c, String url, String key, String msg) {
         synchronized (CH_LOCK) {
             if (!url.isEmpty() && url.equals(url(c))) U.prefs(c).edit().putString(key, msg == null ? "" : msg).apply();
         }
@@ -298,26 +387,26 @@ final class Playlist {
      * Falls back to the last good copy when the download fails (Settings shows why); throws only when there is
      * nothing to show. With {@code allowFetch} it may download, so call it on {@link #BG} or another worker.
      */
-    static PlaylistParser.Result channels(Context c, boolean allowFetch) throws Failure {
+    PlaylistParser.Result channels(Context c, boolean allowFetch) throws Failure {
         String url = url(c);
         if (url.isEmpty()) throw new Failure(Tr.s(R.string.pl_none), false);
         Failure failed = null;
         if (allowFetch && stale(c, url)) {
             synchronized (FETCH_LOCK) {
                 long now = System.currentTimeMillis();
-                int mine = LIST_GEN.get();
+                int mine = listGen.get();
                 if (stale(c, url) && url.equals(url(c)) && now - chFailAt > RETRY_MS) {
                     try {
-                        PlaylistParser.Result r = download(c, url, LIST_GEN, mine);
+                        PlaylistParser.Result r = download(c, url, listGen, mine);
                         if (writeChannels(c, url, r)) { chFailAt = 0; return r; }
                         if (!url.equals(url(c))) throw new Failure(Tr.s(R.string.pl_changed), false);
                         chFailAt = now; // a full disk: don't download again right away, but show what came in
                         return r;
                     } catch (Failure e) {
                         // a download stopped by a new link or Remove says nothing about the new one
-                        if (mine == LIST_GEN.get()) {
+                        if (mine == listGen.get()) {
                             chFailAt = now;
-                            note(c, url, P_ERR, e.getMessage());
+                            note(c, url, k(P_ERR), e.getMessage());
                         }
                         failed = e;
                     }
@@ -330,26 +419,60 @@ final class Playlist {
     }
 
     /** The saved copy of the current list without downloading anything, or null when there is none yet. */
-    static PlaylistParser.Result cached(Context c) {
+    PlaylistParser.Result cached(Context c) {
         String url = url(c);
         if (url.isEmpty()) return null;
         try { return cached(c, url); } catch (Failure f) { return null; }
     }
 
-    private static boolean stale(Context c, String url) {
-        return !hasCopy(c, url) || System.currentTimeMillis() - U.prefs(c).getLong(P_AT, 0) > REFRESH_MS;
+    /**
+     * Whether there's anything to fetch now, the list or its guide: told from what's noted, without reading the list. Home
+     * asks every few minutes, and lists too big to keep in memory together ({@link #keep}) take a small TV a moment to read.
+     */
+    boolean due(Context c) {
+        String url = url(c);
+        if (url.isEmpty()) return false;
+        if (listDue(c)) return true;
+        if (guideRests(c) || guideFresh(c)) return false;
+        return !guideUrl(c).isEmpty() || !tag(PlaylistParser.fingerprint(url), updatedAt(c)).equals(noGuide);
     }
 
-    private static boolean hasCopy(Context c, String url) {
-        return PlaylistParser.fingerprint(url).equals(U.prefs(c).getString(P_FP, "")) && chFile(c).exists();
+    /** The same for the list only: when it's just the guide's turn, the saved list needn't be read for it twice. */
+    boolean listDue(Context c) {
+        String url = url(c);
+        return !url.isEmpty() && stale(c, url) && System.currentTimeMillis() - chFailAt > RETRY_MS;
     }
 
-    private static PlaylistParser.Result cached(Context c, String url) throws Failure {
+    private boolean stale(Context c, String url) {
+        return !hasCopy(c, url) || System.currentTimeMillis() - U.prefs(c).getLong(k(P_AT), 0) > REFRESH_MS;
+    }
+
+    private boolean hasCopy(Context c, String url) {
+        return PlaylistParser.fingerprint(url).equals(U.prefs(c).getString(k(P_FP), "")) && chFile(c).exists();
+    }
+
+    /** Which saved copy {@link #memo} is: this playlist's, of this link, from then. */
+    private static String tag(String fp, long at) { return fp + "@" + at; }
+
+    /**
+     * Remembers the channels just read, so Home and the guide needn't read the file each time. Together the playlists
+     * keep no more than one may have: with more, the others' are read again when they're needed.
+     */
+    private void keep(PlaylistParser.Result r, String tag) {
+        noGuide = r.tvgUrl == null ? tag : null;
+        memo = r;
+        memoTag = tag;
+        int sum = 0;
+        for (Playlist p : ALL) if (p.memo != null) sum += p.memo.channels.size();
+        if (sum > PlaylistParser.MAX_CHANNELS) for (Playlist p : ALL) if (p != this) p.memo = null;
+    }
+
+    private PlaylistParser.Result cached(Context c, String url) throws Failure {
         String fp = PlaylistParser.fingerprint(url);
         String tag;
         synchronized (CH_LOCK) {
             if (!hasCopy(c, url)) return null;
-            tag = fp + "@" + U.prefs(c).getLong(P_AT, 0);
+            tag = tag(fp, U.prefs(c).getLong(k(P_AT), 0));
             PlaylistParser.Result m = memo;
             if (m != null && tag.equals(memoTag)) return m;
         }
@@ -366,31 +489,37 @@ final class Playlist {
         m.srcFp = fp;
         synchronized (CH_LOCK) {
             if (!hasCopy(c, url)) return null;
-            String now = fp + "@" + U.prefs(c).getLong(P_AT, 0);
+            String now = tag(fp, U.prefs(c).getLong(k(P_AT), 0));
             if (!now.equals(tag)) { // a newer copy was written meanwhile
                 PlaylistParser.Result n = memo;
                 return n != null && now.equals(memoTag) ? n : m;
             }
-            memo = m;
-            memoTag = tag;
+            keep(m, tag);
             return m;
         }
     }
 
     /**
-     * Refreshes a day-old list and guide on the playlist thread, without waiting (Home). Queued once at a time.
+     * Refreshes day-old lists and a guide on the playlist thread, without waiting (Home). Queued once at a time. One
+     * guide each time: three big ones in a row would keep a small TV busy for minutes while you browse.
      */
     static void refreshLater(Context c) {
         final Context app = c.getApplicationContext();
-        if (!configured(app) || !REFRESH_QUEUED.compareAndSet(false, true)) return;
+        if (!any(app) || !REFRESH_QUEUED.compareAndSet(false, true)) return;
         BG.execute(() -> {
             REFRESH_QUEUED.set(false);
-            try {
-                PlaylistParser.Result r = channels(app, true);
-                String g = guideLink(app, r);
-                if (g != null) ensureGuide(app, r, g, false, false);
-            } catch (Failure ignored) {
-                // shown in Settings; nothing to do here
+            boolean guide = false;
+            for (Playlist p : set(app)) {
+                if (!p.due(app)) continue;
+                try {
+                    PlaylistParser.Result r = p.channels(app, true);
+                    String g = p.guideLink(app, r);
+                    if (guide || g == null || p.skipGuide(app, p.guideFp(app, g))) continue;
+                    guide = true;
+                    p.ensureGuide(app, r, g, false, false);
+                } catch (Failure ignored) {
+                    // shown in Settings; the next one may work
+                }
             }
         });
     }
@@ -399,13 +528,13 @@ final class Playlist {
      * Stores a downloaded list as the compact cache, unless the link was changed or removed meanwhile (checked
      * again under the lock that Remove takes, so a late download can't bring anything back).
      */
-    private static boolean writeChannels(Context c, String url, PlaylistParser.Result r) {
+    private boolean writeChannels(Context c, String url, PlaylistParser.Result r) {
         if (!url.equals(url(c))) return false;
         String fp = PlaylistParser.fingerprint(url);
         r.srcFp = fp;
         File tmp = null;
         try {
-            tmp = File.createTempFile(CH_TMP, ".tmp", c.getCacheDir());
+            tmp = File.createTempFile(chTmp(), ".tmp", c.getCacheDir());
             try (BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8), 65536)) {
                 PlaylistParser.writeM3u(r, w);
             }
@@ -416,11 +545,12 @@ final class Playlist {
         synchronized (CH_LOCK) {
             if (!url.equals(url(c)) || !tmp.renameTo(chFile(c))) { tmp.delete(); return false; }
             long at = System.currentTimeMillis();
-            SharedPreferences.Editor ed = U.prefs(c).edit().putString(P_FP, fp).putLong(P_AT, at).putInt(P_COUNT, r.channels.size()).remove(P_ERR);
-            if (guideLink(c, r) == null) ed.remove(P_GUIDE_N).remove(P_GUIDE_ERR); // the provider dropped its guide
+            SharedPreferences.Editor ed = U.prefs(c).edit().putString(k(P_FP), fp).putLong(k(P_AT), at).putInt(k(P_COUNT), r.channels.size()).remove(k(P_ERR));
+            String g = guideLink(c, r);
+            if (g == null) ed.remove(k(P_GUIDE_N)).remove(k(P_GUIDE_ERR)); // the provider dropped its guide
+            else if (!guideFp(c, g).equals(U.prefs(c).getString(k(P_GUIDE_FP), ""))) ed.putLong(k(P_GUIDE_AT), 0); // or names another one
             ed.commit();
-            memo = r;
-            memoTag = fp + "@" + at;
+            keep(r, tag(fp, at));
             return true;
         }
     }
@@ -578,14 +708,14 @@ final class Playlist {
      * of MB (gzipped or not) only keeps the matching channels for now..+30 h. {@code nowOnly} keeps what's on and
      * what's next. With {@code wait} false, a download already running elsewhere isn't waited for.
      */
-    static Map<String, List<PlaylistParser.Prog>> guide(Context c, PlaylistParser.Result r, boolean allowFetch, boolean wait, boolean nowOnly) {
+    Map<String, List<PlaylistParser.Prog>> guide(Context c, PlaylistParser.Result r, boolean allowFetch, boolean wait, boolean nowOnly) {
         if (!current(c, r)) return Collections.emptyMap();
         String gUrl = guideLink(c, r);
         if (gUrl == null) return Collections.emptyMap();
         if (allowFetch) ensureGuide(c, r, gUrl, wait, false);
-        String fp = PlaylistParser.fingerprint(gUrl + "\n" + url(c));
+        String fp = guideFp(c, gUrl);
         File f = guideFile(c);
-        if (!fp.equals(U.prefs(c).getString(P_GUIDE_FP, "")) || !f.exists()) return Collections.emptyMap();
+        if (!fp.equals(U.prefs(c).getString(k(P_GUIDE_FP), "")) || !f.exists()) return Collections.emptyMap();
         try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8), 65536)) {
             return PlaylistParser.readGuide(br, System.currentTimeMillis() / 1000, nowOnly);
         } catch (IOException | OutOfMemoryError e) {
@@ -594,13 +724,16 @@ final class Playlist {
     }
 
     /** Whether a list still belongs to the playlist that is set (not one removed or replaced meanwhile). */
-    private static boolean current(Context c, PlaylistParser.Result r) {
+    private boolean current(Context c, PlaylistParser.Result r) {
         String u = url(c);
         return r != null && !u.isEmpty() && PlaylistParser.fingerprint(u).equals(r.srcFp);
     }
 
+    /** Which guide of which list a saved one is. */
+    private String guideFp(Context c, String gUrl) { return PlaylistParser.fingerprint(gUrl + "\n" + url(c)); }
+
     /** The guide link set in phone setup, else the one named inside the playlist, else null. */
-    private static String guideLink(Context c, PlaylistParser.Result r) {
+    private String guideLink(Context c, PlaylistParser.Result r) {
         String g = guideUrl(c);
         if (g.isEmpty() && r != null && r.tvgUrl != null) g = r.tvgUrl;
         return g.isEmpty() || r == null ? null : g;
@@ -610,16 +743,16 @@ final class Playlist {
      * Downloads the guide when it is missing or a day old ({@code force}: always). Returns a showable reason when
      * that failed, else null. Work queued for a playlist that was removed or replaced meanwhile does nothing.
      */
-    private static String ensureGuide(Context c, PlaylistParser.Result r, String gUrl, boolean wait, boolean force) {
-        int gen = GUIDE_GEN.get();
+    private String ensureGuide(Context c, PlaylistParser.Result r, String gUrl, boolean wait, boolean force) {
+        int gen = guideGen.get();
         if (!current(c, r)) return null;
-        String fp = PlaylistParser.fingerprint(gUrl + "\n" + url(c));
+        String fp = guideFp(c, gUrl);
         if (!force && skipGuide(c, fp)) return null;
         if (!(wait ? lock() : GUIDE_LOCK.tryLock())) return null;
         try {
-            if (gen != GUIDE_GEN.get() || !current(c, r)) return null;
+            if (gen != guideGen.get() || !current(c, r)) return null;
             if (!force && skipGuide(c, fp)) return null;
-            U.prefs(c).edit().putLong(P_GUIDE_TRY, System.currentTimeMillis()).commit();
+            U.prefs(c).edit().putLong(k(P_GUIDE_TRY), System.currentTimeMillis()).commit();
             String why;
             try {
                 why = downloadGuide(c, gUrl, fp, r, gen);
@@ -634,25 +767,32 @@ final class Playlist {
             } catch (Exception e) {
                 why = Tr.s(R.string.pl_guide_unreadable); // nothing logged: the message could name the link
             }
-            if (gen == GUIDE_GEN.get()) { // not one stopped by a new link or Remove
+            if (gen == guideGen.get()) { // not one stopped by a new link or Remove
                 guideFailAt = System.currentTimeMillis();
-                if (current(c, r)) note(c, url(c), P_GUIDE_ERR, why);
+                if (current(c, r)) note(c, url(c), k(P_GUIDE_ERR), why);
             }
             return why;
         } finally {
-            U.prefs(c).edit().remove(P_GUIDE_TRY).apply();
+            U.prefs(c).edit().remove(k(P_GUIDE_TRY)).apply();
             GUIDE_LOCK.unlock();
         }
     }
 
-    private static boolean skipGuide(Context c, String fp) {
-        SharedPreferences p = U.prefs(c);
+    private boolean skipGuide(Context c, String fp) {
+        return guideRests(c) || fp.equals(U.prefs(c).getString(k(P_GUIDE_FP), "")) && guideFresh(c);
+    }
+
+    /** Its guide isn't tried now: it just failed. */
+    private boolean guideRests(Context c) {
         long now = System.currentTimeMillis();
         if (now - guideFailAt < RETRY_MS) return true;
         // the app didn't survive the last attempt (out of memory, say): don't crash-loop on it
-        long tried = p.getLong(P_GUIDE_TRY, 0);
-        if (tried > 0 && tried < STARTED && now - tried < CUT_RETRY_MS) return true;
-        return fp.equals(p.getString(P_GUIDE_FP, "")) && guideFile(c).exists() && now - p.getLong(P_GUIDE_AT, 0) < REFRESH_MS;
+        long tried = U.prefs(c).getLong(k(P_GUIDE_TRY), 0);
+        return tried > 0 && tried < STARTED && now - tried < CUT_RETRY_MS;
+    }
+
+    private boolean guideFresh(Context c) {
+        return guideFile(c).exists() && System.currentTimeMillis() - guideAt(c) < REFRESH_MS;
     }
 
     private static boolean lock() {
@@ -667,14 +807,14 @@ final class Playlist {
     }
 
     /** Returns null when the whole guide was read, or why it came up short (what was read is still kept). */
-    private static String downloadGuide(Context c, String gUrl, String fp, PlaylistParser.Result r, int gen) throws Exception {
+    private String downloadGuide(Context c, String gUrl, String fp, PlaylistParser.Result r, int gen) throws Exception {
         PlaylistParser.Want want = PlaylistParser.want(r.channels);
         Map<String, List<PlaylistParser.Prog>> g;
         String[] cut = {null};
         HttpURLConnection con = open(gUrl, 60000);
         // caps on what is sent and on the unpacked XML: a plain (not gzipped) guide may be several hundred MB.
         // Both closed: the gzip layer holds an Inflater that only its own close() lets go of.
-        try (InputStream raw = guard(con.getInputStream(), GUIDE_GEN, gen);
+        try (InputStream raw = guard(con.getInputStream(), guideGen, gen);
              InputStream in = new PlaylistParser.Capped(PlaylistParser.maybeGunzip(new PlaylistParser.Capped(raw, MAX_GUIDE_RAW)), MAX_GUIDE_XML)) {
             XmlPullParser xp = Xml.newPullParser();
             try { xp.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false); } catch (Exception ignored) {}
@@ -686,7 +826,7 @@ final class Playlist {
         } finally {
             con.disconnect();
         }
-        if (gen != GUIDE_GEN.get()) return null; // link changed or playlist removed meanwhile
+        if (gen != guideGen.get()) return null; // link changed or playlist removed meanwhile
         int matched = 0;
         for (PlaylistParser.Entry e : r.channels) if (g.containsKey(PlaylistParser.guideKey(e))) matched++;
         File tmp = guideTmp(c);
@@ -695,12 +835,12 @@ final class Playlist {
                 PlaylistParser.writeGuide(g, w);
             }
             synchronized (CH_LOCK) {
-                if (gen != GUIDE_GEN.get() || !current(c, r) || !fp.equals(PlaylistParser.fingerprint(gUrl + "\n" + url(c)))) return null;
+                if (gen != guideGen.get() || !current(c, r) || !fp.equals(guideFp(c, gUrl))) return null;
                 if (!tmp.renameTo(guideFile(c))) throw new IOException("rename");
                 // a guide that broke off is kept and tried again in a few hours, once; one over the size cap
                 // or that broke off twice in a row waits the usual day (or Reload now)
                 SharedPreferences p = U.prefs(c);
-                String before = fp.equals(p.getString(P_GUIDE_FP, "")) ? p.getString(P_GUIDE_ERR, "") : "";
+                String before = fp.equals(p.getString(k(P_GUIDE_FP), "")) ? p.getString(k(P_GUIDE_ERR), "") : "";
                 String why;
                 boolean soon = false;
                 if (cut[0] == null) why = null;
@@ -708,8 +848,8 @@ final class Playlist {
                 else if (said(before, GUIDE_CUT) || said(before, GUIDE_CUT_AGAIN)) why = Tr.t(GUIDE_CUT_AGAIN);
                 else { why = Tr.t(GUIDE_CUT); soon = true; }
                 long at = System.currentTimeMillis() - (soon ? REFRESH_MS - CUT_RETRY_MS : 0);
-                SharedPreferences.Editor ed = U.prefs(c).edit().putString(P_GUIDE_FP, fp).putLong(P_GUIDE_AT, at).putInt(P_GUIDE_N, matched);
-                if (why == null) ed.remove(P_GUIDE_ERR); else ed.putString(P_GUIDE_ERR, why);
+                SharedPreferences.Editor ed = U.prefs(c).edit().putString(k(P_GUIDE_FP), fp).putLong(k(P_GUIDE_AT), at).putInt(k(P_GUIDE_N), matched);
+                if (why == null) ed.remove(k(P_GUIDE_ERR)); else ed.putString(k(P_GUIDE_ERR), why);
                 ed.commit();
                 return why;
             }

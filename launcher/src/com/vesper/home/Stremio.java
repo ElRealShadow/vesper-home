@@ -311,7 +311,7 @@ final class Stremio {
     /** Most entries kept from one list in a manifest (types, genres, id prefixes...), and most looked at for them. */
     static final int MAX_LIST = 1000, MAX_LIST_SCAN = 20_000;
     /** Most catalogs and resources read from one manifest. */
-    static final int MAX_CATALOGS = 300, MAX_RESOURCES = 100;
+    static final int MAX_CATALOGS = 1000, MAX_RESOURCES = 100;
 
     /**
      * The non-empty texts among {@code values}, each once, in their order, at most {@code max}: in one pass, so a

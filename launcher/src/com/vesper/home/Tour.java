@@ -11,10 +11,10 @@ final class Tour {
     private Tour() {}
 
     /**
-     * The steps of 1.9.2: the dock's shape, each list on its own shelf, typing on your phone, films straight to their
-     * streams, your Nuvio collections, See all at the end of a row.
+     * The steps of 1.9.3: which of your collections show, See all first in a row, a channel by its name, today's games
+     * from VesperTV.
      */
-    static final int DOCK_SHAPE = 0, LISTS = 1, PHONE = 2, STREAMS = 3, COLLECTIONS = 4, SEE_ALL = 5;
+    static final int COLLECTIONS = 0, SEE_ALL = 1, CHANNEL = 2, GAMES = 3;
 
     /** The longest a step's title and its line may be, in any language, so the card fits a TV at every size. */
     static final int MAX_TITLE = 32, MAX_TEXT = 140;
@@ -23,44 +23,37 @@ final class Tour {
     static final long FLIP_MS = 2600;
 
     /**
-     * The steps this TV gets, in order: only what it has. {@code dock}: the Cinema Dock layout is on; {@code oneShelf}:
-     * one shelf at a time too, so Settings offers each list its own; {@code streams}: your player takes a film straight
-     * to its streams; {@code key}: there's a TMDB key, so the phone finds films. Without one it finds only your apps: then
-     * that step comes only where there'd be nothing else to show. {@code addons}: there are add-ons, which collections need.
-     * See all is at the end of the rows on the streaming pages, which need the key, and of an add-on's lists.
+     * The steps this TV gets, in order: only what it has. {@code collections}: Nuvio's are here and can show, on the
+     * Cinema Dock; {@code rows}: there are rows with See all, from the streaming services (they need the TMDB key) or an
+     * add-on; {@code guide}: Live TV is on Home and opens Vesper's own guide; {@code games}: VesperTV shares today's.
+     * Finding a channel is also the step where there'd be nothing else to show: the guide is always there to bring back.
      */
-    static int[] steps(boolean dock, boolean oneShelf, boolean key, boolean streams, boolean addons) {
-        int[] all = new int[6];
+    static int[] steps(boolean collections, boolean rows, boolean guide, boolean games) {
+        int[] all = new int[4];
         int n = 0;
-        if (dock) all[n++] = DOCK_SHAPE;
-        if (dock && oneShelf) all[n++] = LISTS;
-        if (dock && addons) all[n++] = COLLECTIONS;
-        if (key || addons) all[n++] = SEE_ALL;
-        if (key || n == 0 && !streams) all[n++] = PHONE;
-        if (streams) all[n++] = STREAMS;
+        if (collections) all[n++] = COLLECTIONS;
+        if (rows) all[n++] = SEE_ALL;
+        if (guide || n == 0 && !games) all[n++] = CHANNEL;
+        if (games) all[n++] = GAMES;
         return java.util.Arrays.copyOf(all, n);
     }
 
     /** A step's title: the thing's own name, as it's on screen. */
     static int title(int step) {
         switch (step) {
-            case DOCK_SHAPE: return R.string.set_layout_dock_shape;
-            case LISTS: return R.string.set_layout_list_shelves;
-            case COLLECTIONS: return R.string.ps_col_title;
+            case COLLECTIONS: return R.string.set_layout_collections;
             case SEE_ALL: return R.string.hm_see_all;
-            case PHONE: return R.string.sr_phone;
-            default: return R.string.wn_streams_title;
+            case CHANNEL: return R.string.gd_find;
+            default: return R.string.hm_games;
         }
     }
 
     static int line(int step) {
         switch (step) {
-            case DOCK_SHAPE: return R.string.wn_dock_shape;
-            case LISTS: return R.string.wn_lists;
             case COLLECTIONS: return R.string.wn_collections;
             case SEE_ALL: return R.string.wn_see_all;
-            case PHONE: return R.string.wn_phone;
-            default: return R.string.wn_streams;
+            case CHANNEL: return R.string.wn_channel;
+            default: return R.string.wn_games;
         }
     }
 
