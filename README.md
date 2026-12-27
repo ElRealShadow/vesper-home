@@ -13,7 +13,7 @@ A home screen that fills your TV with film art.<br>
 For Android TV, Google TV and NVIDIA Shield, and also [on Fire TV](#what-works-on-each-tv). No ads, no tracking, no Vesper account.
 
 [![Latest version](https://img.shields.io/github/v/release/KC900/vesper-home?label=latest&style=flat-square&color=e2703a)](https://github.com/KC900/vesper-home/releases/latest)
-[![Downloads: more than 6,900](https://img.shields.io/badge/downloads-6.9k%2B-4c1?style=flat-square)](https://github.com/KC900/vesper-home/releases)
+[![Downloads](https://img.shields.io/endpoint?style=flat-square&url=https%3A%2F%2Fgist.githubusercontent.com%2FKC900%2F012464a16aed66a57a3b38df3ab3c80f%2Fraw%2Fvesper-downloads.json)](https://github.com/KC900/vesper-home/releases)
 [![Licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-2f81c7?style=flat-square)](LICENSE)
 
 <br>
