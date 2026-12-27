@@ -49,5 +49,13 @@ SOFTWARE.
   Manrope Project Authors, is licensed under the SIL Open Font License 1.1.
   Its licence is in launcher/assets/licenses/OFL-Manrope.txt.
 
+* Prism Wallpapers (https://github.com/bramst0ne/prism-wallpapers) by
+  bramst0ne, now Facet (https://github.com/prsmstudio/facet) by PRSM Studio:
+  the 24 pictures in art/prism-wallpapers/, which the app shows for the
+  streaming services, on Home and on their own pages. They are unchanged
+  copies, used with permission. They are not under Vesper Home's GPL-3.0
+  licence. The film art and the services' logos in them belong to their
+  owners.
+
 The app carries these texts too: LICENSE, NOTICE and OFL-Manrope.txt are
 in its assets/licenses folder.
