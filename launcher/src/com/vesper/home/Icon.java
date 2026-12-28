@@ -247,7 +247,7 @@ final class Icon extends View {
                 path.cubicTo(13.6f, 6.4f, 17.6f, 6.6f, 17.2f, 11.4f);
                 c.drawPath(path, p);
                 break;
-            case VESPER_STAR: // the brand mark, filled (same curve as branding/vesper-mark.svg)
+            case VESPER_STAR: // the brand mark, filled (same curve as art/branding/vesper-mark.svg)
                 star(path);
                 c.drawPath(path, fill);
                 break;

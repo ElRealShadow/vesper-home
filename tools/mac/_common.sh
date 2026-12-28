@@ -1,10 +1,12 @@
 #!/bin/bash
 # Shared helpers for the Mac versions of the Vesper Home Kit scripts.
 # Reads config from ~/.config/vesper-kit/config.env (local, outside iCloud) if present,
-# otherwise falls back to windows/config.bat. Backups live in windows/backup.
+# otherwise falls back to tools/windows/config.bat. Backups live in tools/windows/backup.
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BACKUP_DIR="$ROOT/windows/backup"
+# Before 28 December 2026 this folder was windows/ itself: keep using the backups somebody already has there.
+[ -d "$BACKUP_DIR" ] || [ ! -d "$ROOT/../windows/backup" ] || BACKUP_DIR="$(cd "$ROOT/../windows/backup" && pwd)"
 VESPER_PKG="com.vesper.home"
 VESPER_A11Y="$VESPER_PKG/$VESPER_PKG.HomeButtonService"
 cd "$ROOT/windows" || exit 1
@@ -24,7 +26,7 @@ back() { [ -f "$BACKUP_DIR/$1" ] && tr -d '\r\n' < "$BACKUP_DIR/$1" 2>/dev/null;
 command -v adb >/dev/null || { echo "ADB is missing: brew install --cask android-platform-tools"; exit 1; }
 
 IP=$(get IP)
-[ -n "$IP" ] || { echo "No device address set (check ~/.config/vesper-kit/config.env or windows/config.bat)."; exit 1; }
+[ -n "$IP" ] || { echo "No device address set (check ~/.config/vesper-kit/config.env or tools/windows/config.bat)."; exit 1; }
 adb connect "$IP" >/dev/null 2>&1 || true
 found=""
 if ! adb -s "$IP" get-state >/dev/null 2>&1; then
@@ -52,7 +54,7 @@ ensure_backup_dir() {
   [ -w "$BACKUP_DIR" ] || { echo "Error: backup folder $BACKUP_DIR is not writable"; exit 1; }
 }
 
-# Save a single value into windows/backup/<file> once (never overwrites an existing valid backup).
+# Save a single value into tools/windows/backup/<file> once (never overwrites an existing valid backup).
 write_backup_once() {
   local file="$1" val="$2" target tmp
   ensure_backup_dir

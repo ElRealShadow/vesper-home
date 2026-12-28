@@ -8853,7 +8853,7 @@ public final class RefreshRegression {
         for (SettingsActivity.Cat c : SettingsActivity.categories(false)) pages.add(c.label);
         pages.add(SettingsActivity.profilesCategory().label);
         int seen = 0, deep = 0;
-        for (String doc : new String[] {"README.md", "SETUP-WITH-CLAUDE.md", "docs/features.md", "docs/help-and-privacy.md"}) {
+        for (String doc : new String[] {"README.md", "docs/features.md", "docs/help-and-privacy.md"}) {
             String text = file(doc).replaceAll("(?m)^.*[Oo]n v1\\.3\\.3:.*$", ""); // how to update from 1.3.3: its own menu
             for (String old : new String[] {"Look & theme", "Layout & weather", "Apps & sources", "Device & storage"})
                 truth(!text.contains(old), doc + " still names the old page " + old);
@@ -14464,7 +14464,7 @@ public final class RefreshRegression {
                 "headings become places the way GitHub makes them");
         equal(2, deadLinks("README.md", "[a](#install) [b](#nowhere) [c](docs/none.md) [d](https://example.com/#x) `[e](#code)`").size(), "a missing heading and a missing file are found, and only those");
         int links = 0;
-        for (String page : new String[] {"README.md", "docs/features.md", "docs/help-and-privacy.md", "docs/build-and-tools.md", "SETUP-WITH-CLAUDE.md", "livetv-addon/README.md"}) {
+        for (String page : new String[] {"README.md", "docs/features.md", "docs/help-and-privacy.md", "docs/build-and-tools.md", "tools/livetv-addon/README.md", "art/branding/README.md"}) {
             equal("[]", deadLinks(page, file(page)).toString(), page + ": every link and picture is there");
             links += count(file(page), "](");
         }

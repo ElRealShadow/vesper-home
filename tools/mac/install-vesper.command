@@ -1,10 +1,11 @@
 #!/bin/bash
 # Installs a prebuilt VesperHome.apk (no JDK or Android SDK needed), backs up your current Home and
 # accessibility settings, grants permissions, pushes your config via ConfigReceiver, and sets Vesper as Home.
-# Usage: mac/install-vesper.command [/path/to/VesperHome.apk]
+# Usage: tools/mac/install-vesper.command [/path/to/VesperHome.apk]
 set -e
 M="$(cd "$(dirname "$0")" && pwd)"
-ROOT="$(cd "$M/.." && pwd)"
+ROOT="$(cd "$M/.." && pwd)"   # tools/
+REPO="$(cd "$ROOT/.." && pwd)"
 
 APK=""
 if [ -n "$1" ]; then
@@ -12,8 +13,8 @@ if [ -n "$1" ]; then
 else
   for cand in \
     "$ROOT/windows/VesperHome.apk" \
-    "$ROOT/VesperHome.apk" \
-    "$ROOT/launcher/build/VesperHome.apk" \
+    "$REPO/VesperHome.apk" \
+    "$REPO/launcher/build/VesperHome.apk" \
     "$HOME/Downloads/VesperHome.apk"; do
     if [ -f "$cand" ]; then APK="$cand"; break; fi
   done
@@ -22,9 +23,9 @@ fi
 if [ -z "$APK" ] || [ ! -f "$APK" ]; then
   echo "VesperHome.apk not found."
   echo "Download VesperHome.apk from Releases -> latest and put it in:"
-  echo "  $ROOT/windows/VesperHome.apk   (or $ROOT/VesperHome.apk)"
-  echo "Or pass its path: mac/install-vesper.command /path/to/VesperHome.apk"
-  echo "(To compile from source instead, run mac/build-and-install.command.)"
+  echo "  $ROOT/windows/VesperHome.apk   (or $REPO/VesperHome.apk)"
+  echo "Or pass its path: tools/mac/install-vesper.command /path/to/VesperHome.apk"
+  echo "(To compile from source instead, run tools/mac/build-and-install.command.)"
   exit 1
 fi
 
@@ -60,4 +61,4 @@ a11y_enable_vesper
 # The HOME intent, not "am start -n": an explicit start makes a second, ordinary copy of Home.
 A shell am start -a android.intent.action.MAIN -c android.intent.category.HOME -p "$P" >/dev/null
 echo "Done. Vesper Home is installed and running."
-echo "To go back to your original home screen any time, run mac/use-original-home.command."
+echo "To go back to your original home screen any time, run tools/mac/use-original-home.command."

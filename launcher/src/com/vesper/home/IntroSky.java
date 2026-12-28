@@ -36,7 +36,7 @@ import java.util.Random;
 final class IntroSky {
     private IntroSky() {}
 
-    // ------------------------------------------------------------------ colours (branding/README.md, the brain's icon)
+    // ------------------------------------------------------------------ colours (art/branding/README.md, the brain's icon)
 
     /** The coloured stars: the eight colours round the star on the Vesper brain's icon. */
     static final int[] HUES = {0xFFE8B47B, 0xFF6FC3FF, 0xFF9BE29B, 0xFFF2A7C3, 0xFFC7A6FF, 0xFFFFD86F, 0xFF7FE0D4, 0xFFF59A7A};
@@ -698,7 +698,7 @@ final class IntroSky {
             home.setTypeface(V.font(c, 600));
             home.setTextAlign(Paint.Align.CENTER);
             home.setLetterSpacing(0.55f);
-            // the brand mark: branding/vesper-mark.svg, -100..100
+            // the brand mark: art/branding/vesper-mark.svg, -100..100
             star.moveTo(0, -100);
             star.quadTo(14, -14, 76, 0);
             star.quadTo(14, 14, 0, 100);

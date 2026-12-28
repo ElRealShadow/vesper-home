@@ -39,7 +39,7 @@ import android.view.accessibility.AccessibilityEvent;
  * opens its own home screen for Home, and the rule above puts Vesper in front of it. See {@link #askForKeys}.
  *
  * Netflix button: NVIDIA's system handles it before any app sees it. It starts Netflix, or, when Netflix
- * is switched off (Settings > Device & remote > Remote buttons > Disable Netflix button, or mac/netflix-off.command), opens
+ * is switched off (Settings > Device & remote > Remote buttons > Disable Netflix button, or tools/mac/netflix-off.command), opens
  * Netflix's Play Store page. In that second case this sends you straight back to the app you were in.
  */
 public class HomeButtonService extends AccessibilityService {

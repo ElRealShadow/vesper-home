@@ -35,9 +35,9 @@ After recording results, remove the harness and restart the launcher so its norm
 ```sh
 adb uninstall com.vesper.home.runtime.tests
 adb shell am force-stop com.vesper.home
-bash mac/use-vesper-home.command
+bash tools/mac/use-vesper-home.command
 ```
 
-The last step matters: stopping the launcher (here, and when `am instrument` starts and finishes) also switches off its Home-button accessibility service, so the remote's Home button stops opening Vesper until `mac/use-vesper-home.command` turns it back on and returns to Home.
+The last step matters: stopping the launcher (here, and when `am instrument` starts and finishes) also switches off its Home-button accessibility service, so the remote's Home button stops opening Vesper until `tools/mac/use-vesper-home.command` turns it back on and returns to Home.
 
 Results include a pass/fail line per group, assertion count and failure count. These assertions verify native state transitions and focus behavior; visual smoothness and reading comfort still benefit from looking at the TV.

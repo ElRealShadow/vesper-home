@@ -1,4 +1,9 @@
 # private: your keys and device backups never go in git
+tools/windows/config.bat
+tools/windows/backup/
+tools/windows/platform-tools/
+tools/windows/found-projector.txt
+# the same files where they were before 28 December 2026: keep these lines, people still have them there
 windows/config.bat
 windows/backup/
 windows/platform-tools/

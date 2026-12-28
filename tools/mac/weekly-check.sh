@@ -18,7 +18,7 @@ out=$(printf '%s\n' "$out" | sed 's/\x1b\[[0-9;]*m//g')
 miss="$LOG/.unreachable"
 if printf '%s' "$out" | grep -q "Can't reach the Shield"; then
   # Off or unplugged once is normal; tell you only the second week in a row.
-  [ -f "$miss" ] && notify "Shield not reachable" "Two weeks in a row. Is it on, with Network debugging on? Run mac/health-check.command."
+  [ -f "$miss" ] && notify "Shield not reachable" "Two weeks in a row. Is it on, with Network debugging on? Run tools/mac/health-check.command."
   touch "$miss"; exit 0
 fi
 rm -f "$miss"

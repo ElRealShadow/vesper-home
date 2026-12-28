@@ -19,7 +19,7 @@ jobs:
       - name: Android SDK pieces
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0" "platforms;android-30" >/dev/null
-      # The maintainer's release key comes from repository secrets (see README → Maintainers). Forks and pull
+      # The maintainer's release key comes from repository secrets (see docs/build-and-tools.md → Signing). Forks and pull
       # requests don't have them: their builds are signed with a throwaway key. Nothing here publishes a release:
       # each version gets its own release by hand (1.9.1), and the old "latest" one, which installed TVs on 1.9.0
       # and older read, must never be deleted or renamed.

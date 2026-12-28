@@ -34,13 +34,13 @@ if adb -s "$IP" get-state >/dev/null 2>&1; then
 else
   fail "Can't reach the Shield at $IP" "Is it on, with Network debugging on? (Settings > Device Preferences > Developer options)"
   found=$(adb mdns services 2>/dev/null | grep -o '[0-9.]*:[0-9]*' | grep -v "^$IP$" | sort -u | head -3 | tr '\n' ' ')
-  [ -n "$found" ] && info "Found on the network: $found— if the Shield's address changed, put it in IP= in windows/config.bat"
+  [ -n "$found" ] && info "Found on the network: $found— if the Shield's address changed, put it in IP= in tools/windows/config.bat"
   echo; echo "Stopped: the other checks need the Shield."; exit 1
 fi
 A() { adb -s "$IP" "$@" | tr -d '\r'; }
 info "Up $(A shell uptime | sed -n 's/.*up \([^,]*\),.*/\1/p')"
 avail=$(A shell cat /proc/meminfo | awk '/MemAvailable/ {print int($2/1024)}')
-[ "${avail:-0}" -ge 400 ] && pass "Memory available: $avail MB" || fail "Memory available: ${avail:-?} MB (low)" "Restart Vesper or reboot the Shield (mac/restart-vesper.command, mac/reboot-shield.command)"
+[ "${avail:-0}" -ge 400 ] && pass "Memory available: $avail MB" || fail "Memory available: ${avail:-?} MB (low)" "Restart Vesper or reboot the Shield (tools/mac/restart-vesper.command, tools/mac/reboot-shield.command)"
 free=$(A shell df -k /data | awk 'NR==2 {printf "%.1f", $4/1024/1024}')
 if [ "$(echo "${free:-0} >= 2" | bc)" = 1 ]; then pass "Storage free: $free GB"
 else
@@ -51,7 +51,7 @@ a = lambda k: json.loads(re.search(k + r": (\[.*?\])", t).group(1))
 n, c = a("Package Names"), a("Cache Sizes")
 p, s = max(zip(n, c), key=lambda x: x[1])
 print(f"{p} has {s / 1e9:.1f} GB of cache")' 2>/dev/null)
-  fail "Storage free: ${free:-?} GB (low)" "Double-click mac/free-up-space.command${big:+ (biggest: $big)}"
+  fail "Storage free: ${free:-?} GB (low)" "Double-click tools/mac/free-up-space.command${big:+ (biggest: $big)}"
   if [ -t 0 ] && [ -t 1 ]; then
     read -r -p "      Free up space now (clears app caches, keeps logins and settings)? [y/N] " a
     { [ "$a" = y ] || [ "$a" = Y ]; } && "$(dirname "$0")/free-up-space.command" | sed 's/^/      /'
@@ -62,7 +62,7 @@ echo; echo "Vesper Home"
 P=com.vesper.home
 apk=$(A shell pm path $P | sed -n 's/^package://p' | head -1)
 if [ -z "$apk" ]; then
-  fail "Vesper Home is not installed" "Run mac/install-vesper.command (or mac/build-and-install.command)"
+  fail "Vesper Home is not installed" "Run tools/mac/install-vesper.command (or tools/mac/build-and-install.command)"
 else
   ver=$(A shell dumpsys package $P | sed -n 's/.*versionName=//p' | head -1)
   code=$(A shell dumpsys package $P | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1)
@@ -70,23 +70,23 @@ else
   if [ -z "$HK_IP" ] && [ -f VesperHome.apk ]; then
     sum=$(A shell sha256sum "$apk" | cut -d' ' -f1)
     if [ "$(shasum -a 256 VesperHome.apk | cut -d' ' -f1)" = "$sum" ]; then
-      build="$build — matches windows/VesperHome.apk"
+      build="$build — matches tools/windows/VesperHome.apk"
     else
-      build="$build — differs from windows/VesperHome.apk (run mac/install-vesper.command to update)"
+      build="$build — differs from tools/windows/VesperHome.apk (run tools/mac/install-vesper.command to update)"
     fi
   fi
   pass "Installed: $build"
   home=$(A shell cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN | tail -1)
-  [ "$home" = "$P/.HomeActivity" ] && pass "It's the home screen" || fail "The home screen is $home" "Double-click mac/use-vesper-home.command"
+  [ "$home" = "$P/.HomeActivity" ] && pass "It's the home screen" || fail "The home screen is $home" "Double-click tools/mac/use-vesper-home.command"
   svc=$(A shell settings get secure enabled_accessibility_services)
   on=$(A shell settings get secure accessibility_enabled)
   case "$svc" in
     *HomeButtonService*)
       if [ "$on" = 1 ] && A shell dumpsys accessibility | grep -q 'Bound services:{Service'; then pass "The Home button opens Vesper"
-      else fail "Home button service is switched on but not running" "Double-click mac/use-vesper-home.command"; fi;;
-    *) fail "Home button service is off" "Double-click mac/use-vesper-home.command";; esac
+      else fail "Home button service is switched on but not running" "Double-click tools/mac/use-vesper-home.command"; fi;;
+    *) fail "Home button service is off" "Double-click tools/mac/use-vesper-home.command";; esac
   case "$(A shell pm list packages -d)" in
-    *package:com.netflix.ninja*) info "Netflix button does nothing: Netflix is switched off (mac/netflix-on.command turns it back on)";;
+    *package:com.netflix.ninja*) info "Netflix button does nothing: Netflix is switched off (tools/mac/netflix-on.command turns it back on)";;
   esac
 fi
 
@@ -122,9 +122,9 @@ mode=$(A shell settings get global private_dns_mode); host=$(A shell settings ge
 if [ "$mode" = hostname ] && { [ "$host" = "$ID.dns.nextdns.io" ] || { [ -z "$ID" ] && [ "${host%.dns.nextdns.io}" != "$host" ]; }; }; then
   pass "Private DNS points to your NextDNS profile"
   if A shell dumpsys connectivity | grep -q 'ValidatedPrivateDnsAddresses: \[[0-9a-f]'; then pass "Connected and verified (encrypted)"
-  else fail "Set, but not connected right now" "Check the internet connection; if apps fail, double-click mac/ad-block-off.command"; fi
+  else fail "Set, but not connected right now" "Check the internet connection; if apps fail, double-click tools/mac/ad-block-off.command"; fi
 else
-  fail "Ad blocking is off (Private DNS: ${mode:-off})" "Double-click mac/ad-block-on.command"
+  fail "Ad blocking is off (Private DNS: ${mode:-off})" "Double-click tools/mac/ad-block-on.command"
 fi
 if [ -n "$KEY" ]; then
   stats=$(curl -s -m 10 -H "X-Api-Key: $KEY" "https://api.nextdns.io/profiles/$ID/analytics/status?from=-1d")
@@ -143,7 +143,7 @@ EOF
 fi
 
 echo; echo "Your online services"
-[ -n "$HK_IP" ] && info "Live TV addon and TMDB key: checked when you run mac/health-check.command yourself"
+[ -n "$HK_IP" ] && info "Live TV addon and TMDB key: checked when you run tools/mac/health-check.command yourself"
 LIVETV=$(get LIVETV)
 if [ -n "$LIVETV" ]; then
   name=$(curl -s -m 15 "$LIVETV/manifest.json" | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("name",""))' 2>/dev/null)
@@ -152,7 +152,7 @@ fi
 TMDB=$(get TMDB_KEY)
 if [ -n "$TMDB" ]; then
   code=$(curl -s -m 10 -o /dev/null -w '%{http_code}' "https://api.themoviedb.org/3/configuration?api_key=$TMDB")
-  [ "$code" = 200 ] && pass "TMDB key works (Vesper's streaming pages)" || fail "TMDB key didn't work (HTTP $code)" "Check TMDB_KEY in windows/config.bat"
+  [ "$code" = 200 ] && pass "TMDB key works (Vesper's streaming pages)" || fail "TMDB key didn't work (HTTP $code)" "Check TMDB_KEY in tools/windows/config.bat"
 fi
 
 echo; echo "Speed-up"
@@ -163,7 +163,7 @@ case "$dis" in *tvrecommendations*) rec="off";; *) rec="on";; esac
 info "Animations at ${w}× · Google TV recommendation service $rec"
 if [ -f ../mac/unused-apps.txt ]; then
   n=$(printf '%s\n' "$dis" | grep -cxFf <(awk 'NF && $1 !~ /^#/ {print "package:" $1}' ../mac/unused-apps.txt))
-  [ "$n" -gt 0 ] && info "$n unused apps switched off (mac/apps-on.command brings them back)"
+  [ "$n" -gt 0 ] && info "$n unused apps switched off (tools/mac/apps-on.command brings them back)"
 fi
 
 echo

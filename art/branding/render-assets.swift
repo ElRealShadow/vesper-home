@@ -1,12 +1,12 @@
 // Renders Vesper's app icon and Android TV banner from code, with the Manrope font the app bundles.
 //
-//   swift branding/render-assets.swift            (from the repository root)
+//   swift art/branding/render-assets.swift            (from the repository root)
 //
 // Writes launcher/res/drawable-xxhdpi/icon.png (144 x 144) and banner.png (480 x 270, the TV launcher's
 // 160 x 90 dp banner at xxhdpi).
 // Set CHECK_OUT=/some/file.png to also write a check sheet: the icon in a circle and a rounded square, and the
 // banner at full and half size, as launchers show them.
-// The mark's geometry matches branding/vesper-mark.svg and Icon.VESPER_STAR in the app.
+// The mark's geometry matches art/branding/vesper-mark.svg and Icon.VESPER_STAR in the app.
 
 import CoreGraphics
 import CoreText

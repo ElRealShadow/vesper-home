@@ -4,7 +4,7 @@ Mac and Windows ADB scripts, building from source, regression checks, and APK si
 
 ## Mac toolkit
 
-Double-click a `.command` file in [`mac/`](../mac/). Scripts that change TV settings back up your previous values to `windows/backup/` first, and every tweak has a matching undo script. If the saved TV address stops answering, the scripts fall back to looking it up over mDNS.
+Double-click a `.command` file in [`tools/mac/`](../tools/mac/). Scripts that change TV settings back up your previous values to `tools/windows/backup/` first, and every tweak has a matching undo script. These folders were at the top of the repository until 28 December 2026: the scripts still find a backup in the old `windows/backup/`, but move your own `config.bat` over yourself. If the saved TV address stops answering, the scripts fall back to looking it up over mDNS.
 
 | Script | What it does | Undo |
 |---|---|---|
@@ -25,7 +25,7 @@ Double-click a `.command` file in [`mac/`](../mac/). Scripts that change TV sett
 | `type-on-tv` | Type text from your Mac into the focused field on the TV | |
 | `reboot-shield` | Restart the Shield | |
 
-[`windows/`](../windows/) has matching `.bat` scripts (`install-vesper`, `update-vesper`, `use-vesper-home`, `use-original-home`, `uninstall-vesper`, `ad-block-on/off`, `speed-up/undo-speed-up`, plus XGIMI power scripts).
+[`tools/windows/`](../tools/windows/) has matching `.bat` scripts (`install-vesper`, `update-vesper`, `use-vesper-home`, `use-original-home`, `uninstall-vesper`, `ad-block-on/off`, `speed-up/undo-speed-up`, plus XGIMI power scripts).
 
 ## Build and test
 

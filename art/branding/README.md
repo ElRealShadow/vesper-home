@@ -13,13 +13,13 @@ The app icon and the Android TV banner are drawn from code, so they can be chang
 On a Mac with the Xcode command line tools, from the repository root:
 
 ```bash
-swift branding/render-assets.swift
+swift art/branding/render-assets.swift
 ```
 
 To also get a check sheet (the icon in a circle and a rounded square, and the banner at full, half and launcher size), set `CHECK_OUT`:
 
 ```bash
-CHECK_OUT=/tmp/vesper-check.png swift branding/render-assets.swift
+CHECK_OUT=/tmp/vesper-check.png swift art/branding/render-assets.swift
 ```
 
 ## Colours

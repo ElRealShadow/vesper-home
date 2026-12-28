@@ -26,7 +26,7 @@ Enable **Network debugging** on the Shield first: *Settings → Device Preferenc
    ```bash
    brew install --cask android-platform-tools
    ```
-2. Download `VesperHome.apk` from [the latest release](https://github.com/KC900/vesper-home/releases/latest) into `windows/` (or the repo root).
+2. Download `VesperHome.apk` from [the latest release](https://github.com/KC900/vesper-home/releases/latest) into `tools/windows/` (or the repo root).
 3. Save your TV's IP and keys in `~/.config/vesper-kit/config.env` (outside the repo):
    ```bash
    mkdir -p ~/.config/vesper-kit
@@ -36,13 +36,13 @@ Enable **Network debugging** on the Shield first: *Settings → Device Preferenc
    # Optional:
    # LIVETV=https://your-livetv-worker.workers.dev
    # NEXTDNS_ID=your_profile_id
-   # NEXTDNS_KEY=your_nextdns_api_key   (only for the blocking stats in mac/health-check.command)
+   # NEXTDNS_KEY=your_nextdns_api_key   (only for the blocking stats in tools/mac/health-check.command)
    EOF
    ```
-   Already have `windows/config.bat`? Run `mac/migrate-config-local.command` to copy it over.
-4. Run `mac/install-vesper.command`. It backs up your current Home and accessibility settings, installs the APK, pushes your keys over local ADB, sets Vesper as Home, and enables its Home-button service (keeping any other accessibility services enabled).
+   Already have `tools/windows/config.bat`? Run `tools/mac/migrate-config-local.command` to copy it over.
+4. Run `tools/mac/install-vesper.command`. It backs up your current Home and accessibility settings, installs the APK, pushes your keys over local ADB, sets Vesper as Home, and enables its Home-button service (keeping any other accessibility services enabled).
 
-To build from source instead, run `mac/build-and-install.command` (see [Build & test](build-and-tools.md#build-and-test)).
+To build from source instead, run `tools/mac/build-and-install.command` (see [Build & test](build-and-tools.md#build-and-test)).
 
 </details>
 
@@ -53,14 +53,14 @@ To build from source instead, run `mac/build-and-install.command` (see [Build & 
 
 These scripts come from the original kit and haven't been tested since the rename; please open an issue if anything breaks.
 
-1. Download `VesperHome.apk` from [the latest release](https://github.com/KC900/vesper-home/releases/latest) into `windows/`.
-2. Run `windows/get-adb.bat`, then `windows/find-projector.bat` (or `windows/pair-device.bat` for Wireless debugging on Android 11+).
-3. Run `windows/setup-config.bat` to save your TV's IP and keys in `windows/config.bat` (ignored by git).
-4. Run `windows/install-vesper.bat`.
+1. Download `VesperHome.apk` from [the latest release](https://github.com/KC900/vesper-home/releases/latest) into `tools/windows/`.
+2. Run `tools/windows/get-adb.bat`, then `tools/windows/find-projector.bat` (or `tools/windows/pair-device.bat` for Wireless debugging on Android 11+).
+3. Run `tools/windows/setup-config.bat` to save your TV's IP and keys in `tools/windows/config.bat` (ignored by git).
+4. Run `tools/windows/install-vesper.bat`.
 
 </details>
 
-The install scripts send keys directly from your computer to your TV over local ADB, and Vesper only uses each one with its own service: the TMDB key with TMDB, the NextDNS profile ID for Private DNS, and your Live TV worker for Live TV. The optional NextDNS API key is only read by the health check on your computer; Vesper on the TV doesn't use it. If you want guided computer setup, [`SETUP-WITH-CLAUDE.md`](../SETUP-WITH-CLAUDE.md) is an optional runbook for Claude.
+The install scripts send keys directly from your computer to your TV over local ADB, and Vesper only uses each one with its own service: the TMDB key with TMDB, the NextDNS profile ID for Private DNS, and your Live TV worker for Live TV. The optional NextDNS API key is only read by the health check on your computer; Vesper on the TV doesn't use it.
 
 ## Updating and going back
 
@@ -68,7 +68,7 @@ The install scripts send keys directly from your computer to your TV over local 
 - **Manual updates (v1.4.0+):** Open **Settings → Backup & updates → About & updates → Install now**.
 - **On v1.3.3:** Open **Settings → Device & Live TV → About → Install now**.
 - **Earlier versions (or any version):** Enter **`4975548`** in Downloader and install. Your settings stay intact either way.
-- **Returning to your original launcher:** On Google TV or Android TV with Google's launcher, open **Settings → Device & remote → Uninstall Vesper**. Vesper verifies Google Home is re-enabled before opening Android's uninstall screen (if that check fails, follow the on-screen recovery prompt; Network debugging may be needed if Google Home is still disabled). On Fire TV, use **Settings → Device & remote → Uninstall Vesper** or uninstall from the TV's app settings as usual. On other TVs without Google's launcher, make sure another launcher is active first, then uninstall normally. From a computer, you can also run `mac/use-original-home.command` or `windows/use-original-home.bat` (or `uninstall-vesper`).
+- **Returning to your original launcher:** On Google TV or Android TV with Google's launcher, open **Settings → Device & remote → Uninstall Vesper**. Vesper verifies Google Home is re-enabled before opening Android's uninstall screen (if that check fails, follow the on-screen recovery prompt; Network debugging may be needed if Google Home is still disabled). On Fire TV, use **Settings → Device & remote → Uninstall Vesper** or uninstall from the TV's app settings as usual. On other TVs without Google's launcher, make sure another launcher is active first, then uninstall normally. From a computer, you can also run `tools/mac/use-original-home.command` or `tools/windows/use-original-home.bat` (or `uninstall-vesper`).
 
 ## Privacy
 
@@ -176,7 +176,7 @@ adb reboot
 
 - **"App blocked to protect your device" when you install Vesper:** This is Google Play Protect. [In some countries](https://developers.google.com/android/play-protect/warning-dev-guidance) it blocks apps from outside the Play Store that can use accessibility or read notifications. Vesper can do both, if you allow it: for the Home button, and to show the song that's playing. As far as we know you can't skip that message on the TV, but you can [install Vesper from a computer](#install-from-a-computer) instead. If you see another message with **More details**, look there for **Install anyway**.
 - **ADB says "unauthorized":** Accept *Allow debugging* on the TV and check *Always allow*.
-- **Wireless debugging (Android 11+):** Pair once with `adb pair <ip>:<pair-port>` or `windows/pair-device.bat`. The port may change after a reboot.
+- **Wireless debugging (Android 11+):** Pair once with `adb pair <ip>:<pair-port>` or `tools/windows/pair-device.bat`. The port may change after a reboot.
 - **Phone setup page won't load:**
   - Make sure the phone is on the **same Wi-Fi** as the TV (not a guest network), with mobile data and any VPN turned off.
   - In Chrome on iPhone, allow **Local Network** under *Settings → Privacy & Security*, or use Safari.
@@ -187,9 +187,9 @@ adb reboot
 - **Reporting a bug:** Open the phone page (**Settings → Backup & updates → Phone setup & backup (QR)**). At the bottom, **Details for a bug report** has your TV's model, Android version and layout, your player app, how many titles your apps share for Continue watching (numbers only) and Vesper's version, with a **Copy** button. Paste it into your report. It holds no keys, links or names, and Vesper sends nothing itself.
 - **Plain recovery screen ("Vesper Home kept stopping"):** If Home crashes 3 times in 5 minutes, Vesper shows a plain fallback list of your apps plus **Android settings**, **Vesper settings**, and **Try Vesper again**. **Try Vesper again** gives you one attempt. Installing a newer build brings Home back (check **Vesper settings → Backup & updates → About & updates** or undo your last settings change). The bottom line prints a local error summary you can include in a bug report (nothing is sent automatically).
 - **Home button resets to Google TV after an update:** On Android 13+, updating from v1.7.1 or older via **Install now** can disable and lock **Vesper Home button**, and installing via Downloader can still do the same. [Unlock it with your phone](#unlock-the-home-button-with-your-phone). In-app updates *from* v1.7.2 onwards leave Accessibility enabled.
-- **Home button stops working after force-stop:** Force-stopping Vesper disables its Accessibility service. Re-enable **Vesper Home button** under **Settings → Device & remote → Home screen & button**, or run `mac/use-vesper-home.command` / `windows/use-vesper-home.bat`.
+- **Home button stops working after force-stop:** Force-stopping Vesper disables its Accessibility service. Re-enable **Vesper Home button** under **Settings → Device & remote → Home screen & button**, or run `tools/mac/use-vesper-home.command` / `tools/windows/use-vesper-home.bat`.
 - **Home button won't switch to Vesper at all:**
-  - **Android TV / Google TV (Android 13+):** If **Vesper Home button** is greyed out as a *restricted setting* or snaps back off, [unlock it with your phone](#unlock-the-home-button-with-your-phone), or over ADB run `adb shell appops set com.vesper.home ACCESS_RESTRICTED_SETTINGS allow` and enable it in Accessibility (or run `mac/use-vesper-home.command` / `windows/use-vesper-home.bat`). Without Network debugging (which Google TV 13+ doesn't have), **Settings → Device & remote → Home screen & button** takes you to the phone steps, or to Accessibility when going back.
+  - **Android TV / Google TV (Android 13+):** If **Vesper Home button** is greyed out as a *restricted setting* or snaps back off, [unlock it with your phone](#unlock-the-home-button-with-your-phone), or over ADB run `adb shell appops set com.vesper.home ACCESS_RESTRICTED_SETTINGS allow` and enable it in Accessibility (or run `tools/mac/use-vesper-home.command` / `tools/windows/use-vesper-home.bat`). Without Network debugging (which Google TV 13+ doesn't have), **Settings → Device & remote → Home screen & button** takes you to the phone steps, or to Accessibility when going back.
   - **Fire TV:** Fire OS doesn't allow custom default launchers, so the Home button opens Amazon's home screen first. Open Vesper from **Your Apps & Channels** (pin it near the front), or enable its Accessibility service over ADB from a computer: Home then opens Vesper, and **Remote buttons** work too. Turning the TV off goes through that service too; Network debugging alone can't do it ([Fire TV with a computer](#fire-tv-with-a-computer)).
 
 ## Credits and licence
