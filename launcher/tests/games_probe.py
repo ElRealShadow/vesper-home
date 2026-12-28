@@ -101,7 +101,7 @@ public class HomeActivity extends Context {
     static class ForYou { static String itemKey(Nuvio.Item it) { return it.title; } }
     static class Addons { static final String P_SHELF_SIDE = "side"; static class HomeList { String key, name, addonName; HomeList(String k) { key = k; name = "List " + k; addonName = "An add-on"; } } }
     static class Folders { static class Folder {} static class Shelf { String title; List<Folder> folders = new ArrayList<>(); } }
-    static class ShelfStage { List<String> l = new ArrayList<>(); String at; void lists(List<String> n) { l = n; if (!n.contains(at)) at = n.isEmpty() ? null : n.get(0); } String list() { return at; } }
+    static class ShelfStage { List<String> l = new ArrayList<>(); String at; void lists(List<String> n, List<String> co) { if (!co.isEmpty()) throw new AssertionError("no collections here"); l = n; if (!n.contains(at)) at = n.isEmpty() ? null : n.get(0); } String list() { return at; } }
     static class HeldFocus {}
     static class Main { void post(Runnable r) { posted.add(r); } } static class Io { void execute(Runnable r) { io.add(r); } }
     static final List<Runnable> posted = new ArrayList<>(), io = new ArrayList<>();
@@ -111,7 +111,7 @@ public class HomeActivity extends Context {
     LinearLayout wlRow = new LinearLayout(), wlBlock = new LinearLayout(); AnchoredRow scroll = new AnchoredRow(); { wlRow.parent = scroll; }
     View dock = new View();
     TextView wlTitle = new TextView(), wlExtra = new TextView(), heroLine = new TextView();
-    String wlSide = "wl", mixSide = "wl", fyKeys, hero = ""; boolean ownShelves, allShelves, cinemaDock = true, shelvesOpen = true, wlHas, started = true, destroyed; int inputVersion, fills;
+    String wlSide = "wl", mixSide = "wl", fyKeys, hero = ""; boolean ownShelves, allShelves, cinemaDock = true, shelvesOpen = true, wlHas, coHas, started = true, destroyed; int inputVersion, fills;
     List<Folders.Shelf> collections = new ArrayList<>(); List<Nuvio.Item> fyItems = new ArrayList<>(), fyPending; List<Addons.HomeList> aoLists = new ArrayList<>(), aoListsPending; Map<String, List<Nuvio.Item>> aoItems = new HashMap<>(), aoItemsPending;
     Object heroKey, pendingHeroKey, displayedHeroKey; HeroState lastHero;
     static final String AT_START = "s";
@@ -121,7 +121,7 @@ public class HomeActivity extends Context {
     View firstShelfItem() { return wlRow.kids.isEmpty() ? null : wlRow.getChildAt(leads()); } int leads() { return wlRow.kids.size() > 1 && "wl:switch".equals(wlRow.getChildAt(0).tag) ? 1 : 0; }
     void setAddonShelf(List<Addons.HomeList> l, Map<String, List<Nuvio.Item>> i) { aoLists = l; aoItems = i; aoListsPending = null; aoItemsPending = null; }
     static String keysOf(List<Nuvio.Item> l) { return ""; } static String fyLabel(String c) { return c; } static String fyReasonPhrase(String c) { return c; } void showFyReason(String w) {} static String aoItemKey(Nuvio.Item i) { return i.title; } Nuvio.Item findInContinue(Nuvio.Item i) { return null; }
-    void showForYouMenu(Nuvio.Item i) {} void showAddonItemMenu(Nuvio.Item i) {} void showWatchlistMenu(Nuvio.Item i) {} static boolean seeAllOn(Addons.HomeList h) { return false; } FrameLayout makeSeeAll(Addons.HomeList h) { return null; } FrameLayout makeFolderTile(Folders.Shelf s, Folders.Folder f) { return null; }
+    void showForYouMenu(Nuvio.Item i) {} void showAddonItemMenu(Nuvio.Item i) {} void showWatchlistMenu(Nuvio.Item i) {} static boolean seeAllOn(Addons.HomeList h) { return false; } FrameLayout makeSeeAll(Addons.HomeList h, Nuvio.Item first) { return null; } boolean sharedRow() { return cinemaDock && !allShelves; } static List<String> collectionShelves(int n) { return new ArrayList<>(); } FrameLayout makeFolderTile(Folders.Shelf s, Folders.Folder f) { return null; }
     FrameLayout card() { FrameLayout f = new FrameLayout(this); f.setOnFocusChangeListener((v, has) -> { if (!has) applyFyPendingOnLeave(); }); return f; }
     FrameLayout makeTitleCard(Nuvio.Item it, String cap, float p, Runnable hold, Runnable leave) { films++; return card(); } int films;
     FrameLayout makeShelfSwitch(String to) { FrameLayout f = card(); f.tag = "wl:switch"; f.says = "to " + to; f.click = () -> { saveSide(to); wlSide = to; takeWaitingLists(); fillWatchlist(); }; return f; }

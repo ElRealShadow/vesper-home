@@ -120,7 +120,7 @@ final class Backup {
             // their type then; accepting a different backup type would make the next typed getter crash.
             if (key == null) return null;
             switch (Playlist.first(key)) {
-                case "ambient_art": case "ambient_clock": case "apps_first": case "art_colours":
+                case "ambient_art": case "ambient_clock": case "ambient_cover": case "apps_first": case "art_colours":
                 case "auto_upd_check": case "bright_svc": case "cinema_dock": case "clock_24h": case "clock_date":
                 case "evening": case "fy_on": case "games_today": case "guide_home_v1": case "hero_fill":
                 case "hdmi_button": case "home_in_front": case "home_no_keys": case "intro_on": case "list_shelves": case "live_home": case "one_shelf": case "profile_wake": case "quiet_netflix": case "see_all_first": case "recently_opened": case "services_shelf":

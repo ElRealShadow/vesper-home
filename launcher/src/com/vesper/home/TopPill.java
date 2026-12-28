@@ -10,7 +10,7 @@ final class TopPill {
 
     /**
      * Where a key goes at the bar's left end: as in 1.9.0, to the pill, nowhere (it stays), to the sleep chip, or to
-     * the first button that shows (the profile button, else Search).
+     * the first button that shows (the update pill, the profile button, else Search).
      */
     static final int AS_BEFORE = 0, TO_PILL = 1, STAY = 2, TO_SLEEP = 3, TO_FIRST = 4;
 

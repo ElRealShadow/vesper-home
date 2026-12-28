@@ -10,20 +10,50 @@ import java.util.Map;
  * were on in each shelf until you're back on the dock. Plain Java, so the host tests run it; Home has the rows.
  *
  * With each list on its own shelf (1.9.2) the Watchlist shelf is several, one below the other: {@link #lists}. Home still
- * has one row for them, filled again with the list that's next. Your Nuvio collections (1.9.2) come after them the same way.
+ * has one row for them, filled again with the list that's next. Your Nuvio collections (1.9.2) are a shelf of their own
+ * (1.9.4) that's several in the same way, and Home fills the same row with them.
  */
 final class ShelfStage {
     /** The shelves, by name: which comes first is {@link #order}'s. DOCK: none of them, the dock is on screen. */
-    static final int DOCK = -1, CONTINUE = 0, WATCHLIST = 1, SERVICES = 2;
+    static final int DOCK = -1, CONTINUE = 0, WATCHLIST = 1, SERVICES = 2, COLLECTIONS = 3;
 
     /**
-     * Order of the rows (1.9.3): the orders you can choose, each from top to bottom; the setting is the place in here.
-     * The first is how it always was. Your lists and Nuvio collections go with the Watchlist.
+     * Order of the rows: the orders you can choose, each from top to bottom; the setting is the place in here. The first
+     * is how it always was. Your lists go with the Watchlist. The first six are 1.9.3's, where your Nuvio collections went
+     * with it too: what was chosen then, or is in a backup, stays what it means. The others have them anywhere else (1.9.4,
+     * GitHub #26).
      */
     static final int[][] ORDERS = {
-            {CONTINUE, WATCHLIST, SERVICES}, {CONTINUE, SERVICES, WATCHLIST},
-            {WATCHLIST, CONTINUE, SERVICES}, {WATCHLIST, SERVICES, CONTINUE},
-            {SERVICES, CONTINUE, WATCHLIST}, {SERVICES, WATCHLIST, CONTINUE}};
+            {CONTINUE, WATCHLIST, COLLECTIONS, SERVICES}, {CONTINUE, SERVICES, WATCHLIST, COLLECTIONS},
+            {WATCHLIST, COLLECTIONS, CONTINUE, SERVICES}, {WATCHLIST, COLLECTIONS, SERVICES, CONTINUE},
+            {SERVICES, CONTINUE, WATCHLIST, COLLECTIONS}, {SERVICES, WATCHLIST, COLLECTIONS, CONTINUE},
+            {COLLECTIONS, CONTINUE, WATCHLIST, SERVICES}, {COLLECTIONS, CONTINUE, SERVICES, WATCHLIST},
+            {COLLECTIONS, WATCHLIST, CONTINUE, SERVICES}, {COLLECTIONS, WATCHLIST, SERVICES, CONTINUE},
+            {COLLECTIONS, SERVICES, CONTINUE, WATCHLIST}, {COLLECTIONS, SERVICES, WATCHLIST, CONTINUE},
+            {CONTINUE, COLLECTIONS, WATCHLIST, SERVICES}, {CONTINUE, COLLECTIONS, SERVICES, WATCHLIST},
+            {SERVICES, COLLECTIONS, CONTINUE, WATCHLIST}, {SERVICES, COLLECTIONS, WATCHLIST, CONTINUE},
+            {CONTINUE, WATCHLIST, SERVICES, COLLECTIONS}, {CONTINUE, SERVICES, COLLECTIONS, WATCHLIST},
+            {WATCHLIST, CONTINUE, COLLECTIONS, SERVICES}, {WATCHLIST, CONTINUE, SERVICES, COLLECTIONS},
+            {WATCHLIST, SERVICES, COLLECTIONS, CONTINUE}, {WATCHLIST, SERVICES, CONTINUE, COLLECTIONS},
+            {SERVICES, CONTINUE, COLLECTIONS, WATCHLIST}, {SERVICES, WATCHLIST, CONTINUE, COLLECTIONS}};
+
+    /**
+     * The setting for the rows as they were pressed ({@code shelves}, top to bottom). Without the collections (none on this
+     * TV, or Classic) they go right after the Watchlist, as in 1.9.3. -1: not every row was pressed, or one twice.
+     */
+    static int orderOf(List<Integer> shelves) {
+        List<Integer> all = new ArrayList<>(shelves);
+        if (!all.contains(COLLECTIONS)) all.add(all.indexOf(WATCHLIST) + 1, COLLECTIONS);
+        for (int i = 0; i < ORDERS.length; i++) {
+            List<Integer> way = new ArrayList<>();
+            for (int shelf : ORDERS[i]) way.add(shelf);
+            if (way.equals(all)) return i;
+        }
+        return -1;
+    }
+
+    /** The order a setting stands for; one that isn't there (a backup of a later Vesper) is the first. */
+    static int[] orderAt(int chosen) { return ORDERS[chosen >= 0 && chosen < ORDERS.length ? chosen : 0]; }
 
     private int[] order = ORDERS[0];
 
@@ -32,7 +62,8 @@ final class ShelfStage {
     private final Map<String, Integer> places = new HashMap<>(); // none: not been there yet
     private int turn;
     private List<String> lists = new ArrayList<>(); // none: one Watchlist shelf, with the list switch
-    private String list; // the one of them on screen, while the Watchlist shelf is
+    private List<String> collections = new ArrayList<>();
+    private String list; // the one of them on screen, while the Watchlist shelf or the collections' is
 
     /** The shelf on screen, or DOCK. */
     int open() { return open; }
@@ -40,8 +71,8 @@ final class ShelfStage {
     /** Another number after every change of shelf, for who wasn't looking (a menu was open over it). */
     int turn() { return turn; }
 
-    /** The order that was chosen; one that isn't there (a backup of a later Vesper) is the first. Home is built again after it. */
-    void order(int chosen) { order = ORDERS[chosen >= 0 && chosen < ORDERS.length ? chosen : 0]; }
+    /** The order that was chosen. Home is built again after it. */
+    void order(int chosen) { order = orderAt(chosen); }
 
     /** The shelves from top to bottom. */
     int[] order() { return order; }
@@ -84,45 +115,72 @@ final class ShelfStage {
         return go(next(filled, DOCK, true));
     }
 
-    /** The Watchlist shelf's own lists, top to bottom. The one on screen went: the next one, else the one before it. */
-    void lists(List<String> now) {
-        if (open == WATCHLIST && !now.contains(list)) {
-            String to = null;
-            int at = lists.indexOf(list);
-            for (int i = at + 1; i < lists.size() && to == null; i++) if (now.contains(lists.get(i))) to = lists.get(i);
-            for (int i = at - 1; i >= 0 && to == null; i--) if (now.contains(lists.get(i))) to = lists.get(i);
-            list = to != null || now.isEmpty() ? to : now.get(0);
-            turn++;
-        }
-        lists = new ArrayList<>(now);
+    /** Whether a shelf is one of the two that share Home's row: your lists' and your collections' (1.9.4). */
+    static boolean shared(int shelf) { return shelf == WATCHLIST || shelf == COLLECTIONS; }
+
+    /** What a shelf goes through, top to bottom; nothing for the ones that are just themselves. */
+    private List<String> of(int shelf) {
+        return shelf == WATCHLIST ? lists : shelf == COLLECTIONS ? collections : new ArrayList<>();
     }
 
     /**
-     * The list the row holds: the one on screen, or, waiting out of sight, the one you'd come to: the last from below,
-     * else the first. Null: the lists have no shelves of their own.
+     * The Watchlist shelf's own lists and your collections, top to bottom. The one on screen went: the next one of its
+     * shelf, else the one before it. None left there: Home goes to another shelf ({@link #settle}).
+     */
+    void lists(List<String> now, List<String> nowCollections) {
+        if (shared(open)) {
+            List<String> was = of(open), is = open == WATCHLIST ? now : nowCollections;
+            if (!is.contains(list)) {
+                String to = null;
+                int at = was.indexOf(list);
+                for (int i = at + 1; i < was.size() && to == null; i++) if (is.contains(was.get(i))) to = was.get(i);
+                for (int i = at - 1; i >= 0 && to == null; i--) if (is.contains(was.get(i))) to = was.get(i);
+                list = to != null || is.isEmpty() ? to : is.get(0);
+                turn++;
+            }
+        }
+        lists = new ArrayList<>(now);
+        collections = new ArrayList<>(nowCollections);
+    }
+
+    /**
+     * What the row holds: the list or collection on screen, or, waiting out of sight, the one you'd come to first: going
+     * down from here, else going up. Null: the lists have no shelves of their own, and there are no collections.
      */
     String list() {
-        if (open == WATCHLIST) return list;
-        return lists.isEmpty() ? null : lists.get(below(open, WATCHLIST) ? lists.size() - 1 : 0);
+        if (shared(open) && list != null) return list;
+        for (int i = place(open) + 1; i < order.length; i++) if (!of(order[i]).isEmpty()) return comingTo(order[i]);
+        for (int i = place(open) - 1; i >= 0; i--) if (!of(order[i]).isEmpty()) return comingTo(order[i]);
+        return null;
+    }
+
+    /** The first one you see of a shelf, coming from the one that's open: the last from below, else the first. */
+    private String comingTo(int shelf) {
+        List<String> all = of(shelf);
+        return all.isEmpty() ? null : all.get(below(open, shelf) ? all.size() - 1 : 0);
     }
 
     /** The first list, for the dock's line; null as above. */
     String firstList() { return lists.isEmpty() ? null : lists.get(0); }
 
-    /** The list Down shows next; null when it's another shelf's turn. */
+    /** The list or collection Down shows next; null when it's a shelf's turn that has none. */
     String listBelow(boolean[] filled) {
-        return open == WATCHLIST ? beside(true) : next(filled, open, true) == WATCHLIST ? firstList() : null;
+        String beside = beside(true);
+        int next = next(filled, open, true);
+        return beside != null ? beside : next == DOCK ? null : comingTo(next);
     }
 
+    /** The one below or above the one on screen, of the same shelf; null: it's the last there, or the first. */
     private String beside(boolean down) {
-        int i = lists.indexOf(list) + (down ? 1 : -1);
-        return i >= 0 && i < lists.size() ? lists.get(i) : null;
+        List<String> all = of(open);
+        int i = all.indexOf(list) + (down ? 1 : -1);
+        return all.contains(list) && i >= 0 && i < all.size() ? all.get(i) : null;
     }
 
     /** Up or Down on a shelf: the one to show now. Down stays on the last one; Up from the first one is the DOCK. */
     int move(boolean[] filled, boolean down) {
-        String beside = open == WATCHLIST ? beside(down) : null;
-        if (beside != null) { // another list of the same shelf
+        String beside = beside(down);
+        if (beside != null) { // another list of the same shelf, or collection
             list = beside;
             turn++;
             return open;
@@ -139,7 +197,7 @@ final class ShelfStage {
     }
 
     private int go(int to) {
-        if (to == WATCHLIST) list = list();
+        if (shared(to)) list = comingTo(to);
         turn++;
         return open = to;
     }
@@ -151,12 +209,12 @@ final class ShelfStage {
         places.put(shelf(), place);
     }
 
-    /** The shelf on screen, for its card: the lists have one each. */
-    private String shelf() { return open == WATCHLIST && list != null ? open + ":" + list : "" + open; }
+    /** The shelf on screen, for its card: the lists and the collections have one each. */
+    private String shelf() { return shared(open) && list != null ? open + ":" + list : "" + open; }
 
     /**
      * The card of the shelf on screen that gets focus, by its place among {@code cards} (their tags): the one you were
-     * on, or the one nearest to where it was. The first time, the first title, not the list switch or See all before it.
+     * on, or the one nearest to where it was. The first time, the first one that isn't {@code before} them: the list switch.
      */
     int card(List<String> cards, String... before) {
         if (open == DOCK || cards.isEmpty()) return -1;

@@ -7,6 +7,7 @@ Release history for **Vesper Home** (`com.vesper.home`).
 
 | Version | Date | Summary |
 |---|---|---|
+| [v1.9.4](#v194) | 28 Dec 2026 | Press the rows of Home in the order you want, Nuvio collections included, a collection and larger text in Classic, See all first starts on See all, a new version as a small pill on Home, the album cover in Ambient, Settings in short pages, recent apps on TVs that have none, lighter behind a film, your TV's details for a bug report |
 | [v1.9.3](#v193) | 27 Dec 2026 | Choose which Nuvio collections show, their rows' own names, See all first or last, the order of the rows, find a channel by name, favourites from every country in one list, up to three playlists in one list, ten add-on lists, today's games from VesperTV, film pictures without text, a new first screen, four more Nuvio apps straight to their streams, WuPlay and STRMR as player |
 | [v1.9.2](#v192) | 26 Dec 2026 | Nuvio collections as shelves on Home, the Home button and the screensaver on a Fire TV, See all on the streaming pages, dock shapes, typing on your phone in Search, a shelf for each list, a switch for the streaming services, films straight to their streams in Nuvio, Recently opened, menus next to what you hold, larger small print, a VPN mark |
 | [v1.9.1](#v191) | 24 Dec 2026 | See all for add-on lists, new All apps and Live TV icons, a menu on the clock, more under a held OK, Night dim, What's new one by one, a shorter Settings, service page fix |
@@ -33,6 +34,73 @@ Release history for **Vesper Home** (`com.vesper.home`).
 | [v1.1.1](#v111) | 5 Dec 2026 | Custom icons for Vesper tiles, safe uninstall, setup checklist, update check |
 | [v1.1.0](#v110) | 5 Dec 2026 | Phone setup (QR), °C / °F, Nuvio fork detection |
 | [v1.0.0](#v100) | 3 Dec 2026 | First release |
+
+---
+
+## v1.9.4
+
+*28 December 2026*
+
+Put a record on, and its cover fills the quiet screen in its own colours. Your rows stand in the order you pressed them. Settings shows a few subjects at a time, with what you've set right under each. And when there's a new Vesper, Home says so in a few words, and lets you say later.
+
+### The rows, in the order you press them ([#26](https://github.com/KC900/vesper-home/issues/26))
+
+**Settings → Home & ambient → Shelves & lists → Order of the rows** no longer has a list of six to choose from. Press the rows one after another, in the order you want them: each gets its number, and the last one falls into place by itself. Press **Back** when it's right. Your Nuvio collections have a place of their own now, so they can come first, or right under Continue watching. For you and your add-on lists stay with the Watchlist. What you chose in 1.9.3 stays as it is.
+
+### A collection in Classic ([#21](https://github.com/KC900/vesper-home/issues/21))
+
+Classic shows all its rows at once, so there was no room for collections. Now one of them can take the place of the streaming services: **Settings → Home & ambient → Shelves & lists → Nuvio collections**. The TV Guide card stays in front. For all your collections, you still need the Cinema Dock.
+
+### Larger text in Classic ([#24](https://github.com/KC900/vesper-home/issues/24))
+
+Reading Home from three metres away? **Settings → Look & feel → Size & motion → Interface size → Large** now works in Classic too. The names of your apps, the titles and the headings get bigger, and so do the clock, the date and the weather at the top. The cards, the app icons and the film's title stay as they are, and so do the other screens. A long title is cut off a little sooner. Did you once pick Large with the Cinema Dock, and then go back to Classic? Then your text is larger right after this update; **Normal** puts it back.
+
+### See all first, and you start there ([#10](https://github.com/KC900/vesper-home/issues/10))
+
+With **See all card** at the start of a row, the highlight now starts on it as well. Press **OK** for the whole list, or **Right** for the first film. In 1.9.3 you started on the film and had to go back for it.
+
+### A new version, at the top of Home
+
+A small pill next to Search says which version is out. **OK** on it, and it's **Install now** or **Later**. After **Later** it's gone until the version after that; the update stays in **Settings → Backup & updates**. The pill comes in the place of the card that used to open by itself. Vesper asks GitHub every six hours instead of once a day, and not at all with **Check for updates** off.
+
+### The album cover in Ambient
+
+**Settings → Home & ambient → Music → While music plays → Album cover.** The cover fills Ambient, large, in a soft glow of its own colours, with the song and the artist under it. It works in the screensaver too. When the music stops, the film pictures come back. A song without a cover leaves the films where they are, and a small cover gets a smaller square. It needs Android's **Notification access**, so it can't work on a Fire TV, and a music app that shares its covers with the TV.
+
+### Settings, a few subjects at a time
+
+The pages on the left are the ones you know. What's on them is new: a few subjects instead of one long list, each with what you've set right under its name. **OK** opens one as a short page of its own, and **Back** brings you back to it. The short pages fit on the screen at every **Interface size**, so there's hardly any scrolling left. **Search settings** opens the right one for you.
+
+Some settings sit somewhere else now:
+
+- **Interface size**, **Poster labels** and **Screen edge margin** are under **Look & feel → Size & motion**.
+- **Song at the top** and **While music plays** are together under **Home & ambient → Music**.
+- **TV tweaks & storage** is two pages under **Device & remote**: **Storage** and **TV changes**.
+
+### Recent apps, where the TV has none
+
+A Shield opens its own recent apps when you press **Home** twice. Some other TVs have no such screen, or have it but never show it, and nothing happened. They now get a small list from Vesper: the six apps you used last, the latest first. Press **Home** twice, quickly, with **Vesper Home button** on, or hold **OK** on the gear and choose **Recent apps**. On a Fire TV only the gear opens it: **Home** twice leaves you on Amazon's home screen there. It has no pictures of the apps, and it can't close them.
+
+### Lighter behind a film
+
+On TVs with 2 GB of memory or less, Home lets go of all its pictures while another app is on screen. Until now only the smallest TVs did that. In Android's TV emulator with 2 GB, Vesper used 51 MB behind a full-screen app, down from 71 MB with 1.9.3. On a Fire TV Stick 4K Max it takes about 230 MB while you look at Home, and 106 to 175 MB behind another app; we have no number for 1.9.3 there.
+
+### Your TV's details, for a bug report
+
+At the bottom of Vesper's phone page (**Settings → Backup & updates → Phone setup & backup (QR)**) there's a new card with your TV's model, its Android version, your layout, your player and how many titles your apps share for Continue watching. Press **Copy** and paste it into your report. No keys, links or names are in it, and Vesper sends nothing itself.
+
+### Thank you, bramst0ne
+
+Most of the backdrops of the streaming services, and ten of their logos, are from [Prism Wallpapers](https://github.com/bramst0ne/prism-wallpapers) by bramst0ne, now [Facet](https://github.com/prsmstudio/facet) by PRSM Studio. Vesper uses them with permission, and now keeps its own copies, so they can't change or disappear. They look the same as before.
+
+### Fixed
+
+- With **Song at the top** on, the cover in the clock capsule was half empty when TIDAL played a music video: its wide picture came in the top of an empty square. Vesper now leaves the empty part out. Thin lines in a cover could go missing too.
+- **Continue watching** and **For you** stayed empty when the Nuvio app you had picked was gone from the TV, or had come back under another name, as **Nuvio RS** did. Vesper now uses the player that is there. Your choice in Settings stays, for when the app comes back.
+- With two Nuvio apps on the TV and **Player app** on **Auto**, Vesper only looked at the first one, also when that one had nothing to continue and the other one did. It now shows the titles of the other one.
+- On a TV without Android's Continue watching list, Settings could say "Allowed — nothing shared yet". It now says that this TV doesn't let apps share what you're watching.
+
+*Tried as a beta on an NVIDIA Shield (Android 11), with TIDAL for the album cover, a Chromecast with Google TV (Android 14) and a Fire TV Stick 4K Max (Fire OS 8.1), and in Android's TV emulator (Android 14, 1.5 and 2 GB). Only tried in the emulator: the pill at the top of Home, and the Nuvio fixes above, with small stand-in apps instead of Nuvio RS.*
 
 ---
 

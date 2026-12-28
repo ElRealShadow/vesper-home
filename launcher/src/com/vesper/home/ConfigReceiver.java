@@ -22,7 +22,7 @@ public class ConfigReceiver extends BroadcastReceiver {
             CrashGuard.fromAdb(context, guard);
             return;
         }
-        String notice = intent.getStringExtra("update_notice"); // 1.6.0: test Home's update notice
+        String notice = intent.getStringExtra("update_notice"); // 1.6.0: test what Home shows for an update (its pill, 1.9.4)
         if (notice != null) {
             Updater.fromAdb(context, notice);
             return;

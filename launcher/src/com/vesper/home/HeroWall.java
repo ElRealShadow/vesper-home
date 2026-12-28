@@ -70,13 +70,18 @@ class HeroWall extends FrameLayout implements Glass.Source {
         t = Math.max(0f, Math.min(1f, t));
         if (Math.abs(t - tone) < 0.002f && (t > 0f || tone == 0f)) return;
         tone = t;
-        ColorMatrixColorFilter cf = t <= 0f ? null : new ColorMatrixColorFilter(new ColorMatrix(new float[] {
+        ColorMatrixColorFilter cf = t <= 0f ? null : evening(t);
+        for (ImageView v : iv) v.setColorFilter(cf);
+        Glass.markDirty();
+    }
+
+    /** The evening's colours at {@code t}: also over the album cover in Ambient (1.9.4). */
+    static ColorMatrixColorFilter evening(float t) {
+        return new ColorMatrixColorFilter(new ColorMatrix(new float[] {
                 1f - 0.12f * t, 0, 0, 0, 0,
                 0, 1f - 0.16f * t, 0, 0, 0,
                 0, 0, 1f - 0.26f * t, 0, 0,
                 0, 0, 0, 1, 0}));
-        for (ImageView v : iv) v.setColorFilter(cf);
-        Glass.markDirty();
     }
 
     float tone() { return tone; }

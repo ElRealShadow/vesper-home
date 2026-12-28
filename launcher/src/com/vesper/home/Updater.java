@@ -33,7 +33,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Quiet once-a-day update checker and 1-click in-app updater (downloads VesperHome.apk from GitHub's
+ * Quiet update checker, every six hours (1.9.4; once a day before), and 1-click in-app updater (downloads VesperHome.apk from GitHub's
  * latest release, verifies ZIP magic + SHA-256 digest when published, checks that the APK is Vesper,
  * signed with the installed app's key and a higher version, and launches Android's native package
  * installer — no Downloader app required).
@@ -46,7 +46,7 @@ final class Updater {
      */
     static final String RELEASE_API = "https://api.github.com/repos/KC900/vesper-home/releases/latest";
     static final String DEFAULT_APK_URL = "https://github.com/KC900/vesper-home/releases/latest/download/VesperHome.apk";
-    private static final long CHECK_INTERVAL_MS = 24 * 3600_000L, RETRY_MS = 3600_000L;
+    private static final long CHECK_INTERVAL_MS = 6 * 3600_000L, RETRY_MS = 3600_000L;
     private static final long MIN_APK_BYTES = 100_000L;
     private static final long MAX_APK_BYTES = 25L << 20;
 
@@ -55,8 +55,9 @@ final class Updater {
     private static final String K_APK_SHA = "upd_apk_sha";
     private static final String K_CHECKED_AT = "upd_checked_at";
     /**
-     * The newest version Home has offered (1.6.0): each version is offered once per TV. Kept in a file of this TV's own
-     * ({@link #OFFERS}): not in a backup, and a restore can't bring an offer back or hold one off (Codex, RC4).
+     * The version this TV put off with Later (1.9.4; before that, the newest its card had shown): Home's pill stays away
+     * until the one after it. Kept in a file of this TV's own
+     * ({@link #OFFERS}): not in a backup, and a restore can't bring the pill back or hold it off (Codex, RC4).
      * Before RC5 it was in Home's settings, which a backup replaces.
      */
     static final String K_OFFERED = "upd_offered", OFFERS = "updates";
@@ -298,9 +299,9 @@ final class Updater {
         }
 
         /**
-         * Whether Home offers {@code latest} now (1.6.0): update checks are on, it's newer than this version, and newer
-         * than the newest this TV was offered ({@code offered}, "" = none). Each version is offered once, and a
-         * release taken back (latest goes down) isn't offered again.
+         * Whether Home shows its pill for {@code latest} (1.9.4): update checks are on, it's newer than this version, and
+         * newer than the one put off with Later ({@code offered}, "" = none). Also after a release was taken back (latest
+         * goes down) nothing comes that was put off.
          */
         static boolean offerDue(boolean checksOn, String current, String latest, String offered) {
             return checksOn && isNewerVersion(current, latest)
@@ -312,14 +313,6 @@ final class Updater {
             if (a == null || a.isEmpty()) return b == null ? "" : b;
             if (b == null || b.isEmpty()) return a;
             return isNewerVersion(a, b) ? b : a;
-        }
-
-        /**
-         * How long the update notice still waits (0: it may show), {@code sinceKey} ms after the last button: it
-         * waits for a remote that has been still for {@code quiet} ms, so an OK meant for a card isn't Install now.
-         */
-        static long offerWait(long sinceKey, long quiet) {
-            return sinceKey >= 0 && sinceKey >= quiet ? 0 : quiet - Math.max(0, sinceKey) + 100;
         }
 
         /**
@@ -444,7 +437,7 @@ final class Updater {
 
     /**
      * GitHub answered, but not with a release to install (a pre-release, a draft, or a title without a plain version):
-     * what was found before goes, so Home doesn't offer what the download would then refuse. The day's check counts.
+     * what was found before goes, so Home doesn't offer what the download would then refuse. The check counts.
      */
     private static void forgetRelease(Context app) {
         U.prefs(app).edit().remove(K_LATEST).remove(K_APK_URL).remove(K_APK_SHA)
@@ -457,8 +450,8 @@ final class Updater {
     }
 
     /**
-     * adb only (ConfigReceiver, behind the DUMP permission), to see Home's update notice before a newer release
-     * exists: "9.9.9" acts as if that version had been found (and not offered yet), "clear" forgets what the last
+     * adb only (ConfigReceiver, behind the DUMP permission), to see Home's update pill before a newer release
+     * exists: "9.9.9" acts as if that version had been found (and not put off yet), "clear" forgets what the last
      * check found, so the next check asks GitHub again.
      */
     static void fromAdb(Context c, String value) {
@@ -479,7 +472,7 @@ final class Updater {
         return offers(c).getString(K_OFFERED, "");
     }
 
-    /** Home has shown the notice for {@code version}: the newest one offered is kept. */
+    /** Later, on Home's pill for {@code version}: the newest one put off is kept. */
     static void markOffered(Context c, String version) {
         offers(c).edit().putString(K_OFFERED, Meta.highest(offered(c), version)).apply();
     }
@@ -509,7 +502,7 @@ final class Updater {
     static boolean isDownloading() { return downloading; }
 
     /**
-     * Checks GitHub once per 24 h (unless manual=true or auto check is off).
+     * Checks GitHub once per six hours (unless manual=true or auto check is off).
      * Returns {@code true} if a check was started (callback will fire), or {@code false} if skipped.
      */
     static boolean check(Context c, final boolean manual, final CheckCb cb) {
@@ -543,7 +536,7 @@ final class Updater {
                 } else if (answered) {
                     forgetRelease(app); // GitHub has nothing to install now: no offer of what it had before (Codex, RC5)
                 } else if (!manual) {
-                    // no answer (the TV offline just after it woke): asked again in an hour, not a day (sweep, 21 Dec)
+                    // no answer (the TV offline just after it woke): asked again in an hour, not in six (sweep, 21 Dec)
                     prefs.edit().putLong(K_CHECKED_AT, System.currentTimeMillis() - CHECK_INTERVAL_MS + RETRY_MS).apply();
                 }
                 if (cb != null) {

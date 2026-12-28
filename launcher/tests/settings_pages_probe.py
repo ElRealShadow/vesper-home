@@ -66,6 +66,8 @@ class Context {
 }
 class Apps {
     static final String ADD_ACCESSORY = "@ACCESSORY@";
+    static final List<String> noted = new ArrayList<>(); // for the recent apps (1.9.4)
+    static void noteFront(Context c, String pkg) { noted.add(pkg); }
 @APPS@
 }
 class AccessibilityEvent {
@@ -92,6 +94,7 @@ class Service extends Context {
     String getPackageName() { return VESPER; }
     void bounceBack(String p, String c) {} void doJob(int key, String job) {} boolean quietNetflix() { return false; }
     boolean isActivity(String pkg, String cls) { return cls.contains("Activity"); }
+    void seeRecents(String pkg, String cls) {} // stripped_tv_probe runs that one
 @SERVICE@
 
     static final String FILM = "com.netflix.ninja", VESPER = "com.vesper.home";
@@ -148,7 +151,21 @@ public class Probe {
         eq(false, Apps.mayOpen(bare, WIFI), "a page that isn't there is left out");
         afterACrash();
         homeTwice();
+        appsYouUsed();
         System.out.println("PASS: " + n + " checks on opening the TV's settings pages");
+    }
+
+    /** 1.9.4: every app that comes to the front is noted for the recent apps, once each time it does, however it was opened. */
+    static void appsYouUsed() {
+        Service s = new Service();
+        Apps.noted.clear();
+        s.film(); s.window(Service.FILM, Service.FILM + ".PlayerActivity"); s.window(Service.FILM, "android.app.Dialog");
+        eq("[" + Service.FILM + "]", Apps.noted.toString(), "an app and its own pages: once");
+        s.window("org.videolan.vlc", "org.videolan.vlc.MainActivity"); s.window(Service.FILM, Service.FILM + ".MainActivity");
+        eq("[" + Service.FILM + ", org.videolan.vlc, " + Service.FILM + "]", Apps.noted.toString(), "a player it opened, and back again");
+        Apps.noted.clear();
+        s.window("com.android.systemui", "android.app.Dialog"); s.amazon(60000); s.window("com.google.android.tvlauncher", "com.google.android.tvlauncher.MainActivity");
+        eq("[]", Apps.noted.toString(), "never a dialog of Android's, or the TV's own home screen");
     }
 
     /** The plain screen after a crash: Home leaves you on Amazon's home, however often that speaks up. */

@@ -170,6 +170,18 @@ final class Glyphs {
         return d;
     }
 
+    /** Vesper's own four-point star, for the update pill. */
+    static Drawable star(final int size, final int color) {
+        Drawable d = new Base() {
+            @Override public void draw(Canvas c) {
+                p.setColor(color);
+                c.drawPath(spark(size / 2f, size / 2f, size / 2f), p);
+            }
+        };
+        d.setBounds(0, 0, size, size);
+        return d;
+    }
+
     private static Path spark(float cx, float cy, float r) {
         Path s = new Path();
         s.moveTo(cx, cy - r);

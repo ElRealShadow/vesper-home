@@ -31,7 +31,8 @@ final class Streaming {
     private static final String TAG = "VesperStreaming";
     static final String CATALOG = "https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club";
     private static final String K = "https://imkaptain.github.io/nuvio-assets/assets/images/";
-    private static final String P = "https://raw.githubusercontent.com/bramst0ne/prism-wallpapers/main/collections/";
+    /** Pictures by bramst0ne, used with permission: our own copies (see NOTICE). Every version out there loads them from here, so they never move. */
+    private static final String P = "https://raw.githubusercontent.com/KC900/vesper-home/main/art/prism-wallpapers/collections/";
     private static final String A = "https://raw.githubusercontent.com/ImKaptain/nuvio-art/main/art/streaming-services/";
     private static final String Q = "https://raw.githubusercontent.com/ImKaptain/nuvio-assets/main/collections/";
     private static final String BD = "/backdrops/t2_flat_1080p.jpg";

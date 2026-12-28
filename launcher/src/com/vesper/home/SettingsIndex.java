@@ -154,7 +154,7 @@ final class SettingsIndex {
         return d;
     }
 
-    // ---- Look & feel (1.8.0: visual look, backdrop, icons and motion together)
+    // ---- Look & feel (1.8.0: visual look, backdrop, icons and motion together; size, labels and edge since 1.9.4)
     static final Def THEME = add(new Def("look.theme", "look", R.string.set_look_theme, new int[] {},
             R.string.set_look_theme_help, R.string.set_look_theme_words, null, 0, null));
     static final Def FINISH = add(new Def("look.finish", "look", R.string.set_look_finish, new int[] {R.string.set_look_finish_tag},
@@ -174,12 +174,17 @@ final class SettingsIndex {
             R.string.set_layout_bright_help, R.string.set_layout_bright_words);
     static final Def ICON_PACK = def("sources.icon_pack", "look", R.string.set_sources_icon_pack,
             R.string.set_sources_icon_pack_help, R.string.set_sources_icon_pack_words);
+    static final Def UI_SIZE = def("layout.ui_size", "look", R.string.set_layout_ui_size,
+            R.string.set_layout_ui_size_help, R.string.set_layout_ui_size_words);
+    static final Def POSTER_LABELS = def("layout.poster_labels", "look", R.string.set_layout_poster_labels,
+            R.string.set_layout_poster_labels_help, R.string.set_layout_poster_labels_words);
+    static final Def EDGE = def("layout.edge", "look", R.string.set_layout_edge, 0, R.string.set_layout_edge_words);
     static final Def REDUCED_MOTION = def("look.reduced_motion", "look", R.string.set_look_reduced_motion,
             R.string.set_look_reduced_motion_help, R.string.set_look_reduced_motion_words);
     static final Def INTRO = def("layout.intro", "look", R.string.set_layout_intro,
             R.string.set_layout_intro_help, R.string.set_layout_intro_words);
 
-    // ---- Home & ambient (dock, size, clock, weather and all four Ambient & screensaver settings)
+    // ---- Home & ambient (dock, shelves, clock, weather, music and Ambient & screensaver)
     static final Def DOCK = def("layout.dock", "layout", R.string.set_layout_dock, R.string.set_layout_dock_help, R.string.set_layout_dock_words);
     /** Only with the Cinema Dock (1.8.2): off, Down shows all the shelves together, as in 1.7.2. */
     static final Def ONE_SHELF = add(new Def("layout.one_shelf", "layout", R.string.set_layout_one_shelf, new int[] {R.string.set_layout_one_shelf},
@@ -191,9 +196,9 @@ final class SettingsIndex {
     static final Def SERVICES = def("layout.services", "layout", R.string.set_layout_services, R.string.set_layout_services_help, R.string.set_layout_services_words);
     /** Which row comes first (1.9.3, asked on Reddit): in both layouts. */
     static final Def SHELF_ORDER = def("layout.shelf_order", "layout", R.string.set_layout_shelf_order, R.string.set_layout_shelf_order_help, R.string.set_layout_shelf_order_words);
-    /** Which of your Nuvio collections show (1.9.3, GitHub #21): only with a file of them, and over the Cinema Dock. */
+    /** Which of your Nuvio collections show (1.9.3, GitHub #21), or which one in Classic (1.9.4): only with a file of them. */
     static final Def COLLECTIONS = add(new Def("layout.collections", "layout", R.string.set_layout_collections, new int[] {R.string.set_layout_collections},
-            R.string.set_layout_collections_help, R.string.set_layout_collections_words, "layout.dock", R.string.set_needs_layout_dock_on, "collections"));
+            R.string.set_layout_collections_help, R.string.set_layout_collections_words, null, 0, "collections"));
     /** Where a row's See all card stands (1.9.3, GitHub #10): on Home and on the streaming pages, in both layouts. */
     static final Def SEE_ALL = def("layout.see_all", "layout", R.string.set_layout_see_all, R.string.set_layout_see_all_help, R.string.set_layout_see_all_words);
     /** Only with the Cinema Dock (1.9.2): Square, as it always was, Round, Wide or Pill. */
@@ -201,11 +206,6 @@ final class SettingsIndex {
             R.string.set_layout_dock_shape_help, R.string.set_layout_dock_shape_words, "layout.dock", R.string.set_needs_layout_dock_on, null));
     static final Def APPS_FIRST = add(new Def("layout.apps_first", "layout", R.string.set_layout_apps_first, new int[] {R.string.set_layout_apps_first},
             R.string.set_layout_apps_first_help, R.string.set_layout_apps_first_words, "layout.dock", R.string.set_needs_layout_dock, null));
-    static final Def UI_SIZE = def("layout.ui_size", "layout", R.string.set_layout_ui_size,
-            R.string.set_layout_ui_size_help, R.string.set_layout_ui_size_words);
-    static final Def POSTER_LABELS = def("layout.poster_labels", "layout", R.string.set_layout_poster_labels,
-            R.string.set_layout_poster_labels_help, R.string.set_layout_poster_labels_words);
-    static final Def EDGE = def("layout.edge", "layout", R.string.set_layout_edge, 0, R.string.set_layout_edge_words);
     static final Def HDMI = add(new Def("layout.hdmi", "layout", R.string.set_layout_hdmi, new int[] {R.string.set_layout_hdmi},
             R.string.set_layout_hdmi_help, R.string.set_layout_hdmi_words, null, 0, "hdmi"));
     static final Def CLOCK_24H = def("layout.clock_24h", "layout", R.string.set_layout_clock_24h,
@@ -232,6 +232,9 @@ final class SettingsIndex {
     static final Def AMBIENT_CLOCK = add(new Def("layout.ambient_clock", "layout", R.string.set_layout_ambient_clock,
             new int[] {R.string.set_layout_ambient_clock},
             R.string.set_layout_ambient_clock_help, R.string.set_layout_ambient_clock_words, "device.ambient", R.string.set_needs_device_ambient, null));
+    /** 1.9.4: the album cover in Ambient; needs notification access, as the song at the top. */
+    static final Def AMBIENT_MUSIC = def("layout.ambient_music", "layout", R.string.set_layout_ambient_music,
+            R.string.set_layout_ambient_music_help, R.string.set_layout_ambient_music_words);
 
     // ---- Spotlight & feeds (Spotlight, For you, language & region side by side, add-ons and Watchlist lists)
     static final Def SPOT_SOURCE = def("spotlight.source", "spotlight", R.string.set_spotlight_source,
@@ -337,6 +340,77 @@ final class SettingsIndex {
             R.string.set_device_system_help, R.string.set_device_system_words, null, 0, null));
     static final Def SLEEP = def("rail.sleep", "rail", R.string.set_rail_sleep, R.string.set_rail_sleep_help, R.string.set_rail_sleep_words);
 
+    // ------------------------------------------------------------------ short pages (1.9.4)
+
+    /**
+     * A short page of a category, so none of them has to scroll: its name and what's on it, the first one where the
+     * highlight starts. A setting on none of them is on its category's own page.
+     */
+    static final class Topic {
+        final String id, cat;
+        final int titleId;
+        final List<Def> holds;
+
+        Topic(String id, String cat, int title, Def... holds) {
+            this.id = id;
+            this.cat = cat;
+            this.titleId = title;
+            this.holds = Collections.unmodifiableList(Arrays.asList(holds));
+        }
+
+        String title() {
+            return Tr.t(titleId);
+        }
+
+        /** What its row on the category's page is found by. */
+        String tag() {
+            return "page:" + id;
+        }
+    }
+
+    /** All of them, in the order of the screen. An id is never a category's too. */
+    static final List<Topic> TOPICS = Collections.unmodifiableList(Arrays.asList(
+            new Topic("glass", "look", R.string.topic_theme_icons, FINISH, THEME, ART_COLOURS, ICON_PACK),
+            new Topic("backdrop", "look", R.string.topic_backdrop, ATMOSPHERE, BACKDROP, WALLPAPERS, EVENING, BRIGHT),
+            new Topic("size", "look", R.string.topic_size_motion, UI_SIZE, POSTER_LABELS, EDGE, REDUCED_MOTION, INTRO),
+            new Topic("dock", "layout", R.string.topic_dock_apps, DOCK, DOCK_SHAPE, APPS_FIRST, HDMI),
+            new Topic("shelves", "layout", R.string.topic_shelves, ONE_SHELF, LIST_SHELVES, SERVICES, SHELF_ORDER, COLLECTIONS, SEE_ALL),
+            new Topic("clock", "layout", R.string.sec_clock_weather, WEATHER, TEMP_UNIT, WEATHER_PLACE, CLOCK_24H, CLOCK_DATE),
+            new Topic("music", "layout", R.string.topic_music, NOW_PLAYING, AMBIENT_MUSIC),
+            new Topic("ambient", "layout", R.string.sec_ambient_saver, AMBIENT, SCREENSAVER, AMBIENT_ART, AMBIENT_CLOCK),
+            new Topic("titles", "spotlight", R.string.topic_spotlight, SPOT_SOURCE, SPOT_TYPE, SPOT_RATING, SPOT_SPEED, SPOT_REFRESH),
+            new Topic("foryou", "spotlight", R.string.hm_for_you, FOR_YOU, MIX_FY),
+            new Topic("region", "spotlight", R.string.sec_lang_region, LANGUAGE, REGION, REGION2),
+            new Topic("addons", "spotlight", R.string.topic_addons, ADDONS, SHELF_LISTS, GAMES),
+            new Topic("player", "sources", R.string.topic_player, PLAYER, FILL, FILL_APPS, OPENED, CW_ACCESS, HIDDEN_ITEMS),
+            new Topic("livetv", "sources", R.string.sec_livetv, LIVE_HOME, LIVE_OPENS, GUIDE, PLAYLIST, NUVIO_LIVE),
+            new Topic("storage", "device", R.string.topic_storage, CACHES, BIGGEST),
+            new Topic("tweaks", "device", R.string.topic_tv_changes, DNS, POWER, ANIMATION, TV_RECS, NETWORK)));
+
+    /** The short page with this id; null for none. */
+    static Topic topic(String id) {
+        for (Topic t : TOPICS) if (t.id.equals(id)) return t;
+        return null;
+    }
+
+    /** The short page {@code d} is on, or itself opens as a result of Search; null when that's a category's own page. */
+    static Topic topicOf(Def d) {
+        for (Topic t : TOPICS) if (t.holds.contains(d) || d.id.equals("page." + t.id)) return t;
+        return null;
+    }
+
+    /** What's on it on this TV, for the line at the bottom: "Song at the top \u00b7 While music plays". */
+    static String inside(Topic t, String device) {
+        StringBuilder b = new StringBuilder();
+        for (Def d : t.holds) if (here(d, device)) b.append(b.length() == 0 ? "" : "  \u00b7  ").append(d.title());
+        return b.toString();
+    }
+
+    /** This TV has what the setting is for ({@link Def#only}). */
+    private static boolean here(Def d, String device) {
+        return d.only == null || (" " + device + " ").contains(" " + d.only + " ");
+    }
+
     /** The settings, in Settings' own order. */
     static List<Def> defs() {
         return Collections.unmodifiableList(DEFS);
@@ -350,6 +424,11 @@ final class SettingsIndex {
     /** A category of the rail as a result of its own: Search settings shows it after the settings it holds. */
     static Def page(String catId, int label, int subtitle) {
         return new Def("page." + catId, catId, label, new int[] {}, subtitle, 0, null, 0, null);
+    }
+
+    /** A short page as a result of its own, the same way (1.9.4). */
+    static Def page(Topic t) {
+        return new Def("page." + t.id, t.cat, t.titleId, new int[] {}, 0, 0, null, 0, null);
     }
 
     // ------------------------------------------------------------------ search
@@ -459,7 +538,7 @@ final class SettingsIndex {
         List<int[]> scored = new ArrayList<>(); // {score, index}
         for (int i = 0; i < all.size(); i++) {
             Def d = all.get(i);
-            if (d.only != null && !(" " + device + " ").contains(" " + d.only + " ")) continue;
+            if (!here(d, device)) continue;
             int s = score(d, query, device);
             if (s > 0) scored.add(new int[] {s, i});
         }

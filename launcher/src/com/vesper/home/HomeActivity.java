@@ -180,6 +180,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private AmbientTitle ambientCredit;
     /** Ambient's soft fades behind its text on a light picture (1.9.0), and which picture's measure may still land. */
     private AmbientFade ambientFade;
+    /** The album cover instead of the pictures while music plays, when chosen (1.9.4). */
+    private AmbientCover ambientCover;
     /** Read on the picture worker too: a measure no longer needed is skipped there. */
     private volatile int ambientFadeSeq;
     /**
@@ -205,8 +207,11 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     // rows & Cinema Dock
     private LinearLayout cwBlock, cwRow, wlBlock, wlRow, svcBlock, svcRow, appsRow;
-    /** Whether Continue watching and the Watchlist row have titles. Not the same as being on screen (ShelfStage). */
-    private boolean cwHas, wlHas;
+    /**
+     * Whether Continue watching, your lists and, one shelf at a time, your collections have something: the last two take
+     * turns in the Watchlist's row. Not the same as being on screen (ShelfStage).
+     */
+    private boolean cwHas, wlHas, coHas;
     private TextView svcSub; // "on Nuvio" beside Streaming services
     /**
      * The Watchlist shelf's heading, and its side on screen: {@link #SIDE_WL}, {@link #SIDE_FY}, or {@link #SIDE_AO}
@@ -216,8 +221,12 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private String wlSide = SIDE_WL;
     /** The side the shared shelf with the switch shows, also while the row holds one of your collections (1.9.2). */
     private String mixSide = SIDE_WL;
-    /** Your Nuvio collections (1.9.2, {@link Folders}): each a shelf after your lists, in the same row. Mostly empty. */
+    /**
+     * Your Nuvio collections on Home (1.9.2, {@link Folders}): over the Cinema Dock each a shelf, in your lists' row; in
+     * Classic the one that stands in for the streaming services (1.9.4). Mostly empty.
+     */
     private List<Folders.Shelf> collections = new ArrayList<>();
+    private Folders.Kept kept = new Folders.Kept();
     private int collectionLoads;
     /**
      * With all the dock's shelves at once: a row for each collection (1.9.2), its folders in it only while it's on screen.
@@ -333,7 +342,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     // state
     private boolean ambient, started, swallowUp, receiversOn, hasStartedOnce;
-    /** The last button (or Home coming to the front), on the clock that never jumps: the update notice waits on it. */
+    /** The last button (or Home coming to the front), on the clock that never jumps. */
     private long lastKeyAt = SystemClock.elapsedRealtime();
     private long trendBatch = -1, trendFailAt;
     private int trendRefreshMin = -1;
@@ -456,6 +465,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     /** Extra for {@link #homeIntent}: open All apps on top of Home (holding the Home button). */
     static final String EXTRA_ALL_APPS = "open_all_apps";
+    /** Two quick presses of Home, on a TV without a recent apps screen of its own (1.9.4); and the app they were pressed in. */
+    static final String EXTRA_RECENT = "open_recent", EXTRA_FROM = "from_app";
     /** Sent by the Home button service when the TV wakes: show "Who's watching?" (if that's switched on). */
     static final String EXTRA_WAKE_PICKER = "wake_picker";
 
@@ -662,11 +673,9 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         Updater.check(this, false, (ok, hasNew, ver) -> {
             if (isDestroyed()) return;
             refreshUpdateBadge();
-            if (hasNew) offerUpdateSoon(1500);
         });
         U.MAIN.removeCallbacks(whatsNewCheck);
         U.MAIN.postDelayed(whatsNewCheck, 1200); // after the first frames (and a profile picker that asks on a start)
-        offerUpdateSoon(2500); // a version found earlier, not offered yet: after What's new had its turn
         if (shownProfileRev != Profiles.revision(this) || shownRestoreGen != Backup.restoreGeneration()) {
             // Switched in Settings (or restored from the phone) while Home was away: Settings already said so.
             handleProfileChange(false);
@@ -814,7 +823,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         pressDip(false);
         U.MAIN.removeCallbacks(hereYouAre);
         U.MAIN.removeCallbacks(wakePicker);
-        U.MAIN.removeCallbacks(updateOffer);
         HomeButtonService.noteHomeInFront(this, false);
         stopLivePreview();
         stopDockMove(); // leaving Home ends moving an app
@@ -830,6 +838,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         CrashGuard.homeUp(this, false); // a newer copy of Home already up stays up
         started = false;
         stoppedSinceFront = true; // "here you are" when Home is in front again (1.9.1)
+        recentAskAt = 0; // you went elsewhere (1.9.4)
         if (focusLight != null) focusLight.stop();
         songWatch(); // lets go of the music while Home is away (1.9.0)
         if (vpn != null) vpn.stop();
@@ -853,14 +862,19 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        letGo(Away.onTrim(level, started, Screens.shown(), U.lowRam(this)));
+        letGo(Away.onTrim(level, started, Screens.shown(), smallTv()));
     }
 
     /** A moment after the last of Vesper's screens left the TV (a film is playing, or the screensaver is on). */
     private final Runnable awayCheck = () -> {
         if (started || isDestroyed() || Screens.shown() > 0) return;
-        letGo(Away.whenHidden(U.lowRam(this)));
+        letGo(Away.whenHidden(smallTv()));
     };
+
+    /** Up to about 2 GB: Home lets go of all its pictures behind a film (1.9.4: until then only below 1.6 GB). */
+    private boolean smallTv() {
+        return U.lowRam(this) || U.midRam(this);
+    }
 
     /** Told by Screens when the last of Vesper's screens leaves: a quick trip to an app and back keeps everything. */
     private final Runnable noneShown = () -> {
@@ -972,6 +986,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         U.MAIN.removeCallbacks(restoreReload);
         U.MAIN.removeCallbacks(quietAppsLoad);
         U.MAIN.removeCallbacks(nextBackdrop);
+        U.MAIN.removeCallbacks(recentWait);
         if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(this); // null for a stray copy
     }
 
@@ -1054,8 +1069,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             // Volume, and the music buttons (1.9.0): on to Android, which hands them to the music app; Ambient stays
             if (press == Ambient.GOES_ON) return super.dispatchKeyEvent(e);
             if (press != Ambient.EATEN) {
-                // OK opens the title on screen (1.7.1); any other button only brings Home back
-                final Nuvio.Item open = press == Ambient.OPENS ? wallTitle : null;
+                // OK opens the title on screen (1.7.1), none behind an album cover; any other button only brings Home back
+                final Nuvio.Item open = press == Ambient.OPENS && (ambientCover == null || !ambientCover.seen()) ? wallTitle : null;
                 exitAmbient(true);
                 swallowUp = true;
                 if (open != null) openFromAmbient(open);
@@ -1223,7 +1238,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         int fromLeft = Math.round(locB[0] + (f.getScaleX() - 1f) * f.getPivotX()); // without its zoom, as the cards above
         int under = Glide.firstUnder(lefts, rights, fromLeft, fromLeft + f.getWidth()); // GitHub #14
         if (under >= 0) pick = under;
-        return pick >= 0 && pastSeeAll(cards.get(pick)).requestFocus();
+        return pick >= 0 && cards.get(pick).requestFocus();
     }
 
     /** An Up/Down waiting for its rows' layout ({@link #waitForColumn}): one at a time. */
@@ -1442,6 +1457,13 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             i.removeExtra(EXTRA_ALL_APPS); // once: not again when Home is recreated with this intent
             startActivity(new Intent(this, AllAppsActivity.class));
         }
+        recentAskAt = i.getBooleanExtra(EXTRA_RECENT, false) ? Math.max(1L, SystemClock.elapsedRealtime()) : 0;
+        if (recentAskAt != 0) {
+            i.removeExtra(EXTRA_RECENT);
+            recentFrom = i.getStringExtra(EXTRA_FROM);
+            U.MAIN.removeCallbacks(recentWait);
+            U.MAIN.post(recentWait);
+        }
         if (i.getBooleanExtra(EXTRA_WAKE_PICKER, false)) {
             i.removeExtra(EXTRA_WAKE_PICKER);
             wakeAt = introAt = Math.max(1L, SystemClock.elapsedRealtime()); // shown from onResume, which follows
@@ -1517,6 +1539,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         ambient = false;
         ambientArtToken++;
         ambientPictures.stop(); // a rebuild ends Ambient: a film's picture on its way, or standing in for a late one, too (1.9.0)
+        if (ambientCover != null) ambientCover.stop(0); // and the music is let go of (1.9.4)
         ambientArtShown = false;
         U.MAIN.removeCallbacks(ambientArtTick);
         U.MAIN.removeCallbacks(ambientShiftTick);
@@ -1614,8 +1637,9 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         shelvesOpen = false;
         stage.close();
         stage.order(prefs.getInt(U.P_SHELF_ORDER, 0));
-        if (!ownShelves) stage.lists(new ArrayList<>()); // the ones of before the switch went off: Down stopped at each (1.9.2)
-        cwHas = false; wlHas = false;
+        stage.lists(new ArrayList<>(), new ArrayList<>()); // the ones of before the switch went off: Down stopped at each (1.9.2)
+        cwHas = false; wlHas = false; coHas = false;
+        collections = cinemaDock ? kept.shown : kept.inClassic;
         coRows.clear();
         stackTop = null;
         // the old Home's icons go with it: fillDock and Classic's row set the new ones
@@ -1700,7 +1724,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             @Override public void onSelected(Profiles.Profile profile, boolean changed) {
                 updateAtmospherePause();
                 U.MAIN.postDelayed(whatsNewCheck, 600); // "What's new" waited for the picker
-                offerUpdateSoon(1400); // and so did an update notice
                 if (changed) handleProfileChange(true);
                 // A new profile's Home starts on the spotlight too. After a switch, build() gave focus back to the
                 // top-bar button Android picked when the picker closed, so the first Down only reached More info.
@@ -1721,7 +1744,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             @Override public void onClosed() {
                 updateAtmospherePause();
                 U.MAIN.postDelayed(whatsNewCheck, 600);
-                offerUpdateSoon(1400);
                 if (profileBtn != null && profileBtn.getVisibility() == View.VISIBLE) profileBtn.post(profileBtn::requestFocus);
                 else focusDefault();
             }
@@ -1847,12 +1869,12 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         cap.setBackground(capIdle);
         cap.setElevation(0f);
         // the date in front of the time, a little dimmer and lighter (1.9.1): shown in fitDate, where it fits
-        clockDate = V.text(this, "", 13.5f, 500, U.alpha(V.TEXT, 0.72f));
+        clockDate = V.text(this, "", 13.5f * V.rowText, 500, U.alpha(V.TEXT, 0.72f)); // these three grow with the rows' words (#24)
         clockDate.setSingleLine(true);
         clockDate.setShadowLayer(V.dpf(3), 0, V.dpf(1), 0x80000000);
         clockDate.setVisibility(View.GONE);
         cap.addView(clockDate, lp(U.WRAP, U.WRAP, 0, 0, DATE_GAP, 0));
-        clock = V.text(this, "", 13.5f, 600, V.TEXT);
+        clock = V.text(this, "", 13.5f * V.rowText, 600, V.TEXT);
         clock.setLetterSpacing(0.01f);
         clock.setShadowLayer(V.dpf(3), 0, V.dpf(1), 0x80000000);
         cap.addView(clock);
@@ -1862,8 +1884,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         cap.addView(weatherDivider, lp(V.dp(1), V.dp(12), 10, 0, 9, 0));
         weatherIcon = new WeatherGlyph(this);
         weatherIcon.setVisibility(View.GONE);
-        cap.addView(weatherIcon, lp(V.dp(16), V.dp(16), 0, 0, 5, 0));
-        weatherText = V.text(this, "", 13, 600, V.TEXT);
+        cap.addView(weatherIcon, lp(V.dp(16 * V.rowText), V.dp(16 * V.rowText), 0, 0, 5, 0));
+        weatherText = V.text(this, "", 13 * V.rowText, 600, V.TEXT);
         weatherText.setShadowLayer(V.dpf(3), 0, V.dpf(1), 0x80000000);
         cap.addView(weatherText);
         atmoGreetingDiv = new View(this);
@@ -1974,6 +1996,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         });
         profileBtn.setId(View.generateViewId());
         profileBtn.setOnLongClickListener(v -> { switchProfileHeld(); return true; }); // 1.9.1: a hold switches
+        topBarBtns.add(makeUpdatePill(barH));
+        right.addView(updatePill, lp(U.WRAP, V.dp(barH), 0, 0, 8, 0));
         topBarBtns.add(profileBtn);
         right.addView(profileBtn, lp(V.dp(barH), V.dp(barH), 0, 0, 8, 0));
 
@@ -1983,7 +2007,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         searchBtn.setOnLongClickListener(v -> { startVoiceSearch(); return true; }); // 1.9.1: a hold listens
         topBarBtns.add(searchBtn);
         searchBtn.setId(View.generateViewId());
-        sleepChip.setNextFocusLeftId(sleepChip.getId());
         right.addView(searchBtn, new LinearLayout.LayoutParams(V.dp(barH), V.dp(barH)));
         refreshProfileChip();
         // Always made, shown only where it belongs (1.9.0, GitHub #18): an HDMI input the TV registers later shows it
@@ -2047,8 +2070,12 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     /** dp: the gap between the date and the time. */
     static final float DATE_GAP = 7;
 
-    /** The first of the top bar's buttons that shows: the profile button, else Search. */
+    /** The first of the top bar's buttons that shows: the update pill, the profile button, else Search. */
     private View barFirst() {
+        return updateShown() ? updatePill : barButton();
+    }
+
+    private View barButton() {
         return profileBtn != null && profileBtn.getVisibility() == View.VISIBLE ? profileBtn : searchBtn;
     }
 
@@ -2091,8 +2118,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private void openPillMenu(int focusRow) {
         if (glassMenu == null) return;
         glassMenu.showStaying(Tr.s(R.string.hm_pill_title), pillRows(), focusRow, this::pillPick,
-                // the rows that leave it: the song without Android's access, and Settings itself (the first row under Clock & weather)
-                pick -> openSettingsAt((pick == TopPill.SONG ? SettingsIndex.NOW_PLAYING : SettingsIndex.CLOCK_24H).title()));
+                // the rows that leave it: the song without Android's access, and Settings itself (under Clock & weather)
+                pick -> openSettingsAt(pick == TopPill.SONG ? SettingsIndex.NOW_PLAYING : SettingsIndex.CLOCK_24H));
     }
 
     /** What the rows say now. */
@@ -2133,10 +2160,10 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         return pillRows();
     }
 
-    /** Settings on the page with Clock & weather, the highlight on {@code row} (a row's title). */
-    private void openSettingsAt(String row) {
+    /** Settings on the page {@code setting} is on (Home & ambient's), the highlight on its row. */
+    private void openSettingsAt(SettingsIndex.Def setting) {
         openSettings(new Intent(this, SettingsActivity.class).putExtra(SettingsActivity.EXTRA_PAGE, "layout")
-                .putExtra(SettingsActivity.EXTRA_ROW, row));
+                .putExtra(SettingsActivity.EXTRA_ROW, setting.id));
     }
 
     /** The date's width in the pill, its gap included (measured also while it's hidden). */
@@ -2285,7 +2312,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         if (ambientSong != null) {
             // a long title gives way, so the artist still shows: "Instant Crush (feat. Jul…  ·  Daft Punk, …"
             ambientSong.setText(has ? NowPlaying.fit(songTitle, songArtist, ambientSong.getMaxWidth() - V.dp(2), ambientSong.getPaint()::measureText) : "");
-            ambientSong.setVisibility(has ? View.VISIBLE : View.GONE);
+            ambientSong.setVisibility(has && !coverUp() ? View.VISIBLE : View.GONE); // the album cover has it under it (1.9.4)
         }
     }
 
@@ -2335,7 +2362,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 noteInput(); // Ambient counts from now
                 updateAtmospherePause();
                 backFromWhatsNew(at == null ? null : returnTarget(at, row, tag, index));
-                offerUpdateSoon(800);
             }
             @Override public FrameLayout lineOn() { return ui; } // it fades with it, for Ambient and Settings
         });
@@ -2490,11 +2516,11 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 CrashGuard.bootId(this), now);
     }
 
-    /** The welcome has lifted: "Who's watching?" if this TV asks, else What's new (and an update notice) may come. */
+    /** The welcome has lifted: "Who's watching?" if this TV asks, else What's new may come. */
     private void introGone() {
         intro = null;
         restUnderIntro(false);
-        noteInput(); // it was just in front: no art frame straight away, and the update notice waits a moment
+        noteInput(); // it was just in front: no art frame straight away
         updateAtmospherePause();
         if (!resumed || isFinishing() || isDestroyed()) {
             keepWakeForLater(); // Home is away: who's watching is asked when it's back
@@ -2504,57 +2530,85 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         if (!askWhosWatching()) {
             U.MAIN.removeCallbacks(whatsNewCheck);
             U.MAIN.postDelayed(whatsNewCheck, 500);
-            offerUpdateSoon(1300);
         }
     }
 
-    private final Runnable updateOffer = this::maybeOfferUpdate;
+    // ------------------------------------------------------------------ a newer Vesper is out (1.9.4)
 
-    private void offerUpdateSoon(long delayMs) {
-        U.MAIN.removeCallbacks(updateOffer);
-        U.MAIN.postDelayed(updateOffer, delayMs);
+    /** "1.9.4 is out", a small pill at the front of the top bar's buttons; gone after Later, until the version after. */
+    private LinearLayout updatePill;
+    private TextView updatePillText;
+    private ImageView updateStar; // follows the artwork, as the stars in the dock do
+
+    private View makeUpdatePill(float barH) {
+        updatePill = U.row(this);
+        updatePill.setId(View.generateViewId());
+        updatePill.setFocusable(true);
+        updatePill.setFocusableInTouchMode(true);
+        updatePill.setGravity(Gravity.CENTER_VERTICAL);
+        updatePill.setPadding(V.dp(10), 0, V.dp(13), 0);
+        final Glass.Panel glass = new Glass.Panel(updatePill, V.dp(barH / 2f) / U.k, TOP_GLASS, 14);
+        glass.setEdge(TOP_BAR_EDGE);
+        final Drawable idle = Finish.onPicture(updatePill, V.dpf(barH / 2f), false, glass);
+        updatePill.setBackground(idle);
+        updatePill.setOnFocusChangeListener((v, has) -> {
+            updatePill.setBackground(has ? focusGlass(updatePill, V.dpf(barH / 2f)) : idle);
+            updatePill.animate().scaleX(cardZoom(updatePill, has)).scaleY(cardZoom(updatePill, has)).setDuration(focusMs()).start();
+            lightFocus(updatePill, has, -1f);
+            topBarFocus(has);
+        });
+        updatePill.setOnClickListener(v -> openUpdateMenu());
+        updatePill.setOnLongClickListener(v -> { openUpdateMenu(); return true; });
+        updateStar = new ImageView(this);
+        updateStar.setImageDrawable(Glyphs.star(V.dp(11), V.cinemaAccent()));
+        updatePill.addView(updateStar, lp(V.dp(11), V.dp(11), 0, 0, 6, 0));
+        updatePillText = V.text(this, "", 12.5f, 600, V.TEXT);
+        updatePillText.setSingleLine(true);
+        updatePillText.setShadowLayer(V.dpf(3), 0, V.dpf(1), 0x80000000);
+        updatePill.addView(updatePillText);
+        updatePill.setVisibility(View.GONE);
+        return updatePill;
+    }
+
+    private boolean updateShown() {
+        return updatePill != null && updatePill.getVisibility() == View.VISIBLE;
     }
 
     /**
-     * A newer Vesper is out (1.6.0): Home offers it once per version, when Home is in front with nothing else open
-     * (the welcome, the picker and What's new go first). Later keeps the dot on the Settings button and the row in
-     * Settings › Backup &amp; updates; Install now opens that row and starts the one-click update there.
+     * The pill as things are now. It never takes the highlight; when it goes while it has it (Later, or GitHub took the
+     * release back), the button after it does.
      */
-    private void maybeOfferUpdate() {
-        if (!resumed || isFinishing() || isDestroyed() || ambient || settingsOver || wakeAt != 0 || sheetOpen() || glassMenu == null) return;
+    private void refreshUpdatePill() {
+        if (updatePill == null) return;
         final String latest = Updater.latestRelease(this);
-        if (!Updater.Meta.offerDue(prefs.getBoolean(U.P_AUTO_UPD_CHECK, true), Updater.currentVersion(this), latest,
-                Updater.offered(this))) return;
-        long wait = Updater.Meta.offerWait(SystemClock.elapsedRealtime() - lastKeyAt, OFFER_QUIET_MS);
-        if (wait > 0) { // someone is pressing buttons: an OK meant for a card mustn't land on Install now
-            offerUpdateSoon(wait);
-            return;
-        }
-        if (!hasWindowFocus()) { // something of Android's is over Home (or Home is still coming to the front)
-            offerUpdateSoon(2000);
-            return;
-        }
-        if (!whatsNewChecked && WhatsNew.due(this)) { // What's new goes first (1.9.1)
-            maybeOfferWhatsNew();
-            offerUpdateSoon(2000);
-            return;
-        }
-        // Later has the focus, and a press that began before the notice could be seen picks nothing (Codex, RC4)
-        // Offered once it's there to see (also when Home is left while it's open): not when it goes before it has faded in
-        glassMenu.offer(Tr.s(R.string.hm_update_title, latest), Tr.s(R.string.hm_update_text),
-                new String[] {Tr.s(R.string.upd_install_now_button), Tr.s(R.string.later)}, 1,
-                () -> Updater.markOffered(this, latest), which -> {
+        boolean show = Updater.Meta.offerDue(prefs.getBoolean(U.P_AUTO_UPD_CHECK, true), Updater.currentVersion(this), latest, Updater.offered(this));
+        if (show) {
+            updatePillText.setText(Tr.s(R.string.hm_update_pill, latest));
+            updatePill.setContentDescription(Tr.s(R.string.hm_update_title, latest));
+        } else if (updatePill.hasFocus()) barButton().requestFocus();
+        updatePill.setVisibility(show ? View.VISIBLE : View.GONE);
+        linkBar();
+    }
+
+    /**
+     * OK on the pill: Install now starts the one-click update in Settings; Later puts this version off. The dot on
+     * the Settings button and the row in Settings › Backup &amp; updates stay.
+     */
+    private void openUpdateMenu() {
+        if (glassMenu == null) return;
+        final String latest = Updater.latestRelease(this);
+        glassMenu.showBeside(Tr.s(R.string.hm_update_title, latest), Tr.s(R.string.hm_update_text),
+                new String[] {Tr.s(R.string.upd_install_now_button), Tr.s(R.string.later)}, which -> {
                     if (which == 0) {
                         Intent i = new Intent(this, SettingsActivity.class);
                         i.putExtra(SettingsActivity.EXTRA_INSTALL_UPDATE, Updater.issueInstallTicket()); // only Home's Install now starts it
                         openSettings(i);
+                    } else {
+                        Updater.markOffered(this, latest);
+                        refreshUpdateBadge();
                     }
                 });
     }
-
-    /** The update notice waits until the remote has been still this long. */
-    static final long OFFER_QUIET_MS = 4000;
-
 
     /**
      * Home is going away (the TV sleeps, another app comes up, Home is rebuilt): the welcome goes at once, without
@@ -2615,17 +2669,18 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             Profiles.Profile active = Profiles.active(this);
             profileAvatarView.bind(this, active);
             profileBtn.setContentDescription(Tr.s(R.string.hm_profile_desc, active == null ? "" : active.name));
-            profileBtn.setNextFocusLeftId(sleepChip != null && sleepChip.getVisibility() == View.VISIBLE ? sleepChip.getId() : profileBtn.getId());
-            if (searchBtn != null) {
-                profileBtn.setNextFocusRightId(searchBtn.getId());
-                searchBtn.setNextFocusLeftId(profileBtn.getId());
-            }
-            if (sleepChip != null) sleepChip.setNextFocusRightId(profileBtn.getId());
-        } else {
-            if (searchBtn != null) {
-                searchBtn.setNextFocusLeftId(sleepChip != null && sleepChip.getVisibility() == View.VISIBLE ? sleepChip.getId() : searchBtn.getId());
-                if (sleepChip != null) sleepChip.setNextFocusRightId(searchBtn.getId());
-            }
+        }
+        linkBar();
+    }
+
+    /** Left and Right along the top bar, from the sleep chip to Search: each to the next one that shows, Left on the first stays. */
+    private void linkBar() {
+        View before = null;
+        for (View v : new View[] {sleepChip, updatePill, profileBtn, searchBtn}) {
+            if (v == null || v.getVisibility() != View.VISIBLE) continue;
+            v.setNextFocusLeftId((before == null ? v : before).getId());
+            if (before != null) before.setNextFocusRightId(v.getId());
+            before = v;
         }
     }
 
@@ -2747,6 +2802,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         boolean show = prefs != null && prefs.getBoolean(U.P_AUTO_UPD_CHECK, true) && Updater.hasUpdate(this);
         settingsUpdateDot.setBackground(V.shape(V.cinemaAccent(), 3.5f, 0xCC0A0D14));
         settingsUpdateDot.setVisibility(show ? View.VISIBLE : View.GONE);
+        refreshUpdatePill();
     }
 
     private void refreshSettingsButtonIcon() {
@@ -3418,6 +3474,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         if (allStar != null) allStar.setAccentColor(liveSetColour()); // the star follows the artwork (1.9.1)
         if (liveSet != null) liveSet.setAccentColor(liveSetColour());
         if (classicStar != null) classicStar.setAccentColor(classicStarColour(classicAll != null && classicAll.isFocused()));
+        if (updateStar != null) updateStar.setImageDrawable(Glyphs.star(V.dp(11), V.cinemaAccent()));
         updateSpotDots();
         if (spotBtn != null) styleSpotBtn(spotBtn.hasFocus());
     }
@@ -3539,11 +3596,17 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         LinearLayout h = U.row(this);
         h.setGravity(Gravity.BOTTOM);
         h.setPadding(V.px(EDGE), 0, V.px(EDGE), 0);
-        h.addView(V.caps(this, title, 9.5f, U.alpha(V.TEXT, 0.85f)));
-        TextView extra = V.text(this, "", EXTRA_SP, 500, U.alpha(V.TEXT, EXTRA_ALPHA));
+        h.addView(V.caps(this, title, 9.5f * V.rowText, U.alpha(V.TEXT, 0.85f)));
+        TextView extra = V.text(this, "", V.row(EXTRA_SP), 500, U.alpha(V.TEXT, EXTRA_ALPHA));
         h.addView(extra, lp(U.WRAP, U.WRAP, 9, 0, 0, 0));
-        block.addView(h);
+        block.addView(h, U.llp(U.MATCH, U.WRAP, 0, 0, 0, 0));
+        growUp(h, extra);
         return extra;
+    }
+
+    /** Larger words in Classic (1.9.4): a heading takes what it grows from the gap above it, so the film's title keeps its room. */
+    private static void growUp(View heading, TextView words) {
+        ((ViewGroup.MarginLayoutParams) heading.getLayoutParams()).topMargin = -Math.round(words.getLineHeight() * (1 - 1 / V.rowText));
     }
 
     // ------------------------------------------------------------------ shelf grid
@@ -3716,11 +3779,12 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         LinearLayout h = U.row(this);
         h.setGravity(Gravity.BOTTOM);
         h.setPadding(V.px(EDGE), 0, V.px(EDGE), 0);
-        cwName = V.caps(this, continueName(), 9.5f, U.alpha(V.TEXT, 0.85f));
+        cwName = V.caps(this, continueName(), 9.5f * V.rowText, U.alpha(V.TEXT, 0.85f));
         h.addView(cwName);
-        cwCount = V.text(this, "", EXTRA_SP, 500, U.alpha(V.TEXT, EXTRA_ALPHA));
+        cwCount = V.text(this, "", V.row(EXTRA_SP), 500, U.alpha(V.TEXT, EXTRA_ALPHA));
         h.addView(cwCount, lp(U.WRAP, U.WRAP, 9, 0, 0, 0));
-        cwBlock.addView(h);
+        cwBlock.addView(h, U.llp(U.MATCH, U.WRAP, 0, 0, 0, 0));
+        growUp(h, cwCount);
         cwHead = h;
         cwRow = row(cwBlock, SHELF_GAP, 0);
         cwTail = space(8);
@@ -3770,6 +3834,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private void buildShelves(LinearLayout col) {
         boolean appsFirst = prefs.getBoolean(U.P_APPS_FIRST, true);
         for (int shelf : stage.order()) {
+            if (shelf == ShelfStage.COLLECTIONS) continue; // over the dock buildCollections', in Classic in the services' place
             if (shelf == ShelfStage.CONTINUE) buildContinue(col);
             else if (shelf == ShelfStage.WATCHLIST) buildWatchlist(col);
             else if (cinemaDock) buildServices(col);
@@ -3781,11 +3846,17 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 if (appsFirst) buildServices(col);
                 else buildApps(col);
             }
-            if (shelf == ShelfStage.SERVICES && stage.order()[2] != shelf) { // room for the shelf under it, gone with an empty row
+            if (shelf == ShelfStage.SERVICES && !lastShelf(shelf)) { // room for the shelf under it, gone with an empty row
                 svcTail = space(8);
                 (cinemaDock || appsFirst ? svcBlock : col).addView(svcTail);
             }
         }
+    }
+
+    /** Whether no other shelf comes below this one; your collections are one only over the Cinema Dock. */
+    private boolean lastShelf(int shelf) {
+        for (int other : stage.order()) if (stage.below(other, shelf) && (cinemaDock || other != ShelfStage.COLLECTIONS)) return false;
+        return true;
     }
 
     private void buildApps(LinearLayout col) {
@@ -3919,24 +3990,26 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         shelvesBox.addView(shelfCue, lp(U.MATCH, U.WRAP, 120, 6, 120, 0));
     }
 
-    /** All the dock's shelves at once: a row for each of your collections (1.9.2), right after your lists. */
+    /** All the dock's shelves at once: a row for each of your collections (1.9.2), where your order has them. */
     private void buildCollections() {
+        int at = 0;
+        for (int shelf : stage.order()) if (stage.below(ShelfStage.COLLECTIONS, shelf)) at = shelvesBox.indexOfChild(shelfBlock(shelf)) + 1;
         for (Folders.Shelf s : collections) {
             LinearLayout block = U.col(this);
             header(block, s.title);
             oneLine((TextView) ((ViewGroup) block.getChildAt(0)).getChildAt(0));
-            coRows.add(row(block, SHELF_GAP, CARD_PAD)); // so its own place after your lists is how many there are now
+            coRows.add(row(block, SHELF_GAP, CARD_PAD));
             block.addView(space(3)); // as under the Watchlist here
             block.measure(0, 0);
             stackHigh = block.getMeasuredHeight() + tileH() + 2 * V.dp(CARD_PAD); // with its cards
             block.setVisibility(View.GONE);
-            shelvesBox.addView(block, shelvesBox.indexOfChild(wlBlock) + coRows.size(), new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
+            shelvesBox.addView(block, at++, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
         }
     }
 
-    /** Which shelves have something in them, by ShelfStage's names; your collections go with your lists. */
+    /** Which shelves have something in them, by ShelfStage's names. */
     private boolean[] filledShelves() {
-        return new boolean[] {cwHas, wlHas || !coRows.isEmpty(), svcRow != null && svcRow.getChildCount() > 0};
+        return new boolean[] {cwHas, wlHas, svcRow != null && svcRow.getChildCount() > 0, coHas || !coRows.isEmpty()};
     }
 
     /** Every row with something in it, top to bottom, on screen or waiting its turn (1.9.2). */
@@ -3959,8 +4032,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private List<LinearLayout> shelfRows() {
         List<LinearLayout> out = new ArrayList<>();
         for (int shelf : stage.order()) {
-            if (shelfRow(shelf) != null) out.add(shelfRow(shelf));
-            if (shelf == ShelfStage.WATCHLIST) out.addAll(coRows);
+            if (shelf == ShelfStage.COLLECTIONS) out.addAll(coRows);
+            else if (shelfRow(shelf) != null) out.add(shelfRow(shelf));
         }
         return out;
     }
@@ -3986,11 +4059,16 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     /** What a row of cards sits in, its heading included. */
     private static View blockOf(LinearLayout row) { return (View) row.getParent().getParent(); }
 
+    /** Whether your collections take turns with your lists in one row: with one shelf at a time over the Cinema Dock. */
+    private boolean sharedRow() { return cinemaDock && !allShelves; }
+
     private LinearLayout shelfRow(int shelf) {
+        if (shelf == ShelfStage.COLLECTIONS) return sharedRow() ? wlRow : null;
         return shelf == ShelfStage.CONTINUE ? cwRow : shelf == ShelfStage.WATCHLIST ? wlRow : shelf == ShelfStage.SERVICES ? svcRow : null;
     }
 
     private LinearLayout shelfBlock(int shelf) {
+        if (shelf == ShelfStage.COLLECTIONS) return sharedRow() ? wlBlock : null;
         return shelf == ShelfStage.CONTINUE ? cwBlock : shelf == ShelfStage.WATCHLIST ? wlBlock : shelf == ShelfStage.SERVICES ? svcBlock : null;
     }
 
@@ -4004,21 +4082,13 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             if (row == null) return null;
             List<String> tags = new ArrayList<>();
             List<View> cards = focusableCards(row, tags);
-            int i = stage.card(tags, WL_SWITCH, SEE_ALL);
+            int i = stage.card(tags, WL_SWITCH);
             return i < 0 ? null : cards.get(i);
         }
         List<LinearLayout> shelves = visibleShelves();
         if (shelves.isEmpty()) return null;
         LinearLayout top = shelves.get(0);
-        return top.getChildAt(leads(top));
-    }
-
-    /** Where Up or Down goes instead of to {@code card}: never to See all at the start of a row, but to its first title (1.9.3). */
-    static View pastSeeAll(View card) {
-        if (!SEE_ALL.equals(card.getTag()) || !(card.getParent() instanceof ViewGroup)) return card;
-        ViewGroup row = (ViewGroup) card.getParent();
-        int n = leads(row);
-        return row.indexOfChild(card) < n ? row.getChildAt(n) : card;
+        return top.getChildAt(top.getChildCount() > 1 && WL_SWITCH.equals(top.getChildAt(0).getTag()) ? 1 : 0); // as stage.card
     }
 
     /** How many cards stand before a row's first title: the list switch, and See all when it's at the start (1.9.3). */
@@ -4143,12 +4213,12 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     }
 
     /**
-     * Each list on its own shelf (1.9.2): the row is filled with the list that's to be on screen, if it holds another
-     * one; true when it was. Only between two lists, and once more after you left from the last one: next to another
-     * shelf the row already holds the list you come to.
+     * Each list on its own shelf (1.9.2), and your collections: the row is filled with the one that's to be on screen, if
+     * it holds another; true when it was. Between two of them, and after another shelf when the row waits with the one on
+     * its other side: it holds what's next going down.
      */
     private boolean bringList() {
-        if (stage.open() != ShelfStage.WATCHLIST || stage.list() == null || stage.list().equals(rowShelf())) return false;
+        if (!ShelfStage.shared(stage.open()) || stage.list() == null || stage.list().equals(rowShelf())) return false;
         HeldFocus held = holdFocus(cwRow, svcRow); // the shelf you come from goes out of sight in the refill
         try {
             takeWaitingLists();
@@ -4189,18 +4259,20 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             return;
         }
         boolean[] filled = filledShelves();
-        for (int i = 0; i < filled.length; i++) {
+        for (int i : new int[] {ShelfStage.CONTINUE, ShelfStage.WATCHLIST, ShelfStage.SERVICES}) {
             View block = shelfBlock(i);
+            boolean both = i == ShelfStage.WATCHLIST && sharedRow(); // your collections' too
             // Classic's services row is always there, unless you switched it off (1.9.2)
-            boolean has = filled[i] || (!cinemaDock && i == ShelfStage.SERVICES && prefs.getBoolean(U.P_SERVICES, true));
-            int want = !has ? View.GONE : !cinemaDock || i == stage.open() ? View.VISIBLE : View.INVISIBLE;
+            boolean has = filled[i] || both && filled[ShelfStage.COLLECTIONS] || (!cinemaDock && i == ShelfStage.SERVICES && prefs.getBoolean(U.P_SERVICES, true));
+            boolean on = !cinemaDock || i == stage.open() || both && stage.open() == ShelfStage.COLLECTIONS;
+            int want = !has ? View.GONE : on ? View.VISIBLE : View.INVISIBLE;
             if (block.getVisibility() != want) block.setVisibility(want);
         }
         if (shelfCue != null) {
             String list = stage.listBelow(filled); // the next one with a shelf of its own (1.9.2)
-            int next = list != null ? ShelfStage.WATCHLIST : stage.next(filled, stage.open(), true);
-            shelfCue.setVisibility(next == ShelfStage.DOCK ? View.INVISIBLE : View.VISIBLE);
-            if (next != ShelfStage.DOCK) shelfCue.setText("\u2193  " + (list != null ? sideName(list) : rowName(shelfRow(next))));
+            LinearLayout next = shelfRow(stage.next(filled, stage.open(), true));
+            shelfCue.setVisibility(list == null && next == null ? View.INVISIBLE : View.VISIBLE);
+            if (list != null || next != null) shelfCue.setText("\u2193  " + (list != null ? sideName(list) : rowName(next)));
         }
     }
 
@@ -4273,7 +4345,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             menuTurn = stage.turn();
             return;
         }
-        // whichever menu it was (its own, or the update notice that came up over it), and however it went: the pill at
+        // whichever menu it was (its own, or another that took its place), and however it went: the pill at
         // the top left lets go, unless the highlight came back to it or a menu opened again
         U.MAIN.post(() -> {
             if (songCap != null && !songCap.hasFocus() && !glassMenu.isOpen()) pillLetGo(songCap);
@@ -4381,7 +4453,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         if (!allShelves || hero == null) return;
         boolean compact = heroCompact();
         setSpace(hero, compact ? 112 : 180);
-        setSpace(heroGap, !compact ? 18 : stage.order()[0] == ShelfStage.CONTINUE ? 6 : 12); // another row on top starts with its name
+        int top = stage.order()[stage.order()[0] == ShelfStage.COLLECTIONS && coRows.isEmpty() ? 1 : 0];
+        setSpace(heroGap, !compact ? 18 : top == ShelfStage.CONTINUE ? 6 : 12); // another row on top starts with its name
         boolean trend = displayedHeroKey instanceof String && ((String) displayedHeroKey).startsWith("trend:");
         if (heroLogo != null) heroLogo.setMaxHeight(V.dp(V.still(heroLogoMax(trend))));
         if (heroTitle != null) sizeHeroTitle(heroTitle.getText());
@@ -4510,7 +4583,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         for (int shelf : stage.order()) {
             if (!filled[shelf]) continue;
             names.add(shelf == ShelfStage.CONTINUE ? continueName() : shelf == ShelfStage.SERVICES ? Tr.s(R.string.hm_services_short)
-                    : !wlHas ? collections.get(0).title : sideName(stage.firstList() != null ? stage.firstList() : wlSide));
+                    : shelf == ShelfStage.COLLECTIONS ? collections.get(0).title : sideName(stage.firstList() != null ? stage.firstList() : wlSide));
         }
         dockCaption.setTextColor(U.alpha(V.TEXT, has ? 0.90f : 0.78f));
         if (names.isEmpty()) dockCaption.setText(has ? focusedName : ""); // nothing below the dock
@@ -4648,7 +4721,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             }
             p.addView(thumb, new LinearLayout.LayoutParams(V.dp(66), V.dp(42)));
             LinearLayout tx = U.col(this);
-            TextView t = V.text(this, it.title, 12, 700, V.TEXT);
+            TextView t = V.text(this, it.title, V.row(12), 700, V.TEXT);
             t.setShadowLayer(V.dpf(4), 0, V.dpf(1), 0xB3000000);
             V.ellipsize(t);
             String sub = !TextUtils.isEmpty(it.episode) ? it.episode : remainingLine(it);
@@ -4656,7 +4729,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 sub = "series".equals(it.type) ? Tr.s(R.string.one_series) : Tr.s(R.string.film);
                 if (!TextUtils.isEmpty(it.year)) sub += " \u00b7 " + it.year;
             }
-            TextView s = V.dim(V.text(this, sub == null ? Tr.s(R.string.hm_movie) : sub, 9.5f, 500, V.TEXT), 0.85f);
+            TextView s = V.dim(V.text(this, sub == null ? Tr.s(R.string.hm_movie) : sub, V.row(9.5f), 500, V.TEXT), 0.85f);
             s.setShadowLayer(V.dpf(4), 0, V.dpf(1), 0xB3000000);
             V.ellipsize(s);
             // Equal-width cards keep the shelf calm: a cut-off title ends in "…" and scrolls while focused.
@@ -4805,7 +4878,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         scrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] {0xCC06080E, 0x0006080E}));
         t.addView(scrim, U.flp(U.MATCH, V.dp(30), Gravity.BOTTOM));
         String cap = !TextUtils.isEmpty(it.year) ? it.title + " \u00b7 " + it.year : it.title;
-        final TextView name = V.text(this, cap, 9.5f, 700, V.TEXT);
+        final TextView name = V.text(this, cap, V.row(9.5f), 700, V.TEXT);
         if (name.getPaint().measureText(cap) > tw - V.dp(14)) name.setText(it.title); // no half a year ("Dune: Part Two · 20…")
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
@@ -4924,14 +4997,22 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     }
 
     /**
-     * The shelves the Watchlist row stands for, top to bottom: your lists ({@code sides}), each its own or shared by the
-     * switch, then your collections. Those only with one shelf at a time over the Cinema Dock: with all of them at once
-     * they have rows of their own ({@link #buildCollections}). None: one shared shelf, as before 1.9.2.
+     * The shelves your lists have ({@code sides}), top to bottom: each its own, or one shared by the switch, which needs a
+     * name only next to your collections. None: one shared shelf, as before 1.9.2.
      */
     static List<String> listShelves(List<String> sides, boolean own, int collections) {
         List<String> out = new ArrayList<>();
         if (own) out.addAll(sides);
         else if (collections > 0 && !sides.isEmpty()) out.add(SIDE_MIX);
+        return out;
+    }
+
+    /**
+     * The shelves your collections have in the Watchlist's row: with one shelf at a time over the Cinema Dock. With all of
+     * them at once they have rows of their own ({@link #buildCollections}), and in Classic one has the services' ({@link #fillServices}).
+     */
+    static List<String> collectionShelves(int collections) {
+        List<String> out = new ArrayList<>();
         for (int i = 0; i < collections; i++) out.add(SIDE_CO + i);
         return out;
     }
@@ -4940,23 +5021,31 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private void loadCollections() {
         final int load = ++collectionLoads;
         if (!Folders.any(this)) {
-            showCollections(new ArrayList<>());
+            showCollections(new Folders.Kept());
             return;
         }
         final Context app = getApplicationContext();
         U.IO.execute(() -> {
-            final List<Folders.Shelf> now = Folders.load(app).shown;
+            final Folders.Kept now = Folders.load(app);
             U.MAIN.post(() -> { if (load == collectionLoads && !isDestroyed()) showCollections(now); });
         });
     }
 
-    private void showCollections(List<Folders.Shelf> now) {
+    private void showCollections(Folders.Kept all) {
+        kept = all;
+        final List<Folders.Shelf> now = cinemaDock ? all.shown : all.inClassic;
         if (now == collections || now.isEmpty() && collections.isEmpty()) return; // Folders.load gives the same ones again
         if (allShelves) {
             stackCollections(now);
             return;
         }
         collections = now;
+        if (!cinemaDock) { // in the services' place (1.9.4)
+            if (svcRow == null) return;
+            refillKeepingFocus(svcRow, this::fillServices);
+            V.unclip(svcRow);
+            return;
+        }
         fillWatchlist();
         if (wlRow != null) V.unclip(wlRow);
     }
@@ -4971,6 +5060,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             coRows.clear();
             collections = now;
             buildCollections();
+            syncDockHero(); // one more on top, or one less
             if (held != null && !coRows.isEmpty()) held = new HeldFocus(coRows.get(Math.min(at, coRows.size() - 1)), held.tag, held.at, held.scrollX);
             shelvesChanged();
             refreshDockCaption();
@@ -5049,11 +5139,12 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 if (l != null && !l.isEmpty()) sides.add(SIDE_AO + h.key);
             }
             if (!games.isEmpty()) sides.add(SIDE_GAMES); // 1.9.3
-            final List<String> shelves = listShelves(sides, ownShelves, cinemaDock && !allShelves ? collections.size() : 0);
-            stage.lists(shelves);
-            if (sides.isEmpty() && shelves.isEmpty()) {
+            final int cos = sharedRow() ? collections.size() : 0;
+            stage.lists(listShelves(sides, ownShelves, cos), collectionShelves(cos));
+            wlHas = !sides.isEmpty();
+            coHas = cos > 0;
+            if (!wlHas && !coHas) {
                 wlSide = mixSide = SIDE_WL;
-                wlHas = false;
                 shelvesChanged();
                 syncClassicStack();
                 refreshDockCaption();
@@ -5077,7 +5168,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             wlSide = shelf == null || SIDE_MIX.equals(shelf) ? mixSide : shelf;
             final Addons.HomeList aoList = aoListOf(wlSide);
             final Folders.Shelf collection = collectionOf(wlSide); // 1.9.2: null on your lists
-            wlHas = true;
             shelvesChanged();
             syncClassicStack();
             if (wlTitle != null) wlTitle.setText(sideName(wlSide));
@@ -5112,13 +5202,13 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 }
             } else if (aoList != null) {
                 final boolean seeAllFirst = prefs.getBoolean(U.P_SEE_ALL_FIRST, false);
-                if (seeAllFirst && seeAllOn(aoList)) addToRow(wlRow, makeSeeAll(aoList)); // before the titles (1.9.3)
+                if (seeAllFirst && seeAllOn(aoList)) addToRow(wlRow, makeSeeAll(aoList, aoItems.get(aoList.key).get(0))); // before the titles (1.9.3)
                 for (final Nuvio.Item it : aoItems.get(aoList.key)) {
                     FrameLayout wrap = makeTitleCard(it, aoList.name, 0f, () -> showAddonItemMenu(it), this::applyFyPendingOnLeave);
                     wrap.setTag("ao:" + aoItemKey(it));
                     addToRow(wlRow, wrap);
                 }
-                if (!seeAllFirst && seeAllOn(aoList)) addToRow(wlRow, makeSeeAll(aoList)); // the row's last card (1.9.1)
+                if (!seeAllFirst && seeAllOn(aoList)) addToRow(wlRow, makeSeeAll(aoList, null)); // the row's last card (1.9.1)
             } else {
                 for (final Nuvio.Item it : saved) {
                     final Nuvio.Item cwInit = findInContinue(it);
@@ -5141,7 +5231,9 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 if (target == null && wlRow.getChildCount() > 0) {
                     target = wlRow.getChildAt(Math.max(0, Math.min(focusIdx, wlRow.getChildCount() - 1)));
                 }
-                if (target != null && held != null && target.requestFocus()) {
+                if (target != null && target.getParent() != wlRow) { // the last list went, and what's below isn't in this row (1.9.4)
+                    if (held == null || !target.requestFocus()) focusSoon(target);
+                } else if (target != null && held != null && target.requestFocus()) {
                     // back at once; the row's scroll follows once the new cards are laid out
                     if (scroll != null) scroll.restoreFocusAfterRefresh(target, other ? AnchoredRow.AT_CARD : WL_SWITCH.equals(focusTag) ? 0 : scrollX, target::isFocused);
                 } else if (target != null && scroll != null) {
@@ -5264,7 +5356,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         V.round(t, 11);
         final GradientDrawable bg = V.shape(SVC_FILL, 11, V.HAIRLINE);
         t.setBackground(bg);
-        final TextView name = V.text(this, title, 12, 800, V.TEXT);
+        final TextView name = V.text(this, title, V.row(12), 800, V.TEXT);
         name.setGravity(Gravity.CENTER);
         name.setMaxLines(2);
         name.setEllipsize(TextUtils.TruncateAt.END);
@@ -5330,14 +5422,17 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 : SIDE_GAMES.equals(toSide) ? Glyphs.ball(ic, V.accent()) : SIDE_WL.equals(toSide) ? Glyphs.bookmark(ic, V.accent()) : Glyphs.poster(ic, V.accent()));
         t.addView(icon, new LinearLayout.LayoutParams(U.WRAP, ic));
         final String name = sideName(toSide);
-        TextView label = V.text(this, name, 10.5f, 700, V.TEXT);
+        TextView label = V.text(this, name, V.row(10.5f), 700, V.TEXT);
         label.setGravity(Gravity.CENTER);
         // an add-on list's name can be long: two lines, then "…"
         label.setMaxLines(2);
         label.setEllipsize(TextUtils.TruncateAt.END);
         t.addView(label, lp(U.WRAP, U.WRAP, 0, 5, 0, 0));
-        if (label.getPaint().measureText(name) > tw - V.dp(12)) icon.setVisibility(View.GONE); // two lines and the hint fill the card (1.9.2)
-        TextView hint = V.text(this, Tr.s(R.string.hm_ok_switch), 8.5f, 600, U.alpha(V.TEXT, EXTRA_ALPHA));
+        if (label.getPaint().measureText(name) > tw - V.dp(12)) { // two lines and the hint fill the card (1.9.2)
+            icon.setVisibility(View.GONE);
+            ((ViewGroup.MarginLayoutParams) label.getLayoutParams()).topMargin = 0; // in the middle, without the icon's gap (1.9.4)
+        }
+        TextView hint = V.text(this, Tr.s(R.string.hm_ok_switch), V.row(8.5f), 600, U.alpha(V.TEXT, EXTRA_ALPHA));
         V.ellipsize(hint);
         hint.setTextScaleX(V.narrower(hint.getPaint().measureText(hint.getText().toString()), tw - V.dp(12))); // a longer language (1.9.2)
         t.addView(hint, lp(U.WRAP, U.WRAP, 0, 2, 0, 0));
@@ -5380,7 +5475,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
      * the whole list as a poster grid (the service page, given the list instead of a service). Its tag keeps the
      * highlight on it through a refill of the row; Right on it stays put, as at any row's end.
      */
-    private FrameLayout makeSeeAll(final Addons.HomeList h) {
+    private FrameLayout makeSeeAll(final Addons.HomeList h, final Nuvio.Item first) {
         int tw = tileW(), th = tileH(), pad = V.dp(CARD_PAD);
         final FrameLayout wrap = new FrameLayout(this);
         wrap.setFocusable(true);
@@ -5390,7 +5485,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         wrap.setTag(SEE_ALL);
         wrap.setLayoutParams(new LinearLayout.LayoutParams(tw + pad * 2, th + pad * 2));
 
-        wrap.addView(seeAllFace(this, 11), new FrameLayout.LayoutParams(tw, th, Gravity.CENTER));
+        wrap.addView(seeAllFace(this, 11, V.row(10.5f)), new FrameLayout.LayoutParams(tw, th, Gravity.CENTER));
 
         final View ring = new View(this);
         ring.setBackground(new EdgeRing(V.dpf(14), pad));
@@ -5402,6 +5497,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             wrap.animate().scaleX(cardZoom(wrap, has)).scaleY(cardZoom(wrap, has))
                     .setDuration(focusMs()).setInterpolator(new DecelerateInterpolator()).start();
             if (!glideFocus(wrap, has)) ring.animate().alpha(has ? 1f : 0f).setDuration(focusMs()).start();
+            if (has && first != null) showItem(first, h.name); // the row starts here (1.9.4), so with its first title behind it
             if (!has) applyFyPendingOnLeave(); // newer lists waiting for the row: once the highlight leaves it
         });
         wrap.setOnClickListener(v -> openSeeAll(h));
@@ -5409,7 +5505,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     }
 
     /** What a See all card shows: a grid of posters and the words. Also at the end of a streaming page's rows (1.9.2). */
-    static View seeAllFace(Context c, float corner) {
+    static View seeAllFace(Context c, float corner, float sp) {
         LinearLayout t = U.col(c);
         t.setGravity(Gravity.CENTER);
         t.setPadding(V.dp(6), 0, V.dp(6), 0);
@@ -5420,7 +5516,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         icon.setImageDrawable(grid);
         // its own width: a glyph has no size of its own, and an ImageView that wraps one is a pixel wide
         t.addView(icon, new LinearLayout.LayoutParams(grid.getBounds().width(), ic));
-        TextView label = V.text(c, Tr.s(R.string.hm_see_all), 10.5f, 700, V.TEXT);
+        TextView label = V.text(c, Tr.s(R.string.hm_see_all), sp, 700, V.TEXT);
         label.setGravity(Gravity.CENTER);
         label.setMaxLines(2); // "Zobacz wszystkie" is wider than a poster
         label.setEllipsize(TextUtils.TruncateAt.END);
@@ -5985,8 +6081,12 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         int tw = tileW(), th = tileH();
         // With the Cinema Dock, Live TV already has its own dock icon on the first page.
         if (!cinemaDock && liveOnHome()) addLiveTile(tw, th);
-        final boolean shown = prefs.getBoolean(U.P_SERVICES, true); // 1.9.2: the whole row off, GitHub #21
-        ((TextView) ((ViewGroup) svcSub.getParent()).getChildAt(0)).setText(shown ? Tr.s(R.string.hm_services) : Tr.s(R.string.hm_live_tv)); // all that's left there, in Classic
+        // 1.9.4 (GitHub #21): in Classic one of your collections can stand in for them, under its own name
+        final Folders.Shelf instead = cinemaDock || collections.isEmpty() ? null : collections.get(0);
+        final boolean shown = instead == null && prefs.getBoolean(U.P_SERVICES, true); // 1.9.2: the whole row off, GitHub #21
+        final TextView head = (TextView) ((ViewGroup) svcSub.getParent()).getChildAt(0);
+        if (instead != null) oneLine(head);
+        head.setText(instead != null ? instead.title : shown ? Tr.s(R.string.hm_services) : Tr.s(R.string.hm_live_tv)); // the last: all that's left there, in Classic
         svcSub.setVisibility(shown ? View.VISIBLE : View.GONE);
         List<Streaming.Service> ordered = new ArrayList<>();
         for (Streaming.Service sv : Streaming.ALL) {
@@ -6011,7 +6111,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             final int[] tileFill = {SVC_FILL, SVC_FILL_FOCUS};
             final GradientDrawable tileBg = V.shape(tileFill[0], 11, V.HAIRLINE);
             t.setBackground(tileBg);
-            final TextView name = V.text(this, sv.name, 12, 800, V.TEXT);
+            final TextView name = V.text(this, sv.name, V.row(12), 800, V.TEXT);
             name.setGravity(Gravity.CENTER);
             name.setMaxLines(2);
             t.addView(name, U.flp(U.MATCH, U.WRAP, Gravity.CENTER, 4, 0, 4, 0));
@@ -6059,6 +6159,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             wrap.setOnLongClickListener(v -> { serviceMenu(sv); return true; });
             addToRow(svcRow, wrap);
         }
+        if (instead != null) for (Folders.Folder f : instead.folders) addToRow(svcRow, makeFolderTile(instead, f));
         shelvesChanged();
         refreshDockCaption();
     }
@@ -6122,12 +6223,16 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         col.setPadding(V.dp(14), 0, V.dp(10), 0);
-        TextView dot = V.caps(this, "\u25cf " + Tr.s(R.string.hm_live), 8.5f, 0xFFFF6B6B);
+        TextView dot = V.caps(this, "\u25cf " + Tr.s(R.string.hm_live), 9.5f * V.rowText, 0xFFFF6B6B);
         dot.setSingleLine(true);
         col.addView(dot, new LinearLayout.LayoutParams(-2, -2));
-        TextView name = V.text(this, Tr.s(R.string.hm_tv_guide), 13, 800, V.TEXT);
+        TextView name = V.text(this, Tr.s(R.string.hm_tv_guide), V.row(13), 800, V.TEXT);
         name.setSingleLine(true);
-        name.setTextScaleX(V.narrower(name.getPaint().measureText(name.getText().toString()), tw - V.dp(24))); // German fills the tile (1.9.2)
+        int room = tw - V.dp(24);
+        float wide = name.getPaint().measureText(name.getText().toString());
+        name.setTextScaleX(V.narrower(wide, room)); // German fills the tile (1.9.2)
+        float over = wide * name.getTextScaleX() / room; // larger words in Classic: no larger than fits (1.9.4)
+        if (over > 1) name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, name.getTextSize() * 0.98f / over);
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-2, -2);
         np.topMargin = V.dp(2);
         col.addView(name, np);
@@ -6467,9 +6572,10 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             NightDim.toggle(prefs);
             NightDim.apply(this, reducedMotion, true);
         });
-        if (HomeButtonService.hasRecents(this)) {
+        final boolean own = !HomeButtonService.hasRecents(this); // the TV's own screen, else Vesper's list (1.9.4)
+        if (!own || !recentApps().isEmpty()) {
             opts.add(Tr.s(R.string.hm_quick_recents));
-            acts.add(HomeButtonService::recents);
+            acts.add(() -> { if (own) openRecent(null, false); else HomeButtonService.recents(); });
         }
         opts.add(SettingsIndex.shownTitle(SettingsIndex.SYSTEM, U.isShield() ? "shield" : U.isXgimi() ? "xgimi" : ""));
         acts.add(() -> openSetting(Settings.ACTION_SETTINGS));
@@ -6599,7 +6705,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             ic.setBackground(V.shape(V.GLASS_STRONG, 15, 0));
             V.circle(ic);
             p.addView(ic, new LinearLayout.LayoutParams(V.dp(30), V.dp(30)));
-            p.addView(V.text(this, a.label, 11.5f, 600, V.TEXT), lp(U.WRAP, U.WRAP, 10, 0, 0, 0));
+            p.addView(V.text(this, a.label, V.row(11.5f), 600, V.TEXT), lp(U.WRAP, U.WRAP, 10, 0, 0, 0));
             p.setContentDescription(a.label);
             p.setTag("app:" + a.pkg);
             p.setOnClickListener(v -> Apps.launch(this, a, v, reducedMotion));
@@ -6616,7 +6722,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         classicAll = all;
         dot.addView(g, U.flp(V.dp(26), V.dp(26), Gravity.CENTER));
         all.addView(dot, new LinearLayout.LayoutParams(V.dp(30), V.dp(30)));
-        all.addView(V.text(this, Tr.s(R.string.hm_all_apps), 11.5f, 600, V.TEXT), lp(U.WRAP, U.WRAP, 10, 0, 0, 0));
+        all.addView(V.text(this, Tr.s(R.string.hm_all_apps), V.row(11.5f), 600, V.TEXT), lp(U.WRAP, U.WRAP, 10, 0, 0, 0));
         V.tint(all, V.TEXT);
         all.setOnFocusChangeListener((v, has) -> V.stylePill(all, has, 21, () -> g.setAccentColor(classicStarColour(has)))); // V.pill's own, and the star
         all.setTag("app:*all");
@@ -7128,7 +7234,63 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         return true;
     }
 
-    /** The app opened last through Vesper that isn't on the dock, is installed and isn't hidden; null for none. */
+    /** When two quick presses of Home asked for the recent apps (elapsedRealtime), 0: they didn't; and the app they were in. */
+    private long recentAskAt;
+    private String recentFrom;
+    /** How long they wait for Home, and how often they look. */
+    private static final long RECENT_ASK_MS = 30_000, RECENT_LOOK_MS = 250;
+    private final Runnable recentWait = this::recentAsked;
+
+    /**
+     * Opens the list they asked for once Home is free: its apps are known, and the welcome, who's watching or What's new
+     * has gone. After half a minute it's forgotten: nothing comes up that you no longer expect.
+     */
+    private void recentAsked() {
+        if (recentAskAt == 0 || isFinishing() || isDestroyed()) return;
+        if (SystemClock.elapsedRealtime() - recentAskAt > RECENT_ASK_MS) {
+            recentAskAt = 0;
+            return;
+        }
+        if (apps.isEmpty() || !resumed || wakeAt != 0 || ambient || settingsOver || sheetOpen()) {
+            U.MAIN.postDelayed(recentWait, RECENT_LOOK_MS);
+            return;
+        }
+        recentAskAt = 0;
+        openRecent(recentFrom, true);
+    }
+
+    /** The apps you used last, the latest first: OK opens one as you left it. No pictures of them, and it closes none (1.9.4). */
+    private void openRecent(String from, boolean middle) {
+        final List<Apps.App> recent = recentApps();
+        if (glassMenu == null || recent.isEmpty()) return;
+        String[] names = new String[recent.size()];
+        Drawable[] icons = new Drawable[names.length];
+        List<String> pkgs = new ArrayList<>();
+        for (int i = 0; i < names.length; i++) {
+            Apps.App a = recent.get(i);
+            pkgs.add(a.pkg);
+            names[i] = a.label;
+            Drawable.ConstantState own = a.icon == null ? null : a.icon.getConstantState(); // a copy: the dock draws the other
+            icons[i] = own == null ? Glyphs.appIcon(this, a.pkg, V.dp(20)) : own.newDrawable(getResources());
+            if (icons[i] != null) icons[i].setBounds(0, 0, V.dp(20), V.dp(20));
+        }
+        glassMenu.showIcons(Tr.s(R.string.hm_quick_recents), names, icons, Holds.recentStart(pkgs, from), middle,
+                which -> Apps.launch(this, recent.get(which), null, reducedMotion));
+    }
+
+    private List<Apps.App> recentApps() {
+        Map<String, Apps.App> known = new HashMap<>();
+        Map<String, Long> last = new HashMap<>();
+        for (Apps.App a : apps) {
+            known.put(a.pkg, a);
+            last.put(a.pkg, prefs.getLong("last_" + a.pkg, 0));
+        }
+        List<Apps.App> out = new ArrayList<>();
+        for (String pkg : Holds.recent(new ArrayList<>(known.keySet()), last, null)) if (out.size() < Holds.RECENT) out.add(known.get(pkg));
+        return out;
+    }
+
+    /** The app opened last that isn't on the dock, is installed and isn't hidden; null for none. */
     private Apps.App lastOpenedApp() {
         List<String> pkgs = new ArrayList<>();
         Map<String, Long> last = new HashMap<>();
@@ -8072,7 +8234,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     /**
      * Something over Home, or Home not in front with the window's focus: sheets and cards (sheetOpen, which has the
-     * update notice too, a glass menu), Settings, Ambient.
+     * update's menu too, a glass menu), Settings, Ambient.
      */
     private boolean spotCovered() {
         return ambient || sheetOpen() || settingsOver || !resumed || !hasWindowFocus();
@@ -8239,9 +8401,21 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         alp.bottomMargin = V.dp(38);
         ambientOverlay.setAlpha(0f);
         ambientOverlay.setVisibility(View.GONE);
-        root.addView(ambientOverlay, alp);
 
         ambientCredit = new AmbientTitle(this, root, EDGE, this);
+        // over the picture and the film's name, under the clock (1.9.4); the picture behind it stands still meanwhile
+        ambientCover = new AmbientCover(this, root, up -> {
+            showSong();
+            if (wall == null) return;
+            if (up) wall.pause();
+            else if (started) wall.resume();
+        });
+        root.addView(ambientOverlay, alp);
+    }
+
+    /** The album cover is what Ambient shows now. */
+    private boolean coverUp() {
+        return ambientCover != null && ambientCover.up();
     }
 
     private final Runnable ambientShiftTick = new Runnable() {
@@ -8252,6 +8426,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             float dy = (ambientShiftStep / 3 == 0 ? 0 : -1) * V.dpf(12);
             ambientOverlay.animate().translationX(dx).translationY(dy).setDuration(1800).start();
             if (ambientCredit != null) ambientCredit.nudge(ambientShiftStep);
+            if (ambientCover != null) ambientCover.nudge(ambientShiftStep);
             updateClock();
             U.MAIN.postDelayed(this, 60000);
         }
@@ -8279,6 +8454,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         U.MAIN.removeCallbacks(ambientShiftTick);
         U.MAIN.postDelayed(ambientShiftTick, 60000); // also without the clock: the film's name moves too (1.9.2)
         showCredit(900);
+        if (ambientCover != null && prefs.getBoolean(U.P_AMBIENT_COVER, false)) ambientCover.start();
         if (wall != null && prefs.getBoolean(U.P_AMBIENT_ART, true)) {
             ambientArtToken++;
             U.MAIN.removeCallbacks(ambientArtTick);
@@ -8420,6 +8596,10 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private final Runnable ambientArtTick = new Runnable() {
         @Override public void run() {
             if (!ambient || wall == null) return;
+            if (coverUp()) { // no new picture behind the album cover (1.9.4)
+                U.MAIN.postDelayed(this, AMBIENT_ART_MS);
+                return;
+            }
             final int turn = ++ambientTurn; // the one before, still being measured, is dropped now
             if (wallpaperMode()) {
                 // Art-Frame with your own pictures: the next wallpaper, no film credit
@@ -8521,6 +8701,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             else { ambientOverlay.setAlpha(0f); ambientOverlay.setVisibility(View.GONE); }
         }
         if (ambientCredit != null) ambientCredit.hide(animate ? 300 : 0);
+        if (ambientCover != null) ambientCover.stop(animate ? 300 : 0);
         if (started && wall != null) Glass.start();
         int d = animate ? 420 : 0;
         ui.animate().cancel();
@@ -8764,18 +8945,18 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         /** How long none of Vesper's screens is on the TV before Home hands pictures back. */
         static final long HIDDEN_MS = 3000;
 
-        /** None of Vesper's screens on the TV for HIDDEN_MS: the cache goes; a low-RAM TV also lets go of the rest. */
-        static int whenHidden(boolean lowRam) {
-            return lowRam ? ALL : CACHE;
+        /** None of Vesper's screens on the TV for HIDDEN_MS: the cache goes; a TV of 2 GB or less also lets go of the rest. */
+        static int whenHidden(boolean smallTv) {
+            return smallTv ? ALL : CACHE;
         }
 
         /**
          * Android's memory signal {@code level}. {@code homeShown}: Home is on the TV. {@code screens}: how many of
          * Vesper's screens are on the TV (Home included).
          */
-        static int onTrim(int level, boolean homeShown, int screens, boolean lowRam) {
+        static int onTrim(int level, boolean homeShown, int screens, boolean smallTv) {
             if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
-                return !homeShown && (lowRam || level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+                return !homeShown && (smallTv || level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
                         ? ALL : CACHE;
             }
             if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {

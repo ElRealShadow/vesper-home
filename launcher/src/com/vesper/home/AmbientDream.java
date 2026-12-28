@@ -55,6 +55,8 @@ public class AmbientDream extends DreamService {
     private TextView clock, date;
     /** The name or logo of the film on screen (1.9.2: as on Home). */
     private AmbientTitle credit;
+    /** The album cover instead of the pictures while music plays, when chosen (1.9.4). */
+    private AmbientCover cover;
     private boolean dreaming, timeRxOn, clock24, artShown;
     private int source = Ambient.NONE, token, step, retries, wallW = 1920, edge = 64;
     /** The title on screen; null for your own wallpapers, the clock alone, or before the first picture. */
@@ -88,6 +90,7 @@ public class AmbientDream extends DreamService {
             wall = null;
             clockBox = null;
             credit = null;
+            cover = null;
             try {
                 View black = new View(this);
                 black.setBackgroundColor(Color.BLACK);
@@ -125,6 +128,7 @@ public class AmbientDream extends DreamService {
 
             credit = new AmbientTitle(this, r, edge, owner);
         }
+        if (prefs.getBoolean(U.P_AMBIENT_COVER, false)) cover = new AmbientCover(this, r, up -> guarded(() -> coverTurned(up)));
         if (prefs.getBoolean(U.P_AMBIENT_CLOCK, true)) {
             clockBox = U.col(this);
             clockBox.setGravity(Gravity.END);
@@ -156,7 +160,7 @@ public class AmbientDream extends DreamService {
     /** Any button ends the screensaver (Android does that); OK over Vesper's Home leaves word which title to open. */
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         guarded(() -> {
-            if (dreaming && shown != null && Ambient.opens(e.getAction(), e.getKeyCode(), e.getRepeatCount())
+            if (dreaming && shown != null && (cover == null || !cover.seen()) && Ambient.opens(e.getAction(), e.getKeyCode(), e.getRepeatCount())
                     && Ambient.overHome(HomeActivity.inFront, HomeActivity.leftFrontAt, startedAt)) {
                 PICK.offer(shown, SystemClock.uptimeMillis());
             }
@@ -183,6 +187,7 @@ public class AmbientDream extends DreamService {
         }
         U.MAIN.removeCallbacks(minute);
         U.MAIN.postDelayed(minute, Ambient.ART_MS);
+        if (cover != null) cover.start();
         if (wall == null) return; // the clock alone
         followEvening(true); // after sunset the pictures are dimmer and warmer, as on Home, from the first one (1.9.0)
         wall.resume();
@@ -226,6 +231,7 @@ public class AmbientDream extends DreamService {
                 step++;
                 placeClock(true);
                 if (credit != null) credit.nudge(step);
+                if (cover != null) cover.nudge(step);
                 followEvening(false); // sunset (or sunrise) can pass while it runs
                 nextArt();
                 U.MAIN.postDelayed(this, Ambient.ART_MS);
@@ -235,8 +241,24 @@ public class AmbientDream extends DreamService {
 
     private final Runnable retry = () -> guarded(this::nextArt);
 
+    private boolean coverUp() {
+        return cover != null && cover.up();
+    }
+
+    /** The album cover came up or went (1.9.4): the pictures behind it stand still, and the clock keeps clear of it. */
+    private void coverTurned(boolean up) {
+        if (!dreaming) return;
+        placeClock(true);
+        if (wall == null) return;
+        if (up) wall.pause();
+        else {
+            wall.resume();
+            if (!artShown) nextArt(); // none came while the cover was up
+        }
+    }
+
     private void nextArt() {
-        if (!dreaming || wall == null || source == Ambient.NONE) return;
+        if (!dreaming || wall == null || source == Ambient.NONE || coverUp()) return;
         final Nuvio.Item item = source == Ambient.TITLES ? titles.next() : null;
         final String id = source == Ambient.PHOTOS ? photos.next() : null;
         final String uri = item != null ? SpotSource.picture(item) : id != null ? Wallpapers.uri(this, id) : null;
@@ -323,7 +345,7 @@ public class AmbientDream extends DreamService {
         int w = root.getWidth() > 0 ? root.getWidth() : U.W, h = root.getHeight() > 0 ? root.getHeight() : U.H;
         float padX = V.px(edge), padY = V.dp(38);
         float roomX = Math.max(0f, w - 2 * padX - clockBox.getWidth()), roomY = Math.max(0f, h - 2 * padY - clockBox.getHeight());
-        final boolean alone = !artShown;
+        final boolean alone = !artShown && !coverUp();
         final float x, y;
         if (alone) {
             float[] at = Ambient.roam(step);
@@ -396,6 +418,7 @@ public class AmbientDream extends DreamService {
         if (clockBox != null) clockBox.animate().cancel();
         if (art != null) art.animate().cancel();
         if (credit != null) credit.hide(0);
+        if (cover != null) cover.stop(0);
         if (toneAnim != null) toneAnim.cancel(); // the evening fade stops with it
         toneAnim = null;
         if (wall != null) wall.pause();

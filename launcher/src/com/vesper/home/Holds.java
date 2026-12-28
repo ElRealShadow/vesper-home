@@ -1,5 +1,7 @@
 package com.vesper.home;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -42,17 +44,30 @@ final class Holds {
      * hidden. Null when there's none.
      */
     static String lastOpened(List<String> pkgs, Map<String, Long> last, Set<String> dock, Set<String> hidden) {
-        if (pkgs == null || last == null) return null;
-        String best = null;
-        long bestAt = 0;
+        for (String pkg : recent(pkgs, last, hidden)) if (dock == null || !dock.contains(pkg)) return pkg;
+        return null;
+    }
+
+    /** The apps of {@code pkgs} you've used, the latest first ({@code last}: when, 0 or missing for never); never a hidden one. */
+    static List<String> recent(List<String> pkgs, final Map<String, Long> last, Set<String> hidden) {
+        List<String> out = new ArrayList<>();
+        if (pkgs == null || last == null) return out;
         for (String pkg : pkgs) {
-            if (pkg == null || (dock != null && dock.contains(pkg)) || (hidden != null && hidden.contains(pkg))) continue;
-            Long at = last.get(pkg);
-            if (at != null && at > bestAt) {
-                best = pkg;
-                bestAt = at;
-            }
+            Long at = pkg == null || (hidden != null && hidden.contains(pkg)) ? null : last.get(pkg);
+            if (at != null && at > 0) out.add(pkg);
         }
-        return best;
+        Collections.sort(out, (a, b) -> Long.compare(last.get(b), last.get(a)));
+        return out;
+    }
+
+    /** How many the list of recent apps shows (1.9.4): a glance, not another All apps. */
+    static final int RECENT = 6;
+
+    /**
+     * Where its highlight starts: on the app before the one you're in ({@code from}), so two presses and OK go back and
+     * forth between two apps; from Home itself, on the latest.
+     */
+    static int recentStart(List<String> shown, String from) {
+        return shown.size() > 1 && shown.get(0).equals(from) ? 1 : 0;
     }
 }

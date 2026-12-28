@@ -151,6 +151,8 @@ final class Nuvio {
         final List<Item> picks = new ArrayList<>();
         final List<Item> continueWatching = new ArrayList<>();
         int nuvioPicks, nuvioContinue;
+        /** The Nuvio app those are from: the one in use, or another where that one has nothing to continue ({@link #standIn}). */
+        String from;
         String error;
         /** The TV's own Continue watching list was really read, or this TV can't share one: an empty one is empty then (1.9.2). */
         boolean looked;
@@ -256,8 +258,11 @@ final class Nuvio {
     /** Reads the rows as Nuvio app {@code active} published them: Home passes the app it noted for this read. */
     static Result load(Context c, final String active, boolean fillFromOthers) {
         Result r = new Result();
+        U.knowNuvio(c); // a Nuvio build with a name of its own is one from the first read on (1.9.4)
         // Only the Nuvio app in use counts. Other Nuvio builds on the device (a backup install signed in
-        // to the same account publishes the same list) are left out entirely, also from "other apps".
+        // to the same account publishes the same list) are left out entirely, also from "other apps". One of them
+        // stands in only where Vesper picked the app itself and that one has nothing to continue.
+        final List<Item> otherBuilds = new ArrayList<>(), otherBuildsNext = new ArrayList<>();
         Map<Long, String> channelNames = new HashMap<>();
         Cursor ch = null;
         try {
@@ -280,11 +285,11 @@ final class Nuvio {
                 while (cur.moveToNext()) {
                     Item it = read(cur, false);
                     if (it == null || TextUtils.isEmpty(it.art())) continue;
-                    final boolean mine = active.equals(it.pkg);
-                    if (!mine && U.isNuvioPkg(it.pkg)) continue;
-                    if (!mine && !mayFill(it.pkg, fillOff)) continue;
+                    final boolean mine = active.equals(it.pkg), build = !mine && U.isNuvioPkg(it.pkg);
+                    if (!mine && !build && !mayFill(it.pkg, fillOff)) continue;
                     long cid = getLong(cur, "channel_id");
                     it.channel = channelNames.get(cid);
+                    if (build) { otherBuilds.add(it); continue; }
                     if (it.channel != null) r.channels.add(it.channel);
                     if (mine) nuvio.add(it); else others.add(it);
                 }
@@ -309,11 +314,10 @@ final class Nuvio {
                     Item it = read(cur, true);
                     if (it == null) continue;
                     if (it.pkg != null) sharing.add(it.pkg);
-                    final boolean mine = active.equals(it.pkg);
-                    if (!mine && U.isNuvioPkg(it.pkg)) continue;
-                    if (!mine && !mayFill(it.pkg, fillOff)) continue;
+                    final boolean mine = active.equals(it.pkg), build = !mine && U.isNuvioPkg(it.pkg);
+                    if (!mine && !build && !mayFill(it.pkg, fillOff)) continue;
                     it.engaged = getLong(cur, "last_engagement_time_utc_millis");
-                    if (mine) nuvioNext.add(it); else otherNext.add(it);
+                    (mine ? nuvioNext : build ? otherBuildsNext : otherNext).add(it);
                 }
             }
         } catch (SecurityException se) {
@@ -327,6 +331,13 @@ final class Nuvio {
         }
         r.looked = Opened.looked(Opened.listHere(c), Opened.allowed(c), failed);
         Opened.noteSharing(c, sharing);
+        r.from = active;
+        String standIn = nuvioNext.isEmpty() && U.nuvioByItself(c) ? standIn(otherBuildsNext) : null;
+        if (standIn != null) {
+            r.from = standIn;
+            for (Item it : otherBuildsNext) if (standIn.equals(it.pkg)) nuvioNext.add(it);
+            if (nuvio.isEmpty()) for (Item it : otherBuilds) if (standIn.equals(it.pkg)) { nuvio.add(it); if (it.channel != null) r.channels.add(it.channel); }
+        }
         Collections.sort(nuvioNext, (a, b) -> Long.compare(b.engaged, a.engaged));
         Collections.sort(otherNext, (a, b) -> Long.compare(b.engaged, a.engaged));
 
@@ -346,6 +357,50 @@ final class Nuvio {
             r.continueWatching.addAll(otherNext);
         }
         return r;
+    }
+
+    /** Of other Nuvio builds' Continue watching rows: the app you watched in last. Null without any. Pure. */
+    static String standIn(List<Item> rows) {
+        Item last = null;
+        for (Item it : rows) if (last == null || it.engaged > last.engaged) last = it;
+        return last == null ? null : last.pkg;
+    }
+
+    /**
+     * For a bug report (1.9.4): how many titles each app has in the TV's Continue watching list, by package name. Null when
+     * it can't be read. Nothing of the titles themselves.
+     */
+    static Map<String, Integer> counts(Context c) {
+        Cursor cur = null;
+        try {
+            cur = c.getContentResolver().query(TvContract.WatchNextPrograms.CONTENT_URI, new String[] {"package_name"}, null, null, null);
+            if (cur == null) return null;
+            Map<String, Integer> out = new java.util.TreeMap<>();
+            while (cur.moveToNext()) {
+                String pkg = cur.getString(0);
+                if (pkg == null) continue;
+                Integer n = out.get(pkg);
+                out.put(pkg, n == null ? 1 : n + 1);
+            }
+            return out;
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (cur != null) cur.close();
+        }
+    }
+
+    /** That, in words: the Nuvio app in use first, every other Nuvio build by its name, the other apps as one number. Pure. */
+    static String told(String active, Map<String, Integer> counts, Set<String> nuvios) {
+        if (counts == null) return "allowed, but unreadable";
+        StringBuilder b = new StringBuilder("allowed, ").append(active).append(' ').append(counts.containsKey(active) ? counts.get(active) : 0);
+        int others = 0;
+        for (Map.Entry<String, Integer> e : counts.entrySet()) {
+            if (e.getKey().equals(active)) continue;
+            if (nuvios.contains(e.getKey())) b.append(", ").append(e.getKey()).append(' ').append(e.getValue());
+            else others += e.getValue();
+        }
+        return b.append(", other apps ").append(others).toString();
     }
 
     /** Whether another app's rows may fill in (1.7.0): every app may, except those turned off. Pure. */

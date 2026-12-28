@@ -242,25 +242,34 @@ final class Img {
             } catch (InterruptedException e) {
                 return;
             }
-            Want w = (Want) j.data;
-            Bitmap b = null;
-            boolean download = false;
-            try {
-                b = cached(w.uri, w.reqW);
-                if (b == null) {
-                    if (needsDownload(w.app, w.uri)) download = w.download; // else: not on the TV, answered with null
-                    else b = loadSync(w.app, w.uri, w.reqW, false);
-                }
-            } catch (Throwable t) {
-                Log.w(TAG, "image decode failed: " + t.getClass().getSimpleName());
+            decode(j);
+            j = null;
+        }
+    }
+
+    /**
+     * One picture, in a method of its own (1.9.4): as a part of the loop above, the picture stayed in memory for as long
+     * as the worker waited for the next one, also behind a film (measured on a pretend TV: 3.5 MB each, 8 on a Shield).
+     */
+    private static void decode(Lane.Job j) {
+        Want w = (Want) j.data;
+        Bitmap b = null;
+        boolean download = false;
+        try {
+            b = cached(w.uri, w.reqW);
+            if (b == null) {
+                if (needsDownload(w.app, w.uri)) download = w.download; // else: not on the TV, answered with null
+                else b = loadSync(w.app, w.uri, w.reqW, false);
             }
-            List<Lane.Waiter> ws = DECODE.finish(j);
-            if (download) {
-                ws = stillWanted(ws);
-                if (!ws.isEmpty()) FETCH.forward(w.uri, j.prio, ws, new Want(w.app, w.uri, 0, true));
-            } else {
-                answer(ws, b);
-            }
+        } catch (Throwable t) {
+            Log.w(TAG, "image decode failed: " + t.getClass().getSimpleName());
+        }
+        List<Lane.Waiter> ws = DECODE.finish(j);
+        if (download) {
+            ws = stillWanted(ws);
+            if (!ws.isEmpty()) FETCH.forward(w.uri, j.prio, ws, new Want(w.app, w.uri, 0, true));
+        } else {
+            answer(ws, b);
         }
     }
 
@@ -272,31 +281,37 @@ final class Img {
             } catch (InterruptedException e) {
                 return;
             }
-            Want w = (Want) j.data;
-            boolean ok = false;
-            try {
-                File f = file(w.app, w.uri);
-                if (!f.exists() || f.length() == 0) fetch(w.app, w.uri, f);
-                ok = f.exists() && f.length() > 0;
-            } catch (Throwable t) {
-                Log.w(TAG, "image download failed: " + t.getClass().getSimpleName()); // never the link
-            }
-            List<Lane.Waiter> ws = FETCH.finish(j);
-            if (!ok) {
-                answer(ws, null);
-                continue;
-            }
-            ws = stillWanted(ws);
-            // back to decoding: once per size asked for
-            Map<Integer, List<Lane.Waiter>> bySize = new HashMap<>();
-            for (Lane.Waiter x : ws) {
-                List<Lane.Waiter> l = bySize.get(x.arg);
-                if (l == null) bySize.put(x.arg, l = new ArrayList<>());
-                l.add(x);
-            }
-            for (Map.Entry<Integer, List<Lane.Waiter>> e : bySize.entrySet()) {
-                DECODE.forward(w.uri + "@" + e.getKey(), j.prio, e.getValue(), new Want(w.app, w.uri, e.getKey(), true));
-            }
+            download(j);
+            j = null;
+        }
+    }
+
+    /** One download, in a method of its own: see {@link #decode}. */
+    private static void download(Lane.Job j) {
+        Want w = (Want) j.data;
+        boolean ok = false;
+        try {
+            File f = file(w.app, w.uri);
+            if (!f.exists() || f.length() == 0) fetch(w.app, w.uri, f);
+            ok = f.exists() && f.length() > 0;
+        } catch (Throwable t) {
+            Log.w(TAG, "image download failed: " + t.getClass().getSimpleName()); // never the link
+        }
+        List<Lane.Waiter> ws = FETCH.finish(j);
+        if (!ok) {
+            answer(ws, null);
+            return;
+        }
+        ws = stillWanted(ws);
+        // back to decoding: once per size asked for
+        Map<Integer, List<Lane.Waiter>> bySize = new HashMap<>();
+        for (Lane.Waiter x : ws) {
+            List<Lane.Waiter> l = bySize.get(x.arg);
+            if (l == null) bySize.put(x.arg, l = new ArrayList<>());
+            l.add(x);
+        }
+        for (Map.Entry<Integer, List<Lane.Waiter>> e : bySize.entrySet()) {
+            DECODE.forward(w.uri + "@" + e.getKey(), j.prio, e.getValue(), new Want(w.app, w.uri, e.getKey(), true));
         }
     }
 

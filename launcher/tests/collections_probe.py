@@ -357,7 +357,7 @@ public class Probe {
     }
 
     public static void main(String[] a) throws Exception {
-        reading(); odd(); random(); keeping(); choosing(); addons(); page(); newer();
+        reading(); odd(); random(); keeping(); choosing(); inClassic(); addons(); page(); newer();
         System.out.println("PASS: your Nuvio collections, " + checks + " checks (the file, what's kept, the add-ons and a folder's page)");
     }
 
@@ -577,6 +577,29 @@ public class Probe {
         }
         Folders.remove(C); Folders.restore(C, U.prefs.edit().clear().putString(Folders.P_FILE, "left over"), false); is(null, U.prefs.m.get(Folders.P_FILE), "none here and none in the backup: none");
         U.prefs.m.clear();
+    }
+
+    /** The one that stands in for the services in Classic (1.9.4, GitHub #21). */
+    static void inClassic() throws Exception {
+        String f = folder("f", "F", src("a", "movie", "x")), three = file(shelf("1", "One", f), shelf("2", "Two", f), shelf("3", "Three", f));
+        Folders.save(C, three); String fresh = U.prefs.getString(Folders.P_FILE, "");
+        Folders.Kept k = Folders.load(C); is("", names(k.inClassic), "none until you choose: Classic as it was");
+        yes(Folders.inClassic(C, k, 1), "chosen"); is("", names(k.inClassic), "what Home is reading meanwhile isn't touched");
+        k = Folders.load(C); is("Two", names(k.inClassic), "that one"); is("One Two Three", names(k.shown), "the dock keeps all of them");
+        yes(k.inClassic.get(0) == k.shelves.get(1), "the same one, so the list in Settings can find it");
+        yes(Folders.inClassic(C, k, 2), "another"); k = Folders.load(C); is("Three", names(k.inClassic), "never two");
+        yes(Folders.show(C, k, 2, false), "hidden over the dock"); k = Folders.load(C); is("Three | One Two", names(k.inClassic) + " | " + names(k.shown), "the two are chosen apart");
+        yes(Folders.show(C, k, 2, true), "and back"); Folders.Kept old = Folders.load(C); is("Three", names(old.inClassic), "ticking leaves it alone");
+        Folders.save(C, file(shelf("3", "Three, renamed", f), shelf("4", "Four", f)));
+        k = Folders.load(C); is("Three, renamed", names(k.inClassic), "another file: still the same collection");
+        yes(!Folders.inClassic(C, old, 0), "the list in Settings was of the file before"); is("Three, renamed", names(Folders.load(C).inClassic), "then nothing changes");
+        yes(Folders.inClassic(C, k, -1), "the services again"); is("", names(Folders.load(C).inClassic), "none");
+        Folders.save(C, three); is(fresh, U.prefs.getString(Folders.P_FILE, ""), "and nothing of it stays behind in what's kept");
+        Folders.inClassic(C, Folders.load(C), 0); Folders.save(C, file(shelf("8", "Eight", f))); is("", names(Folders.load(C).inClassic), "it isn't in the new file: the services come back");
+        String l = "'f':[{'t':'F','l':[{'a':'a','t':'movie','i':'x'}]}]"; // a backup changed by hand: two of them, or no yes or no
+        is("B", names(Folders.parse(q("{'x':0,'s':[{'t':'A','k':1," + l + "},{'t':'B','k':true," + l + "},{'t':'C','k':true," + l + "}]}")).inClassic), "the first that says so");
+        yes(!Folders.parse(q("{'x':0,'s':[{'t':'A','k':true," + l + "},{'t':'B','k':true," + l + "}]}")).shelves.get(1).classic, "and the other one is none any more");
+        Folders.remove(C); is("", names(Folders.load(C).inClassic), "Remove: none"); U.prefs.m.clear();
     }
 
     /** A folder's list, as its page asks for it. */

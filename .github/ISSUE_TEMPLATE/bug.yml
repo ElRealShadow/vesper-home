@@ -34,4 +34,4 @@ body:
     id: more
     attributes:
       label: Anything else?
-      description: "A photo or video of the TV is welcome. If you saw \"Vesper Home kept stopping\", copy the bottom line of that screen. Please leave out keys, playlist addresses and add-on links: everyone can read this."
+      description: "A photo or video of the TV is welcome. From 1.9.4 on, the phone page has your TV's details to copy, at the bottom. If you saw \"Vesper Home kept stopping\", copy the bottom line of that screen. Please leave out keys, playlist addresses and add-on links: everyone can read this."

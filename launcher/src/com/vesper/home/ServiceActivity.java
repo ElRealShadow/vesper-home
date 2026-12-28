@@ -63,19 +63,7 @@ public class ServiceActivity extends Activity {
     private boolean seeAllFirst;
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
-        if (U.isNetflixButton(e)) return true;
-        if (seeAllFirst && e.getAction() == KeyEvent.ACTION_DOWN && pastSeeAll(e.getKeyCode())) return true;
-        return super.dispatchKeyEvent(e);
-    }
-
-    /** Up or Down that would stop on a See all at the start of a row (1.9.3): on to that row's first title. */
-    private boolean pastSeeAll(int code) {
-        final int way = code == KeyEvent.KEYCODE_DPAD_DOWN ? View.FOCUS_DOWN : code == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP : 0;
-        final View f = way == 0 ? null : getCurrentFocus(), next = f == null ? null : f.focusSearch(way);
-        final View to = next == null || next == f ? null : HomeActivity.pastSeeAll(next); // a poster, or it with its caption
-        if (to == null || to == next || !to.requestFocus(way)) return false;
-        f.playSoundEffect(android.view.SoundEffectConstants.getContantForFocusDirection(way));
-        return true;
+        return U.isNetflixButton(e) || super.dispatchKeyEvent(e);
     }
 
     private Streaming.Service svc;
@@ -397,6 +385,7 @@ public class ServiceActivity extends Activity {
         if (f != null) { final View ff = f; ff.post(ff::requestFocus); }
     }
 
+    /** A titled row; the card it starts on: its first title, or See all when that comes first (1.9.4, GitHub #10). */
     private View section(Streaming.Row r, List<Integer> idx) {
         if (idx.isEmpty()) return null;
         TextView h = V.text(this, r.title, 12, 700, V.TEXT);
@@ -407,13 +396,13 @@ public class ServiceActivity extends Activity {
 
         LinearLayout row = newRow();
         final boolean before = r.id != null && seeAllFirst;
-        View first = null, last = null, start = before ? addSeeAll(row, r, true) : null;
+        View first = null, last = null, start = before ? addSeeAll(row, r, idx.get(0)) : null;
         for (int k = 0; k < idx.size(); k++) {
             View card = addPoster(row, idx.get(k), (r.id == null || before) && k == idx.size() - 1);
             if (first == null) first = card;
             last = card;
         }
-        if (r.id != null && !before) last = addSeeAll(row, r, false);
+        if (r.id != null && !before) last = addSeeAll(row, r, -1);
         if (start == null) start = first;
         if (start != null) {
             start.setId(View.generateViewId());
@@ -424,17 +413,21 @@ public class ServiceActivity extends Activity {
             if (last != start) last.setId(View.generateViewId());
             last.setNextFocusRightId(last.getId());
         }
-        return first;
+        return start;
     }
 
     /**
      * See all, at the end of a row TMDB has more of (1.9.2, GitHub #10): a poster's size, Home's drawing and words. OK
      * opens the row as a page of posters; Back comes back here. The Intent says which row, never its address (the key).
+     * {@code first}: it stands before the titles (1.9.3), and the page shows this one, the row's first, while you're on
+     * it: it isn't a title itself. -1: at the end, where the page keeps the one you came from.
      */
-    private View addSeeAll(LinearLayout row, final Streaming.Row r, boolean atStart) {
+    private View addSeeAll(LinearLayout row, final Streaming.Row r, final int first) {
         int ph = V.dp(130), pw = Math.round(ph * 2f / 3f), pad = V.dp(3);
+        final boolean atStart = first >= 0;
         final int at = folderRows, col = atStart ? 0 : r.items.size();
-        View card = framed(HomeActivity.seeAllFace(this, 10), pw, ph, Tr.s(R.string.hm_see_all) + ", " + r.title, null, 0, () -> {
+        View card = framed(HomeActivity.seeAllFace(this, 10, 10.5f), pw, ph, Tr.s(R.string.hm_see_all) + ", " + r.title, null, 0, () -> {
+            if (atStart) showSoon(first);
             if (folder != null) folderFocus(at, col);
         });
         card.setTag(HomeActivity.SEE_ALL);
@@ -467,6 +460,13 @@ public class ServiceActivity extends Activity {
         return row;
     }
 
+    /** The page shows title {@code i} once the highlight stays put. */
+    private void showSoon(int i) {
+        pending = i;
+        U.MAIN.removeCallbacks(showPending);
+        U.MAIN.postDelayed(showPending, 180);
+    }
+
     /** Title {@code i} as a poster at the end of {@code row} (with its caption); the poster, which takes focus. */
     private View addPoster(LinearLayout row, final int i, boolean lastInRow) {
         final int lblMode = U.prefs(this).getInt(U.P_POSTER_LABELS, 1);
@@ -474,9 +474,7 @@ public class ServiceActivity extends Activity {
         final Nuvio.Item it = items.get(i);
         final LinearLayout captionBox = lblMode == 0 ? null : buildPosterCaption(it, pw + pad * 2, lblMode);
         final View card = posterCard(it, row.getChildCount(), pw, ph, captionBox, lblMode, () -> {
-            pending = i;
-            U.MAIN.removeCallbacks(showPending);
-            U.MAIN.postDelayed(showPending, 180);
+            showSoon(i);
             if (pager != null) gridFocus(i); // See all: its posters' pictures, and the next page near the end
             else if (folder != null) folderFocus(posters.get(i).row, posters.get(i).col);
         });

@@ -285,11 +285,11 @@ public final class RefreshRegression {
         equal(WhatsNew.NOTHING, WhatsNew.decide("1.5.0", "1.5.0", true), "1.5.0 → 1.5.1: no What's new card");
         equal(WhatsNew.SHOW, WhatsNew.decide(null, "1.5.0", true), "1.4 → 1.5.1: 1.5.0's card, once");
         // 1.8.1 kept 1.8.0's; 1.8.2 and 1.9.0 had their own; a walkthrough since 1.9.1, once per release
-        equal("1.9.3", WhatsNew.RELEASE, "1.9.3 has its own");
-        equal(WhatsNew.SHOW, WhatsNew.decide("1.9.2", WhatsNew.RELEASE, true), "1.9.2 \u2192 1.9.3: offered, once");
-        equal(WhatsNew.SHOW, WhatsNew.decide("1.8.2", WhatsNew.RELEASE, true), "1.8.2 or older \u2192 1.9.3: offered, once");
-        equal(WhatsNew.NOTHING, WhatsNew.decide("1.9.3", WhatsNew.RELEASE, true), "seen once: not again");
-        equal(WhatsNew.MARK_SEEN, WhatsNew.decide(null, WhatsNew.RELEASE, false), "a first install of 1.9.3: no offer");
+        equal("1.9.4", WhatsNew.RELEASE, "1.9.4 has its own");
+        equal(WhatsNew.SHOW, WhatsNew.decide("1.9.3", WhatsNew.RELEASE, true), "1.9.3 \u2192 1.9.4: offered, once");
+        equal(WhatsNew.SHOW, WhatsNew.decide("1.8.2", WhatsNew.RELEASE, true), "1.8.2 or older \u2192 1.9.4: offered, once");
+        equal(WhatsNew.NOTHING, WhatsNew.decide("1.9.4", WhatsNew.RELEASE, true), "seen once: not again");
+        equal(WhatsNew.MARK_SEEN, WhatsNew.decide(null, WhatsNew.RELEASE, false), "a first install of 1.9.4: no offer");
     }
 
     /**
@@ -3382,7 +3382,8 @@ public final class RefreshRegression {
         truth(ordered(cut(players, "static List<String> installedNuvioPkgs(Context c) {", "\n    }\n"), "for (String pkg : KNOWN_NUVIO) if (isInstalled(pm, pkg)) found.add(pkg);", "Forks.answers(ri.activityInfo.packageName, cameWithTv(ri.activityInfo.applicationInfo))) found.add(", "getInstalledApplications(0)"), "the ones we know by name first, and any com.nuvio");
         truth(ordered(cut(players, "static List<String> installedStremioPkgs(Context c) {", "\n    }\n"), "for (String pkg : KNOWN_STREMIO) if (isInstalled(pm, pkg)) found.add(pkg);", "Forks.answers(ri.activityInfo.packageName, cameWithTv(ri.activityInfo.applicationInfo))", "&& Forks.acceptStremioHandler("), "and so for Stremio");
         truth(players.contains("private static boolean cameWithTv(ApplicationInfo a) { return a != null && (a.flags & ApplicationInfo.FLAG_SYSTEM) != 0; }"), "also once updated");
-        truth(cut(players, "static List<String> installedPlayerPkgs(Context c) {", "\n    }\n").contains("installedNuvioPkgs(c)") && cut(players, "static String playerPkg(Context c) {", "\n    }\n").contains("installedPlayerPkgs(c);"), "so the automatic choice can't be one either");
+        truth(cut(players, "static List<String> installedPlayerPkgs(Context c) {", "\n    }\n").contains("installedNuvioPkgs(c)") && cut(players, "private static String autoPlayer(Context c) {", "\n    }\n").contains("installedPlayerPkgs(c);")
+                && cut(players, "static String playerPkg(Context c) {", "\n    }\n").contains("pick(autoPlayer(c), \"\")"), "so the automatic choice can't be one either");
     }
 
     /** Updating Vesper while Home is on screen used to leave the TV on the stock Android TV home. */
@@ -4821,7 +4822,7 @@ public final class RefreshRegression {
             if (line.startsWith("move\tHomeActivity.") || line.startsWith("move\tU.greeting")) left.add(line);
         }
         equal("[]", left.toString(), "nothing on Home's screens is still English in the code (only patterns, a web address and names)");
-        for (String call : new String[] {"Say.show(this, \"", "setContentDescription(\"", "glassMenu.show(\"", "glassMenu.offer(\"",
+        for (String call : new String[] {"Say.show(this, \"", "setContentDescription(\"", "glassMenu.show(\"", "glassMenu.showBeside(\"",
                 "opts.add(\"", "items.add(\"", "names.add(\"", "V.caps(this, \"", "header(block, \"", "header(wlBlock, \"",
                 "spotBtnLabel.setText(\""}) {
             truth(!java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(call) + "[A-Za-z+]").matcher(home).find(),
@@ -5052,27 +5053,26 @@ public final class RefreshRegression {
                 "a script text: quotes, backslash, line ends and anything that could end the script escaped");
         equal("\"Ça va \u2192 «oui» ’\"", PhoneSetup.js("Ça va \u2192 «oui» ’"), "letters and marks stay as they are");
         // English: the page reads as it did
-        equal("Settings \u2192 Look & feel \u2192 Backdrop",
-                PhoneSetup.path(R.string.search_rail_page, R.string.page_look, R.string.set_look_backdrop), "a place on the TV, as Settings names it");
-        String page = PhoneSetup.page("t0k", "", "", "", "", NO_LISTS, NO_GUIDES, "", "", "");
+        equal("Settings \u2192 Look & feel \u2192 Backdrop & atmosphere \u2192 Backdrop", PhoneSetup.path(SettingsIndex.BACKDROP), "a place on the TV, as Settings names it, its short page too (1.9.4)");
+        String page = PhoneSetup.page("t0k", "", "", "", "", NO_LISTS, NO_GUIDES, "", "", "", "");
         truth(page.contains("<li>Tap <a href='https://www.themoviedb.org/settings/api' target=_blank>Get free key</a> above, create a free TMDB"),
                 "English: the first step, its link in place");
-        truth(page.contains("pick them on your TV in <b>Settings \u2192 Spotlight &amp; feeds \u2192 Lists from add-ons</b>."),
+        truth(page.contains("pick them on your TV in <b>Settings \u2192 Spotlight &amp; feeds \u2192 Add-ons &amp; lists \u2192 Lists from add-ons</b>."),
                 "English: the Watchlist shelf's place");
-        truth(page.contains("up to 20. They\u2019re cropped") && page.contains("<b>Settings \u2192 Look &amp; feel \u2192 Backdrop</b> (each profile"),
+        truth(page.contains("up to 20. They\u2019re cropped") && page.contains("<b>Settings \u2192 Look &amp; feel \u2192 Backdrop &amp; atmosphere \u2192 Backdrop</b> (each profile"),
                 "English: the wallpapers' line, with how many and where");
         truth(page.contains("placeholder='Paste your TMDB API Key'") && page.contains("placeholder='Add a playlist first' disabled"),
                 "English: an empty TV's placeholders");
         truth(!page.contains(PhoneSetup.MARK1) && !page.contains(PhoneSetup.MARK2) && !page.contains(PhoneSetup.MARK3),
                 "no stand-in is left on the page");
-        String filled = PhoneSetup.page("t0k", PhoneSetup.maskSecret("0123456789abcdef0123456789abcdef"), "", "", "", new String[] {"Mine", null, null}, new boolean[] {true, false, false}, "", "", "2 collections, 3 folders. <b>");
+        String filled = PhoneSetup.page("t0k", PhoneSetup.maskSecret("0123456789abcdef0123456789abcdef"), "", "", "", new String[] {"Mine", null, null}, new boolean[] {true, false, false}, "", "", "2 collections, 3 folders. <b>", "");
         truth(filled.contains("placeholder='Saved (\u2026cdef) \u2014 paste new to replace'") && filled.contains("\u2713 Saved \u00b7 Mine</span>")
                 && filled.contains("placeholder='Paste a new link to replace'"), "English: a set-up TV's placeholders and marks");
         // up to three playlists (1.9.3): those that are set and the next one; the page never gets a link
         String[][] lists = {{null, null, null}, {"", null, null}, {"9 channels", "5 channels", null}, {null, "5 channels", null}, {"a", "b", "c"}};
         String[] seen = {"1", "12", "123", "12", "123"};
         for (int i = 0; i < lists.length; i++) {
-            String pg = PhoneSetup.page("t0k", "", "", "", "", lists[i], new boolean[] {false, i == 2, false}, "", "", "");
+            String pg = PhoneSetup.page("t0k", "", "", "", "", lists[i], new boolean[] {false, i == 2, false}, "", "", "", "");
             StringBuilder there = new StringBuilder();
             for (int n = 1; n <= 3; n++) if (pg.contains("<div id=plw" + n + "><label>")) there.append(n);
             equal(seen[i], there.toString(), "the fields for playlists on the page: " + Arrays.toString(lists[i]));
@@ -5115,8 +5115,8 @@ public final class RefreshRegression {
         });
         try {
             List<String> english = new ArrayList<>();
-            for (String p : new String[] {PhoneSetup.page("t0k", "", "", "", "", NO_LISTS, NO_GUIDES, "", PhoneSetup.homeCard("x", "y", "z", "x", false), ""),
-                    PhoneSetup.page("t0k", PhoneSetup.maskSecret("0123456789abcdef0123456789abcdef"), "x", "y", "z", new String[] {"", "", ""}, new boolean[] {true, true, true}, "", "", ""),
+            for (String p : new String[] {PhoneSetup.page("t0k", "", "", "", "", NO_LISTS, NO_GUIDES, "", PhoneSetup.homeCard("x", "y", "z", "x", false), "", ""),
+                    PhoneSetup.page("t0k", PhoneSetup.maskSecret("0123456789abcdef0123456789abcdef"), "x", "y", "z", new String[] {"", "", ""}, new boolean[] {true, true, true}, "", "", "", ""),
                     PhoneSetup.expiredPage()}) {
                 String shown = p.replaceAll("(?s)<style>.*?</style>", "").replaceAll("(?s)<script>.*?</script>", "")
                         .replaceAll("(?s)<script>.*$", "").replaceAll("</?b>|<a [^>]*>|</a>", ""); // a sentence is read whole
@@ -5162,7 +5162,7 @@ public final class RefreshRegression {
             @Override public java.util.Locale locale() { return java.util.Locale.ENGLISH; }
         });
         try {
-            String bad = PhoneSetup.page("t0k", "", "", "", "", NO_LISTS, NO_GUIDES, "", PhoneSetup.homeCard("x", "y", "z", "x", false), "") + PhoneSetup.expiredPage();
+            String bad = PhoneSetup.page("t0k", "", "", "", "", NO_LISTS, NO_GUIDES, "", PhoneSetup.homeCard("x", "y", "z", "x", false), "", "") + PhoneSetup.expiredPage();
             truth(!bad.contains("<img") && count(bad, "</script>") == 2 && bad.contains("placeholder='&lt;img src=x onerror=alert(1)&gt;&#39;&quot;"),
                     "a translation's markup and quotes are shown as text, never run, and can't end an attribute or the script");
             truth(PhoneSetup.scriptTexts().contains("\\u003cimg src=x onerror=alert(1)\\u003e'\\\"\\u003c/script\\u003e"), "nor a script text");
@@ -5291,7 +5291,7 @@ public final class RefreshRegression {
         // 1.8.0, seen in the emulator: Android gives a new screen's first focus to its topmost button, the Profiles
         // card, so Settings opened on Profiles each time and forgot the page you left
         String opening = cut(settings, "@Override protected void onCreate(", "\n    }\n");
-        truth(ordered(opening, "buildRail();", "selectCategory(page, false);", "\n        focusRailCategory(page);\n", "if (back != null) {"),
+        truth(ordered(opening, "buildRail();", "open(page, backTopic);", "\n        if (backPage == null) focusRailCategory(page);\n", "if (backPage != null) {"),
                 "opening Settings puts focus on its page's own row before the screen shows");
         equal(1, count(settings, "wireRailCategory(card, profilesCategory());") , "the card with a face");
         equal(1, count(settings, "wireRailCategory(solo, profilesCategory());"), "and the one without profiles");
@@ -5420,7 +5420,7 @@ public final class RefreshRegression {
         for (String row : new String[] {"HOME_SCREEN", "REMOTE", "SCREENSAVER", "UNINSTALL"})
             truth(settings.contains("action(SettingsIndex." + row + ".title(), rowHelp(SettingsIndex." + row + "),"), "the " + row + " row shows it");
         truth(cut(settings, "private CharSequence resultText(SettingsIndex.Def d) {", "\n    }").contains(
-                "else if (deviceHelp(d) != null) detail = dot(findCategory(d.cat).label, deviceHelp(d));"), "and Search shows the same line");
+                "else if (deviceHelp(d) != null) detail = dot(where(d), deviceHelp(d));"), "and Search shows the same line");
         // F2: a cached service page in another language is made again
         long now = 50_000_000L;
         truth(Streaming.Mem.fresh(now - 1000, "en", "en", now), "same language, an hour old: shown again");
@@ -5496,7 +5496,7 @@ public final class RefreshRegression {
                 blocks.toString(), "for the Home button and for the screensaver: one block that only reads the settings, then one that writes them, naming what's Vesper's");
         // the screensaver (Kristof, 25 December): what to write down first, and a way back that says when you need it
         String saver = cut(help, "### Vesper's Ambient as its screensaver\n", "\n## ");
-        truth(ordered(saver, "with Fire OS 8.1 only", "It may not work on every Fire TV", "Write these three answers down first.", blocks.get(2), blocks.get(3), "**Settings → Home & ambient → TV screensaver** now says **Vesper**.",
+        truth(ordered(saver, "with Fire OS 8.1 only", "It may not work on every Fire TV", "Write these three answers down first.", blocks.get(2), blocks.get(3), "**Settings → Home & ambient → Ambient & screensaver → TV screensaver** now says **Vesper**.",
                 "**To undo,** put the three answers back with the same `put` commands, or run `adb shell settings delete secure` with the setting's name if its answer was `null`. Then restart the TV.",
                 "Do this too if no screensaver comes on, and before you uninstall Vesper.", "hasn't been tried yet"), "the answers first, then Vesper's, then the way back");
         for (String line : blocks.get(2).split("\n")) truth(blocks.get(3).contains(line.replace(" get ", " put ") + " "), "what's changed was written down: " + line);
@@ -5661,8 +5661,6 @@ public final class RefreshRegression {
             Tr.use(english);
         }
         equal("Paese: %s", HostText.read("launcher/translations/values-it/strings.xml").strings.get("st_from_country"), "it: no 'Da Stati Uniti'");
-        equal("Téléphone et sauvegarde", HostText.read("launcher/translations/values-fr/strings.xml").strings.get("sec_phone_backup"),
-                "fr: the phone stays in the heading");
     }
 
     private static void v170RedditAskChecks() throws Exception {
@@ -5701,7 +5699,7 @@ public final class RefreshRegression {
                 "String app = Apps.liveTvApp(this);", "if (app == null || !Apps.launchPackage(this, app)) Apps.start(this, new Intent(this, GuideActivity.class));"),
                 "a remote button set to Live TV opens the same");
         String settings = readSource("SettingsActivity.java");
-        truth(ordered(cut(settings, "private void buildSources() {", "\n    }"), "toggle(SettingsIndex.LIVE_HOME, U.P_LIVE_HOME, true);",
+        truth(ordered(cut(settings, "private void buildLiveTv() {", "\n    }"), "toggle(SettingsIndex.LIVE_HOME, U.P_LIVE_HOME, true);",
                 "action(SettingsIndex.LIVE_OPENS, this::liveOpensLabel, this::pickLiveOpens);"), "the row sits under Live TV on Home");
         truth(cut(settings, "private void pickAppFor(final int keyCode) {", "\n    }").contains("pickApp(pkg -> setRemoteJob(keyCode, Remap.APP + pkg));"),
                 "Remote buttons and Live TV share one app picker");
@@ -5726,7 +5724,7 @@ public final class RefreshRegression {
         String nuvio = readSource("Nuvio.java");
         String load = cut(nuvio, "static Result load(Context c, final String active, boolean fillFromOthers) {", "\n    }");
         truth(load.contains("Apps.fillOff(U.prefs(c).getString(U.P_FILL_OFF, \"\"))"), "the reader knows the apps turned off");
-        truth(load.split("if \\(!mine && !mayFill\\(it.pkg, fillOff\\)\\) continue;", -1).length == 3,
+        truth(load.split("if \\(!mine && !build && !mayFill\\(it.pkg, fillOff\\)\\) continue;", -1).length == 3,
                 "they're left out of both the home-screen rows and Continue watching, never the Nuvio in use");
         truth(ordered(home, "} else if (U.P_FILL_OFF.equals(key)) {", "loadNuvio();"), "Home reads Continue watching again on a change");
         truth(ordered(cut(settings, "private void buildSources() {", "\n    }"), "toggle(SettingsIndex.FILL, U.P_HERO_FILL, true);",
@@ -6140,7 +6138,7 @@ public final class RefreshRegression {
         // wired in (source: Android's own classes)
         String home = readSource("HomeActivity.java"), dream = readSource("AmbientDream.java"), settings = readSource("SettingsActivity.java");
         String keys = cut(home, "@Override public boolean dispatchKeyEvent(KeyEvent e) {", "if (U.isNetflixButton(e)) return true;");
-        truth(ordered(keys, "if (press == Ambient.GOES_ON) return super.dispatchKeyEvent(e);", "press == Ambient.OPENS ? wallTitle : null;",
+        truth(ordered(keys, "if (press == Ambient.GOES_ON) return super.dispatchKeyEvent(e);", "press == Ambient.OPENS && (ambientCover == null || !ambientCover.seen()) ? wallTitle : null;",
                 "exitAmbient(true);", "swallowUp = true;", "if (open != null) openFromAmbient(open);", "return true;"),
                 "the title is kept before Ambient ends, then opens; volume stays volume (1.9.0: through Ambient.press)");
         truth(ordered(keys, "if (swallowUp && e.getAction() == KeyEvent.ACTION_DOWN) {", "if (e.getRepeatCount() > 0) return true;", "swallowUp = false;"),
@@ -6431,7 +6429,7 @@ public final class RefreshRegression {
             @Override public java.util.Locale locale() { return java.util.Locale.ENGLISH; }
         });
         try {
-            for (int st : Tour.steps(true, true, true, true)) {
+            for (int st : Tour.steps(true, true, true)) {
                 truth(Tr.t(Tour.title(st)).startsWith("\u00ab") && Tr.t(Tour.line(st)).startsWith("\u00ab"), "a step in the TV's language: " + Tr.en(Tour.title(st)));
                 for (String l : TourExample.labels(st)) truth(l.equals("OK") || l.equals("\u2193") || l.equals("\u2192") || l.startsWith("\u00ab"), "and its labels: " + l);
             }
@@ -6735,7 +6733,7 @@ public final class RefreshRegression {
         truth(settings.contains("action(SettingsIndex.REMOTE.title(), rowHelp(SettingsIndex.REMOTE), this::remoteButtonsValue, this::remoteButtons);"), "Settings builds the row from SettingsIndex.REMOTE (its title; on a Fire TV its own help line)");
         truth(settings.contains("private LinearLayout action(SettingsIndex.Def d, Text value, Runnable onClick) {\n        return action(d.title(), d.help(), value, onClick, isPersonalRow(d.id));"),
                 "with its title and help in the TV's language");
-        truth(settings.contains("        row.setTag(title);\n"), "and a row is tagged with the title it shows");
+        truth(settings.contains("        final LinearLayout row = rowBox(title, subtitle, ROW);\n") && settings.contains("        row.setTag(tag);\n"), "and a row is tagged with the title it shows");
         truth(settings.contains("List<String> tags = SettingsIndex.tags(d);"), "a search jump looks for the definition's tags");
         String tr = readSource("Tr.java");
         truth(tr.contains("static String t(int id) {\n        return get(source, id, 0, false, null);"), "Tr.t falls back to English like Tr.s");
@@ -7750,7 +7748,7 @@ public final class RefreshRegression {
         truth(!svc.contains("takenKey"), "what's taken is the gate's to remember, nowhere else");
         String job = svc.substring(svc.indexOf("private void doJob(int code, String job) {"));
         job = job.substring(0, job.indexOf("\n    }\n"));
-        truth(job.contains("Apps.launchPackage(this, pkg)") && job.contains("openVesper(true);") && job.contains("GuideActivity.class")
+        truth(job.contains("Apps.launchPackage(this, pkg)") && job.contains("openVesper(HomeActivity.EXTRA_ALL_APPS, null);") && job.contains("GuideActivity.class")
                 && job.contains("SettingsActivity.class") && job.contains("} catch (Throwable ignored) {"), "each job, and none can take the service down");
         truth(job.contains("if (!Apps.launchPackage(this, pkg)) {") && job.contains("Tr.s(R.string.remote_app_cant_open,")
                 && job.contains("Toast.LENGTH_LONG).show();"), "an app that's gone or turned off says so, so the button doesn't just seem broken");
@@ -7804,7 +7802,7 @@ public final class RefreshRegression {
                 && menu.contains("closeHook = overlay == null ? null : r;") && menu.contains("Runnable h = closeHook;\n        closeHook = null;\n        if (h != null) h.run();")
                 && count(menu, "closeHook = ") == 2,
                 "both ways a dialog goes run its close hook, once; a new dialog first closes the old one (showInternal)");
-        truth(menu.contains("                              final int[] swatches, final Pick pick) {\n        dismissImmediate(false);"),
+        truth(menu.contains("                              final Drawable[] marks, final Pick pick) {\n        dismissImmediate(false);"),
                 "showing a dialog closes the one before it");
         truth(settings.contains("android.content.pm.ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);\n                if (ai.enabled) app ="),
                 "a turned-off app is listed as one that can't be opened (F14)");
@@ -8024,7 +8022,7 @@ public final class RefreshRegression {
                 && row.indexOf(".putBoolean(P_DREAM_WAS_OFF, screensaverOff())") < row.indexOf("return Ambient.useCommand(pkg);")
                 && row.contains("prefs.edit().remove(P_DREAM_BEFORE).remove(P_DREAM_WAS_OFF).apply();"),
                 "whether the TV's screensaver was off is remembered before taking over, and forgotten once given back");
-        truth(settings.contains("boolean ambient = prefs.getInt(U.P_AMBIENT_MIN, 0) > 0 || ambientIsScreensaver();"),
+        truth(settings.contains("private boolean ambientOn() { return prefs.getInt(U.P_AMBIENT_MIN, 0) > 0 || ambientIsScreensaver(); }") && settings.contains("show(ambientArt, ambientOn());") && settings.contains("show(ambientClock, ambientOn());"),
                 "Ambient's two switches show while Vesper's Ambient is the TV's screensaver, also with Ambient mode after at Never (F7)");
         truth(SettingsIndex.AMBIENT_ART.needs().contains("TV screensaver") && SettingsIndex.AMBIENT_CLOCK.needs().contains("TV screensaver"),
                 "and search says either one brings them");
@@ -8279,9 +8277,9 @@ public final class RefreshRegression {
         equal(2, count(home, "playersSeen = "), "set where it's declared and where the pick is forgotten, nowhere else");
         truth(!cut(home, "private void loadApps(boolean onlyIfChanged) {", "static boolean appsRedraw(").contains("playersSeen"),
                 "reading the apps doesn't count as forgetting the pick");
-        truth(u.contains("static void clearNuvioCache() { resolvedNuvio = null; resolvedPlayer = null; }"), "both picks: the Nuvio app and the player");
-        truth(u.contains("String pref = prefs(c).getString(P_PLAYER_PKG, \"\");\n        if (!TextUtils.isEmpty(pref) && isValidPackageName(pref)) return pref;"),
-                "a chosen player stays chosen");
+        truth(u.contains("static void clearNuvioCache() { resolvedNuvio = null; resolvedPlayer = null; nuvioKnown = false; }"), "both picks: the Nuvio app and the player; and this TV's Nuvio apps are looked for again");
+        truth(ordered(cut(u, "static String chosenPlayer(Context c) {", "\n    }\n"), "String saved = saved(c, P_PLAYER_PKG);", "if (!saved.isEmpty()) return saved;"),
+                "a chosen player stays chosen, for as long as it's on the TV (stripped_tv_probe runs it)");
         String rx = cut(home, "private final BroadcastReceiver pkgRx = new BroadcastReceiver() {", "// ================================================================== lifecycle");
         truth(ordered(rx, "forgetPlayer();", "U.MAIN.postDelayed(quietAppsLoad, APPS_SETTLE_MS);"), "an app change while Home is in front: the same");
         String load = cut(home, "private void loadApps(boolean onlyIfChanged) {", "static boolean appsRedraw(");
@@ -8502,10 +8500,10 @@ public final class RefreshRegression {
      */
     private static void v180OneShelfChecks(String home) throws Exception {
         final int dock = ShelfStage.DOCK;
-        for (int way = 0; way < 6; way++) for (int mix = 0; mix < 8; mix++) { // way: Order of the rows (1.9.3)
-            boolean[] full = {(mix & 1) != 0, (mix & 2) != 0, (mix & 4) != 0};
+        for (int way = 0; way < 24; way++) for (int mix = 0; mix < 16; mix++) { // way: Order of the rows (1.9.3), your collections in it too (1.9.4)
+            boolean[] full = {(mix & 1) != 0, (mix & 2) != 0, (mix & 4) != 0, (mix & 8) != 0};
             List<Integer> order = new ArrayList<>(Arrays.asList(dock)); // the dock, then the shelves with something in them
-            for (int i = 0; i < 3; i++) if (full[shelfAt(way, i)]) order.add(shelfAt(way, i));
+            for (int i = 0; i < 4; i++) if (full[shelfAt(way, i)]) order.add(shelfAt(way, i));
             String in = " with " + order;
             ShelfStage s = new ShelfStage();
             if (way > 0) s.order(way); // 0 without being asked
@@ -8518,17 +8516,17 @@ public final class RefreshRegression {
                 equal(turn, s.turn(), "and isn't a change of shelf");
                 for (int k = order.size() - 2; k >= 0; k--) equal(order.get(k), s.move(full, false), "Up: the one before, the dock at the end" + in);
             }
-            for (int on = 0; on < 3; on++) { // the rows change by themselves while one is open
+            for (int on = 0; on < 4; on++) { // the rows change by themselves while one is open
                 ShelfStage t = new ShelfStage();
                 t.order(way);
-                boolean[] all = {true, true, true};
+                boolean[] all = {true, true, true, true};
                 t.start(all);
                 while (t.open() != on) t.move(all, true);
                 int turn = t.turn(), want = on;
                 if (!full[on]) {
                     want = dock;
                     for (int i = 0; shelfAt(way, i) != on; i++) if (full[shelfAt(way, i)]) want = shelfAt(way, i);
-                    for (int i = 2; shelfAt(way, i) != on; i--) if (full[shelfAt(way, i)]) want = shelfAt(way, i);
+                    for (int i = 3; shelfAt(way, i) != on; i--) if (full[shelfAt(way, i)]) want = shelfAt(way, i);
                 }
                 equal(want, t.settle(full), "from " + on + in + ": the same, else the next, the one before, the dock");
                 equal(want == on, t.turn() == turn, "and nothing has moved when it stays");
@@ -8538,7 +8536,7 @@ public final class RefreshRegression {
         }
 
         // The card you were on, per shelf, until you're back on the dock
-        boolean[] all = {true, true, true};
+        boolean[] all = {true, true, true, false};
         List<String> cw = Arrays.asList("a", "b", "c", "d"), wl = Arrays.asList("switch", "x", "y", "z");
         ShelfStage s = new ShelfStage();
         equal(-1, s.card(cw, "switch"), "no card on the dock");
@@ -8575,14 +8573,14 @@ public final class RefreshRegression {
         String cwFill = cut(shelves, "private void fillContinue() {", "for (int i = 0; i < cards.size(); i++)");
         truth(ordered(cwFill, "cwRow.removeAllViews();", "cwHas = !cards.isEmpty();", "shelvesChanged();", "syncClassicStack();"), "Continue watching");
         String wlFill = cut(shelves, "private void fillWatchlist() {", "addToRow(wlRow, makeShelfSwitch(next));");
-        truth(ordered(wlFill, "wlRow.removeAllViews();", "if (sides.isEmpty() && shelves.isEmpty()) {", "wlHas = false;", "shelvesChanged();", "return;", "wlSide = shelf == null ||", "wlHas = true;", "shelvesChanged();"),
+        truth(ordered(wlFill, "wlRow.removeAllViews();", "wlHas = !sides.isEmpty();", "coHas = cos > 0;", "if (!wlHas && !coHas) {", "shelvesChanged();", "return;", "wlSide = shelf == null ||", "shelvesChanged();"),
                 "the Watchlist row, empty or not, once it knows which list it shows (the line below another shelf names it)");
         String svcFill = cut(shelves, "private void fillServices() {", "private static final int SVC_FILL");
         truth(ordered(svcFill, "svcRow.removeAllViews();", "addToRow(svcRow, wrap);", "shelvesChanged();", "refreshDockCaption();"), "the services, once their tiles are in");
         equal(5, count(shelves, "shelvesChanged();"), "nothing else does, but another file of collections with all shelves at once (stackCollections, 1.9.2)");
         equal(2, count(shelves, "Block.setVisibility("), "no row puts itself on screen: only building the first two sets them, to empty");
         equal(2, count(shelves, "Block.setVisibility(View.GONE);\n    }"), "at the end of their build");
-        truth(ordered(cut(shelves, "shelvesOpen = false;\n        stage.close();", "buildCinemaDock("), "cwHas = false; wlHas = false;"),
+        truth(ordered(cut(shelves, "shelvesOpen = false;\n        stage.close();", "buildCinemaDock("), "cwHas = false; wlHas = false; coHas = false;"),
                 "Home built again (another profile, size, theme or layout) remembers nothing");
         String place = cut(shelves, "FrameLayout place = new FrameLayout(this);", "private boolean[] filledShelves()");
         truth(ordered(place, "buildContinue(place);", "buildWatchlist(place);", "buildServices(place);", "gravity = Gravity.BOTTOM;", "shelvesBox.addView(place,", "V.ellipsize(shelfCue);", "shelvesBox.addView(shelfCue,"),
@@ -8634,11 +8632,11 @@ public final class RefreshRegression {
         equal("One shelf at a time", one.title(), "its name");
         List<SettingsIndex.Def> defs = SettingsIndex.defs();
         equal(SettingsIndex.ONE_SHELF, defs.get(defs.indexOf(SettingsIndex.DOCK) + 1), "Search lists it right after Cinema Dock layout");
+        equal(SettingsIndex.ONE_SHELF, SettingsIndex.topic("shelves").holds.get(0), "on the page of the shelves (1.9.4)");
         String settings = readSource("SettingsActivity.java");
-        String page = cut(settings, "private void buildLayoutWeather() {", "private void buildSources() {");
-        truth(ordered(page, "toggle(SettingsIndex.DOCK, U.P_CINEMA_DOCK, true);", "final View oneShelf = toggle(SettingsIndex.ONE_SHELF, U.P_ONE_SHELF, true);",
-                "final View appsFirst = toggle(SettingsIndex.APPS_FIRST"), "the row right under Cinema Dock layout, on by default");
-        truth(page.contains("oneShelf.setVisibility(dockNow ? View.VISIBLE : View.GONE);"), "shown with the dock, hidden in Classic (its choice stays)");
+        String page = cut(settings, "private void buildShelfRows() {", "\n    }\n");
+        truth(ordered(page, "final boolean dock = prefs.getBoolean(U.P_CINEMA_DOCK, true);", "final View oneShelf = toggle(SettingsIndex.ONE_SHELF, U.P_ONE_SHELF, true);", "toggle(SettingsIndex.SERVICES"), "the first row on Shelves & lists, on by default");
+        truth(page.contains("show(oneShelf, dock);"), "shown with the dock, hidden in Classic (its choice stays)");
         equal(1, count(settings, "U.P_ONE_SHELF, true);"), "Settings only ever shows it: switching the layout leaves it as it is");
         equal(2, count(settings, "U.P_ONE_SHELF"), "and asks it once more, for the row under it (1.9.2)");
 
@@ -8660,7 +8658,7 @@ public final class RefreshRegression {
                 "between rows: moveByColumn, with 1.8.1's Down at Compact (GitHub #14)");
         truth(cut(code, "private View firstShelfItem() {", "List<LinearLayout> shelves").contains("if (cinemaDock && !allShelves) {"),
                 "focus starts on the top row's first card, not a remembered shelf");
-        truth(ordered(cut(code, "private void placeShelves() {", "if (shelfCue != null)"), "if (cinemaDock && !shelvesOpen) return;", "if (allShelves) {", "placeStack(null);", "return;", "!cinemaDock || i == stage.open() ? View.VISIBLE : View.INVISIBLE")
+        truth(ordered(cut(code, "private void placeShelves() {", "if (shelfCue != null)"), "if (cinemaDock && !shelvesOpen) return;", "if (allShelves) {", "placeStack(null);", "return;", "boolean on = !cinemaDock || i == stage.open() || both && stage.open() == ShelfStage.COLLECTIONS;", "int want = !has ? View.GONE : on ? View.VISIBLE : View.INVISIBLE;")
                 && ordered(cut(code, "private void placeStack(LinearLayout to) {", "\n    }\n"), "boolean on = i >= top && i < next;", "int want = on ? View.VISIBLE : View.GONE;"),
                 "every shelf with titles on screen, as far as they fit; an empty one gone (no gap)");
         truth(ordered(cut(code, "private void shelvesChanged() {", "placeShelves();\n    }"), "if (cinemaDock && shelvesOpen && allShelves) {",
@@ -8669,7 +8667,7 @@ public final class RefreshRegression {
         truth(ordered(cut(code, "private void setShelvesOpen(boolean open, boolean animate) {", "final float rise"),
                 "if (open && stage.start(filledShelves()) == ShelfStage.DOCK) return;", "shelvesOpen = open;", "syncDockHero();"),
                 "nothing on any shelf: the dock stays; else the title makes room");
-        truth(ordered(cut(code, "private void syncDockHero() {", "private static void setSpace("), "setSpace(hero, compact ? 112 : 180);", "setSpace(heroGap, !compact ? 18 : stage.order()[0] == ShelfStage.CONTINUE ? 6 : 12);",
+        truth(ordered(cut(code, "private void syncDockHero() {", "private static void setSpace("), "setSpace(hero, compact ? 112 : 180);", "int top = stage.order()[stage.order()[0] == ShelfStage.COLLECTIONS && coRows.isEmpty() ? 1 : 0];", "setSpace(heroGap, !compact ? 18 : top == ShelfStage.CONTINUE ? 6 : 12);",
                 "heroLogo.setMaxHeight(V.dp(V.still(heroLogoMax(trend))));", "sizeHeroTitle(heroTitle.getText());"), "1.7.2's room for the title over three rows");
         truth(ordered(cut(code, "private void setShelvesOpen(boolean open, boolean animate) {", "final float rise"), "if (open) {", "placeShelves();", "syncHeroEyebrow(displayedHeroKey);\n            startRowsOver();")
                 && ordered(cut(code, "private void startRowsOver() {", "\n    }"), "HorizontalScrollView hs = (HorizontalScrollView) row.getParent();", "hs.scrollTo(0, 0);", "hs.smoothScrollBy(0, 0);"),
@@ -8843,8 +8841,9 @@ public final class RefreshRegression {
         equal(null, SettingsIndex.SPOT_SPEED.parent, "Change title every works for every list");
         String settings = readSource("SettingsActivity.java");
         truth(ordered(cut(settings, "private void buildSpotlight() {", "\n    }\n"), "picks[0] = choice(SettingsIndex.SPOT_TYPE,", "picks[1] = choice(SettingsIndex.SPOT_RATING,",
-                "speed[0] = choice(SettingsIndex.SPOT_SPEED,", "picks[2] = choice(SettingsIndex.SPOT_REFRESH,", "picks[3] = toggle(SettingsIndex.MIX_FY,",
-                "boolean own = SpotSource.own(this);", "for (View v : picks) show(v, !own);", "show(speed[0], true);"), "those four, no others (1.9.1: in a fold; the speed stays)");
+                "\n        choice(SettingsIndex.SPOT_SPEED,", "picks[2] = choice(SettingsIndex.SPOT_REFRESH,",
+                "boolean own = SpotSource.own(this);", "for (View v : picks) show(v, !own);"), "those three; the speed stays");
+        truth(ordered(cut(settings, "private void buildForYou() {", "\n    }\n"), "final View mix = toggle(SettingsIndex.MIX_FY,", "show(mix, !SpotSource.own(this))"), "and the fourth, on For you's page (1.9.4)");
         truth(SettingsActivity.isPersonalRow("spotlight.source") && Arrays.asList(Profiles.PERSONAL_STRINGS).contains(U.P_SPOT_SOURCE), "each profile has its own");
         equal("s", Backup.Policy.expectedType(U.P_SPOT_SOURCE), "and it goes along in a backup as text");
     }
@@ -8853,7 +8852,7 @@ public final class RefreshRegression {
         List<String> pages = new ArrayList<>();
         for (SettingsActivity.Cat c : SettingsActivity.categories(false)) pages.add(c.label);
         pages.add(SettingsActivity.profilesCategory().label);
-        int seen = 0;
+        int seen = 0, deep = 0;
         for (String doc : new String[] {"README.md", "SETUP-WITH-CLAUDE.md", "docs/features.md", "docs/help-and-privacy.md"}) {
             String text = file(doc).replaceAll("(?m)^.*[Oo]n v1\\.3\\.3:.*$", ""); // how to update from 1.3.3: its own menu
             for (String old : new String[] {"Look & theme", "Layout & weather", "Apps & sources", "Device & storage"})
@@ -8863,8 +8862,41 @@ public final class RefreshRegression {
                 seen++;
                 truth(pages.contains(m.group(1)), doc + " names a page Settings has: " + m.group(1));
             }
+            deep += shortPages(doc, text);
         }
         truth(seen > 30, "the paths are found (" + seen + ")");
+        String log = file("CHANGELOG.md");
+        deep += shortPages("CHANGELOG.md", cut(log, "\n## v1.9.4\n", "\n## v1.9.3\n"));
+        truth(deep > 35, "and those to a setting (" + deep + ")");
+    }
+
+    /** 1.9.4: a path to a setting names the short page it's on, and that page is in the category named. How many there were. */
+    private static int shortPages(String doc, String text) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\*\\*Settings \u2192 ([^\u2192*]+?) \u2192 ([^\u2192*]+?)(?: \u2192 ([^\u2192*]+?))?(?: \u2192[^*]*)?\\.?\\*\\*").matcher(text);
+        int n = 0;
+        while (m.find()) {
+            String second = m.group(2).replace('\'', '\u2019'), third = m.group(3) == null ? null : m.group(3).replace('\'', '\u2019');
+            for (SettingsIndex.Def d : SettingsIndex.defs()) truth(!d.title().equals(second) || SettingsIndex.topicOf(d) == null || SettingsIndex.topicOf(d).title().equals(second), doc + ": the short page is missing in " + m.group());
+            // the second step: a short page, or a setting right on that category's page (the phone's card has a longer name there)
+            boolean real = m.group(1).equals(findPage("backup")) && second.equals(Tr.s(R.string.backup_card_title));
+            for (SettingsIndex.Def d : SettingsIndex.defs()) real |= SettingsIndex.topicOf(d) == null && d.title().equals(second) && m.group(1).equals(findPage(d.cat));
+            for (SettingsIndex.Topic t : SettingsIndex.TOPICS) {
+                if (!t.title().equals(second)) continue;
+                n++;
+                real = true;
+                equal(m.group(1), findPage(t.cat), doc + ": where " + second + " is");
+                boolean there = third == null;
+                for (SettingsIndex.Def d : t.holds) there |= d.title().equals(third);
+                truth(there, doc + ": " + third + " is on " + second);
+            }
+            truth(real, doc + ": " + second + " isn't there in " + m.group());
+        }
+        return n;
+    }
+
+    private static String findPage(String cat) {
+        for (SettingsActivity.Cat c : SettingsActivity.categories(false)) if (c.id.equals(cat)) return c.label;
+        return null;
     }
 
     private static void v180QuickMenuChecks(String home) throws Exception {
@@ -8879,8 +8911,8 @@ public final class RefreshRegression {
         truth(ordered(menu, "if (Sleep.possible(this)) {", "R.string.hm_quick_off", "acts.add(() -> Sleep.now(this, null));", "R.string.hm_sleep_timer",
                 "acts.add(this::openSleepTimer);", "if (Apps.mayOpen(this, Settings.ACTION_WIFI_SETTINGS)) {", "R.string.hm_quick_wifi",
                 "acts.add(() -> openSetting(Settings.ACTION_WIFI_SETTINGS));", "if (Apps.mayOpen(this, Settings.ACTION_SOUND_SETTINGS) && !U.isShield()) {", "R.string.hm_quick_sound",
-                "acts.add(() -> openSetting(Settings.ACTION_SOUND_SETTINGS));", "if (HomeButtonService.hasRecents(this)) {", "R.string.hm_quick_recents",
-                "acts.add(HomeButtonService::recents);", "SettingsIndex.shownTitle(SettingsIndex.SYSTEM,", "acts.add(() -> openSetting(Settings.ACTION_SETTINGS));"),
+                "acts.add(() -> openSetting(Settings.ACTION_SOUND_SETTINGS));", "if (!own || !recentApps().isEmpty()) {", "R.string.hm_quick_recents",
+                "acts.add(() -> { if (own) openRecent(null, false); else HomeButtonService.recents(); });", "SettingsIndex.shownTitle(SettingsIndex.SYSTEM,", "acts.add(() -> openSetting(Settings.ACTION_SETTINGS));"),
                 "each row only where it works, the TV's own settings always and last");
         equal(count(menu, "opts.add("), count(menu, "acts.add("), "a job for every row");
         equal(1, count(home, "openQuickMenu();"), "only the gear opens it");
@@ -8905,7 +8937,7 @@ public final class RefreshRegression {
         truth(service.contains("return s != null && Build.VERSION.SDK_INT >= 28 && s.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);")
                 && service.contains("static boolean canTurnOff() { return live != null && Build.VERSION.SDK_INT >= 28; }"), "Android 8's service can't: not offered, not tried");
         String recents = cut(service, "static boolean hasRecents(Context c) {", "\n    }\n");
-        truth(ordered(recents, "if (live == null) return false;", "com.android.systemui.recents.tv.RecentsTvActivity", "return true;", "NameNotFoundException none", "return false;"),
+        truth(ordered(recents, "if (live == null || recentsNoted(c) == RECENTS_NEVER) return false;", "new ComponentName(SYSTEM_UI, RECENTS)", "return true;", "NameNotFoundException none", "return false;"),
                 "Recent apps only where its screen is installed: Android TV 14's emulator has none, and the row did nothing");
         truth(service.contains("live = this;") && cut(service, "@Override public void onDestroy() {", "super.onDestroy();").contains("if (live == this) live = null;"),
                 "switched off in Accessibility: the menu leaves its rows out");
@@ -9061,12 +9093,37 @@ public final class RefreshRegression {
         equal(4, count(plain, "<li>"), "four steps, so step 3 is the one with the digits");
         truth(plain.indexOf("<b>Pair device with pairing code</b>") > plain.indexOf("<b>Wireless debugging</b>")
                 && plain.contains("Right below that, choose <b>Pair device with pairing code</b>"), "the row right below, said so");
-        String fresh = PhoneSetup.page("t0k", "", "", "", "", NO_LISTS, NO_GUIDES, "", plain, "");
-        String set = PhoneSetup.page("t0k", "x", "", "", "", NO_LISTS, NO_GUIDES, "", plain, "");
+        String fresh = PhoneSetup.page("t0k", "", "", "", "", NO_LISTS, NO_GUIDES, "", plain, "", "");
+        String set = PhoneSetup.page("t0k", "x", "", "", "", NO_LISTS, NO_GUIDES, "", plain, "", "");
         truth(fresh.indexOf("id=homecard") > fresh.indexOf("id=savebtn") && set.indexOf("id=homecard") < set.indexOf("id=tmdb"),
                 "a new TV gets the TMDB key first, one that has it the Home button");
         equal("1 1", count(fresh, "id=homecard") + " " + count(set, "id=homecard"), "once");
-        truth(!PhoneSetup.page("t0k", "x", "", "", "", NO_LISTS, NO_GUIDES, "", "", "").contains("id=homecard"), "no card where it isn't offered");
+        truth(!PhoneSetup.page("t0k", "x", "", "", "", NO_LISTS, NO_GUIDES, "", "", "", "").contains("id=homecard"), "no card where it isn't offered");
+        // 1.9.4: the details for a bug report, on the page to copy yourself
+        equal("Vesper Home: 1.9.4\nTV: NVIDIA SHIELD Android TV\nLast stop of Home: NullPointerException at HomeActivity.buildUi:1234",
+                PhoneSetup.details("Vesper Home", "1.9.4", "TV", "NVIDIA SHIELD Android TV", "Memory", "", "Player", null, "Last stop of Home", "NullPointerException at HomeActivity.buildUi:1234"),
+                "a line each; without a value: left out");
+        equal("TV: http: evil.example x a b", PhoneSetup.details("TV", "http://evil.example/?x=a&b"), "never a link that works");
+        equal("TV: a b script", PhoneSetup.details("TV", " a\n\tb\u0000\"'/script "), "one line, plain signs");
+        equal(4 + 300, PhoneSetup.details("TV", new String(new char[500]).replace('\0', 'x')).length(), "short");
+        String bug = PhoneSetup.page("t0k", "x", "", "", "", NO_LISTS, NO_GUIDES, "", "", "", "TV: <b>\nAndroid: 11");
+        truth(bug.contains("<textarea id=tvd readonly rows=9>TV: &lt;b&gt;\nAndroid: 11</textarea>") && bug.contains("onclick='copyDetails()'"), "in a box you can hold, with a Copy button");
+        String copy = cut(bug, "function copyDetails(){", "function plState(d)");
+        truth(ordered(copy, "t.focus();t.setSelectionRange(0,t.value.length);", "ok=document.execCommand('copy')", "m.textContent=ok?T.copied:T.copyHold;") && !copy.contains("fetch(") && !copy.contains("navigator."),
+                "the way that works without https; nothing is sent; it says so when the browser won't");
+        String told = cut(readSource("PhoneSetup.java"), "    private String tvDetails() {", "\n    }\n");
+        for (String never : new String[] {"tmdb", "nextdns", "wx_", "Profiles", "Playlist", "Addons", "Folders", "getHostAddress", "token", "P_SRC", "guide", "SERIAL", "ANDROID_ID", "FINGERPRINT", "HOST"})
+            truth(!told.contains(never), "the details never read: " + never);
+        String watching = cut(readSource("PhoneSetup.java"), "    private String watching() {", "\n    }\n");
+        truth(told.contains("\"Continue watching\", watching()") && ordered(watching, "if (!Opened.grantable(app.getPackageManager())) return \"not on this TV\";", "if (!Opened.allowed(app)) return \"not allowed\";", "return Nuvio.told(U.nuvioPkg(app), Nuvio.counts(app),")
+                && !watching.contains("title"), "Continue watching: whether Vesper may read it and how many titles each Nuvio app shares, never which");
+        java.util.Map<String, Integer> many = new java.util.TreeMap<>();
+        for (String p : new String[] {"com.nuvio.tv", "com.nuvio.tv.test", "com.nuvio.tv.ke", "com.nuvio.enhanced", "com.nuvio.app", "com.nuvioreshaped.tv", "com.nuviodebug.com"}) many.put(p, 100);
+        many.put("tv.a", 7);
+        truth(PhoneSetup.details("Continue watching", Nuvio.told("com.nuvio.tv", many, many.keySet().stream().filter(p -> p.startsWith("com.")).collect(java.util.stream.Collectors.toSet()))).endsWith(", com.nuvioreshaped.tv 100, other apps 7"),
+                "every Nuvio app there is, and still whole");
+        equal("Continue watching: allowed, com.nuvio.tv 0, com.nuvioreshaped.tv 4, other apps 2", PhoneSetup.details("Continue watching",
+                Nuvio.told("com.nuvio.tv", new java.util.TreeMap<>(java.util.Map.of("com.nuvioreshaped.tv", 4, "tv.a", 1, "tv.b", 1)), new HashSet<>(Arrays.asList("com.nuvio.tv", "com.nuvioreshaped.tv")))), "as it stands on the page");
         String setup = file("launcher/src/com/vesper/home/PhoneSetup.java"), unlock = file("launcher/src/com/vesper/home/HomeUnlock.java"),
                 settings = file("launcher/src/com/vesper/home/SettingsActivity.java");
         truth(setup.contains("\"POST\".equals(method) && \"/home-button\".equals(sub)") && setup.contains("\"POST\".equals(method) && \"/developer-options\".equals(sub)"),
@@ -9387,7 +9444,7 @@ public final class RefreshRegression {
         truth(java.util.Arrays.asList(Profiles.PERSONAL_INTS).contains(Finish.P_KIND), "each profile has its own");
         truth(SettingsActivity.isPersonalRow(SettingsIndex.FINISH.id), "and the row says whose it is");
         equal("look", SettingsIndex.FINISH.cat, "on Look & feel");
-        String look = cut(settings, "private void buildLook() {", "// Atmosphere 4x2 pill grid");
+        String look = cut(settings, "private void buildLook() {", "\n    }\n");
         truth(ordered(look, "sectionWithValue(several ? dot(SettingsIndex.FINISH.title(), me.name)", "LinearLayout finRow = U.row(this);",
                         "paintPill(pill, Finish.of(prefs.getInt(Finish.P_KIND, Finish.FROST)) == kind)", "Tr.s(R.string.sec_theme)", "themeTiles[idx] = tile;"),
                 "Finish first on Look & feel: a heading and three pills like the themes' (as one plain row between the grids it was hard to find)");
@@ -9395,9 +9452,8 @@ public final class RefreshRegression {
                 && look.contains("else { gridCol[0] = col; finPills[finUp[col]].requestFocus(); }")
                 && look.contains("final int[] finUp = {0, 1, 1, 2};") && look.contains("final int[] finDown = {0, 1, 3};"),
                 "Down from a Finish pill to the theme below it, Up from the top row back to the pill above");
-        truth(cut(settings, "private void focusRow(String title) {", "\n    }\n")
-                .contains("title = SettingsIndex.FINISH.tag() + Finish.NAMES[Finish.of(prefs.getInt(Finish.P_KIND, Finish.FROST))];"),
-                "Right from Look & feel lands on Finish, the page's first row");
+        equal(SettingsIndex.FINISH, SettingsIndex.topicOf(SettingsIndex.FINISH).holds.get(0), "Theme & icons opens on the finish in use, its first (settings_navigation_probe.py walks there)");
+        equal("Theme & icons", SettingsIndex.TOPICS.get(0).title(), "and it's the first topic there is");
         equal("Finish:", SettingsIndex.FINISH.tag(), "Search settings finds the finish in use by its pills");
         truth(file("launcher/res/values/strings.xml").contains("<string name=\"set_look_finish_tag\" translatable=\"false\">Finish:</string>"),
                 "the same key in every language");
@@ -9437,6 +9493,45 @@ public final class RefreshRegression {
         return a * ((p & 255) - 27);
     }
 
+    /** 1.9.4 (#24): Large in Classic makes the words in Home's rows larger, the clock, date and weather with them, and nothing else; the film's title keeps its room. */
+    private static void v194ClassicTextChecks(String home) throws Exception {
+        for (int saved : new int[] {87, 100, 117, 0, 99, 1000}) for (boolean dock : new boolean[] {true, false})
+            equal(saved == 117 && !dock ? 1.17f : 1f, V.rowText(saved, dock), "larger words only at Large in Classic: " + saved + " " + dock);
+        String v = code(readSource("V.java"));
+        truth(ordered(cut(v, "static void init(Context c) {", "\n    }\n"), "scale = base * size(c) / 100f;", "rowText = rowText(U.prefs(c).getInt(P_SIZE, NORMAL), U.prefs(c).getBoolean(U.P_CINEMA_DOCK, true));"), "read with the size, each time Home is built");
+        float was = V.rowText;
+        try {
+            V.rowText = 1f;
+            for (float sp : new float[] {10.5f, 11.5f, 12, 13}) equal(sp, V.row(sp), "Normal: as it was");
+            equal(10.5f, V.row(8.5f), "and never under the smallest that reads from the couch");
+            V.rowText = 1.17f;
+            equal(true, Math.abs(V.row(9.5f) - 10.5f * 1.17f) < 0.001f, "a small line grows from what it really was");
+        } finally { V.rowText = was; }
+        String code = code(home);
+        // the words in the rows, each of them
+        for (String words : new String[] {"V.caps(this, title, 9.5f * V.rowText,", "V.caps(this, continueName(), 9.5f * V.rowText,", "cwCount = V.text(this, \"\", V.row(EXTRA_SP),", "TextView extra = V.text(this, \"\", V.row(EXTRA_SP),",
+                "V.text(this, it.title, V.row(12), 700,", "Tr.s(R.string.hm_movie) : sub, V.row(9.5f), 500,", "V.text(this, cap, V.row(9.5f), 700,", "V.text(this, title, V.row(12), 800,", "V.text(this, name, V.row(10.5f), 700,",
+                "Tr.s(R.string.hm_ok_switch), V.row(8.5f), 600,", "seeAllFace(this, 11, V.row(10.5f))", "V.text(this, sv.name, V.row(12), 800,", "Tr.s(R.string.hm_live), 9.5f * V.rowText,", "Tr.s(R.string.hm_tv_guide), V.row(13), 800,",
+                "V.text(this, a.label, V.row(11.5f), 600,", "Tr.s(R.string.hm_all_apps), V.row(11.5f), 600,"}) equal(1, count(code, words), "it grows: " + words);
+        // and above them the clock, the date and the weather with its little picture (Kristof, 27 Dec); the rest of the pill as it was
+        for (String words : new String[] {"clockDate = V.text(this, \"\", 13.5f * V.rowText, 500,", "clock = V.text(this, \"\", 13.5f * V.rowText, 600,", "weatherText = V.text(this, \"\", 13 * V.rowText, 600,"})
+            equal(1, count(code, words), "it grows: " + words);
+        equal(1, count(code, "cap.addView(weatherIcon, lp(V.dp(16 * V.rowText), V.dp(16 * V.rowText), 0, 0, 5, 0));"), "the weather's picture with its number");
+        equal(20, count(code, "V.row(") + count(code, "* V.rowText,") + count(code, "V.dp(16 * V.rowText), V.dp(16 * V.rowText),"), "and nothing else on Home does");
+        equal(9, count(code, "V.rowText"), "in no other way");
+        truth(code.contains("final float barH = 28;"), "in a bar as high as it was, so the film's title keeps its place");
+        for (String other : new String[] {"SettingsActivity.java", "ServiceActivity.java", "DetailsSheet.java", "AllAppsActivity.java", "GuideActivity.java", "SearchSheet.java", "AmbientDream.java", "GlassMenu.java"})
+            truth(!readSource(other).contains("V.row(") && !readSource(other).contains("rowText"), "no other screen: " + other);
+        truth(readSource("ServiceActivity.java").contains("HomeActivity.seeAllFace(this, 10, 10.5f)"), "See all on a streaming page as it was");
+        // the headings take it from the gap above them, so nothing moves
+        truth(cut(code, "private static void growUp(View heading, TextView words) {", "\n    }\n").contains(".topMargin = -Math.round(words.getLineHeight() * (1 - 1 / V.rowText));"), "as much as they grow; nothing at Normal");
+        truth(ordered(cut(code, "private TextView header(LinearLayout block, String title) {", "\n    }\n"), "block.addView(h, U.llp(U.MATCH, U.WRAP, 0, 0, 0, 0));", "growUp(h, extra);"), "every row's heading");
+        truth(ordered(cut(code, "private void buildContinue(ViewGroup col) {", "\n    }\n"), "cwBlock.addView(h, U.llp(U.MATCH, U.WRAP, 0, 0, 0, 0));", "growUp(h, cwCount);"), "and Continue watching's");
+        truth(ordered(cut(code, "private void addLiveTile(", "wrap.addView(t,"), "name.setTextScaleX(V.narrower(wide, room));", "float over = wide * name.getTextScaleX() / room;", "if (over > 1) name.setTextSize("), "TV-Programm: no larger than fits its card");
+        String help = Tr.s(R.string.set_layout_ui_size_help);
+        truth(help.contains("In Classic, Large makes only the clock, the weather and the text in Home\u2019s rows bigger"), "and Settings says so");
+    }
+
     /** 1.8.0, Interface size: what grows, what stays, and Normal exactly as it was. */
     private static void v180SizeChecks(String home) throws Exception {
         // The size in use: only the sizes on offer, and Large only with the Cinema Dock
@@ -9448,13 +9543,10 @@ public final class RefreshRegression {
         for (int odd : new int[] {0, -1, 1, 64, 99, 101, 141, 1000, Integer.MAX_VALUE, Integer.MIN_VALUE}) {
             equal(100, V.size(odd, true), "a size that isn't on offer is Normal: " + odd);
         }
-        for (boolean dock : new boolean[] {true, false}) {
-            int[] on = V.sizes(dock);
-            equal(dock ? "[87, 100, 117]" : "[87, 100]", java.util.Arrays.toString(on), "small to large; three sizes with the dock, two without");
-            equal(1, SettingsActivity.indexOf(on, 99, V.NORMAL), "the row shows Normal for a saved size it doesn't offer");
-            equal(dock ? 2 : 1, SettingsActivity.indexOf(on, V.LARGE, V.NORMAL), "also for Large once the dock is off");
-            for (int v : on) equal(v, V.size(v, dock), "every size on offer is one that works: " + v + (dock ? " dock" : " Classic"));
-        }
+        equal("[87, 100, 117]", java.util.Arrays.toString(V.SIZES), "small to large, in both layouts (1.9.4: Large in Classic too)");
+        equal(1, SettingsActivity.indexOf(V.SIZES, 99, V.NORMAL), "the row shows Normal for a saved size it doesn't offer");
+        for (int v : V.SIZES) equal(v, V.size(v, true), "every size on offer is one that works: " + v);
+        v194ClassicTextChecks(home);
 
         float scale0 = V.scale, base0 = V.base, edge0 = HomeActivity.EDGE;
         try {
@@ -9524,7 +9616,7 @@ public final class RefreshRegression {
         // Each screen: the margins don't take part, and a size change reaches it
         truth(readSource("SearchSheet.java").contains("input.setPadding(input.getPaddingLeft(), 0, input.getPaddingRight(), 0);"), "what you type in Search isn't cut off at Compact");
         // Turning the Cinema Dock off at Large: the page was rebuilt before the size was looked at, and the focus went to the rail
-        truth(readSource("SettingsActivity.java").contains("&& !rebuilt()) build(false);"), "the Cinema Dock switch keeps the focus when Large goes");
+        truth(cut(readSource("SettingsActivity.java"), "private void buildDock() {", "\n    }\n").contains("if (dockNow != dock) U.MAIN.post(this::rebuilt);"), "the Cinema Dock switch keeps the focus when Large goes");
         // Seen in the emulator, 15 December: the title on a service page grew with every film, and posters came back after their fade
         truth(readSource("ServiceActivity.java").contains("V.dpf(V.still(tLen > 28 ? 30f : 38f))"), "a service page's film title doesn't grow at Large either");
         for (String f : new String[] {"DetailsSheet.java", "SearchSheet.java"}) {
@@ -9547,7 +9639,7 @@ public final class RefreshRegression {
         for (String x : new String[] {"EXTRA_PAGE", "EXTRA_SETUP_CHECKLIST", "EXTRA_PHONE_SETUP"}) {
             truth(re.contains("i.removeExtra(" + x + ");"), "what Settings was opened for doesn't open again: " + x);
         }
-        truth(settings.contains("if (back != null) page = prefs.getString(P_LAST_PAGE, FIRST_PAGE);"), "Settings comes back on the same page, checklist or not");
+        truth(settings.contains("if (backPage != null) page = backPage;"), "Settings comes back on the same page, checklist or not");
         String back = cut(screens, "@Override public void onActivityResumed(Activity a) {", "\n    }\n");
         truth(ordered(back, "if (a instanceof HomeActivity || a instanceof SettingsActivity) return;", "builtAt.put(a, now);", "if (was != null && !was.equals(now)) a.recreate();"),
                 "a screen left open under Settings is built again");
@@ -9714,25 +9806,16 @@ public final class RefreshRegression {
                 "an answer that lands while the dot is read still redraws it");
         equal(1, count(resume, "refreshAll();"), "one read, after the listener");
 
-        // RC5-RC6 review P3-1: the update notice's quiet wait starts when the welcome lifts
-        String gone = cut(home, "private void introGone() {", "private final Runnable updateOffer");
-        truth(ordered(gone, "restUnderIntro(false);", "noteInput(); // it was just in front", "offerUpdateSoon(1300);"), "noted when it lifts");
-        equal(2_800L, Updater.Meta.offerWait(1_300, HomeActivity.OFFER_QUIET_MS), "so the notice comes about 4 s after the welcome, not after 1.3 s");
+        // The welcome lifting counts as input: no art frame straight away
+        String gone = cut(home, "private void introGone() {", "    /** \"1.9.4 is out\"");
+        truth(ordered(gone, "restUnderIntro(false);", "noteInput(); // it was just in front", "whatsNewCheck, 500);"), "noted when it lifts");
 
-        // P3-3: an offered menu's seen-check rests while Home is off the screen, and goes on when it's back
+        // P3-3: a card that comes by itself (What's new) isn't seen while Home is off the screen
         equal(GlassMenu.AWAY, GlassMenu.seenAt(false, 1_000, 5_000, 1f), "off the screen: not seen, even fully faded in");
         equal(GlassMenu.AWAY, GlassMenu.seenAt(false, 1_000, 1_100, 0.4f), "Home went away mid-fade: not seen");
         equal(GlassMenu.armAt(1_000, 2_500, 1f), GlassMenu.seenAt(true, 1_000, 2_500, 1f), "on the screen: as before");
         equal(Long.MAX_VALUE, GlassMenu.seenAt(true, 1_000, 1_100, 0.4f), "on the screen, still fading in: the next frame");
         truth(GlassMenu.AWAY < 0, "away is neither 'next frame' nor a time");
-        String offer = cut(gm, "void offer(String title,", "static final long ARM_MS");
-        truth(ordered(offer, "if (at == AWAY) {", "ov.whenShown = this;", "return;", "if (at == Long.MAX_VALUE) {", "ov.postOnAnimation(this); // next frame",
-                "armedAt = at;", "if (onSeen != null) onSeen.run();"), "away: parked, not asked again each frame, not marked seen");
-        String ovc = cut(gm, "static final class Overlay extends FrameLayout {", "private FrameLayout newOverlay() {");
-        truth(ordered(ovc, "super.onVisibilityAggregated(isVisible);", "if (!isVisible || whenShown == null) return;", "whenShown = null;", "postOnAnimation(check);"),
-                "back on the screen: the check goes on, so OK works and Later keeps the focus");
-        truth(gm.contains("final FrameLayout ov = new Overlay(act);") && count(gm, "whenShown = this") == 1, "every menu's layer; only an offer parks a check");
-
         // P3-5: a key that reaches Home before the welcome's window has the focus is the welcome's
         IntroSky.KeyGate g = new IntroSky.KeyGate();
         int dn = KeyEvent.ACTION_DOWN, up = KeyEvent.ACTION_UP;
@@ -10144,7 +10227,7 @@ public final class RefreshRegression {
         String settings = readSource("SettingsActivity.java");
         truth(settings.contains("public void onBackPressed() {\n        cancelPendingFocus();")
                 && settings.contains("protected void onDestroy() {\n        cancelPendingFocus();")
-                && settings.contains("private void selectCategory(String catId, boolean focusDetail) {\n        cancelPendingFocus();"),
+                && settings.contains("private void open(String catId, String topicId) {\n        cancelPendingFocus();"),
                 "Back, another page and Settings closing cancel it");
 
         // 5. Details show at once; the collection follows (Franchise.same: runtime; the order: source).
@@ -11122,8 +11205,8 @@ public final class RefreshRegression {
         equal(2, count(home, "wakeAt = introAt = Math.max(1L, SystemClock.elapsedRealtime());"), "the screen coming on and the helper's wake: both");
         equal(4, count(home, "introAt = "), "nothing else starts it: the first Home, the screen, the helper; cleared once used");
         equal(1, count(home, "introAt = 0;"), "cleared in one place");
-        truth(home.contains("        if (!askWhosWatching()) {\n            U.MAIN.removeCallbacks(whatsNewCheck);\n            U.MAIN.postDelayed(whatsNewCheck, 500);\n            offerUpdateSoon(1300);"),
-                "lifted: who's watching, else What's new and the update notice");
+        truth(home.contains("        if (!askWhosWatching()) {\n            U.MAIN.removeCallbacks(whatsNewCheck);\n            U.MAIN.postDelayed(whatsNewCheck, 500);"),
+                "lifted: who's watching, else What's new");
         truth(home.contains("        return introUp()\n                || (profileOverlay != null && profileOverlay.isOpen())"), "it counts as open: no art frame behind it");
         truth(home.contains("boolean pause = !started || ambient || introUp()"), "the atmosphere rests behind it");
         truth(cut(home, "private boolean whatsNewFits() {", "\n    }\n").contains("&& wakeAt == 0 && movingPkg == null && !sheetOpen()"), "What's new waits for it (it counts as open)");
@@ -11175,78 +11258,64 @@ public final class RefreshRegression {
         truth(SettingsIndex.find(SettingsIndex.defs(), "startup", "shield", 6).contains(SettingsIndex.INTRO), "and next to who's watching at startup");
         truth(SettingsIndex.find(SettingsIndex.defs(), "animation", "shield", 6).contains(SettingsIndex.INTRO), "and by animation");
 
-        // ---- 7. The update notice: once per version, on Home with nothing open, Install now goes to Settings
-        truth(Updater.Meta.offerDue(true, "1.6.0", "1.7.0", ""), "a newer version, not offered yet: offer it");
-        truth(!Updater.Meta.offerDue(true, "1.6.0", "1.7.0", "1.7.0"), "offered already: not again");
-        truth(Updater.Meta.offerDue(true, "1.6.0", "1.7.1", "1.7.0"), "the next one: offered once too");
+        // ---- 7. The update pill (1.9.4; a card that came by itself before): there until Later, Install now goes to Settings
+        truth(Updater.Meta.offerDue(true, "1.6.0", "1.7.0", ""), "a newer version: the pill");
+        truth(!Updater.Meta.offerDue(true, "1.6.0", "1.7.0", "1.7.0"), "put off with Later: gone");
+        truth(Updater.Meta.offerDue(true, "1.6.0", "1.7.1", "1.7.0"), "the one after it: there again");
         truth(!Updater.Meta.offerDue(false, "1.6.0", "1.7.0", ""), "update checks off: never");
         truth(!Updater.Meta.offerDue(true, "1.6.0", "1.6.0", "") && !Updater.Meta.offerDue(true, "1.7.0", "1.6.0", ""), "the same or older: no");
         truth(!Updater.Meta.offerDue(true, "1.6.0", "", ""), "nothing known yet: no");
-        truth(Updater.Meta.offerDue(true, "1.6.0-beta.11", "1.6.0", ""), "a test build is offered its release");
-        truth(!Updater.Meta.offerDue(true, "1.6.0", "1.6.5", "1.7.0"), "a release taken back (latest went down): not offered again");
+        truth(Updater.Meta.offerDue(true, "1.6.0-beta.11", "1.6.0", ""), "a test build gets its release");
+        truth(!Updater.Meta.offerDue(true, "1.6.0", "1.6.5", "1.7.0"), "a release taken back (latest went down): nothing that was put off");
         truth(Updater.Meta.offerDue(true, "1.6.0", "1.10.0", "1.9.0") && !Updater.Meta.offerDue(true, "1.6.0", "1.9.0", "1.10.0"), "numbers, not letters");
-        truth(Updater.Meta.offerDue(true, "1.6.0", "2.0.0", "1.9.9"), "a new major version: offered");
-        equal("1.10.0", Updater.Meta.highest("1.9.0", "1.10.0"), "the newest offered is kept");
+        truth(Updater.Meta.offerDue(true, "1.6.0", "2.0.0", "1.9.9"), "a new major version: there");
+        equal("1.10.0", Updater.Meta.highest("1.9.0", "1.10.0"), "the newest put off is kept");
         equal("1.7.0", Updater.Meta.highest("1.7.0", "1.6.5"), "an older one doesn't replace it");
         equal("1.7.0", Updater.Meta.highest("", "1.7.0") + "", "the first one");
         equal("1.7.0", Updater.Meta.highest("1.7.0", ""), "nothing new");
         String updSrc = readSource("Updater.java");
         truth(updSrc.contains("return c.getSharedPreferences(OFFERS, Context.MODE_PRIVATE);") && !Updater.OFFERS.equals("home")
                 && updSrc.contains("offers(c).edit().putString(K_OFFERED, Meta.highest(offered(c), version)).apply();")
-                && !updSrc.contains("U.prefs(c).getString(K_OFFERED"), "what was offered is in this TV's own file: a restore can't bring an offer back or hold one off");
-        truth(Backup.Policy.isTransientKey(Updater.K_OFFERED) && "s".equals(Backup.Policy.expectedType(Updater.K_OFFERED)), "what was offered is this TV's, not in a backup");
-        truth(home.contains("        if (!resumed || isFinishing() || isDestroyed() || ambient || settingsOver || wakeAt != 0 || sheetOpen() || glassMenu == null) return;"),
-                "only on Home with nothing open (the welcome, the picker, What's new, a menu, Details, search)");
-        int shows = home.indexOf("glassMenu.offer(Tr.s(R.string.hm_update_title, latest), Tr.s(R.string.hm_update_text),\n"
-                + "                new String[] {Tr.s(R.string.upd_install_now_button), Tr.s(R.string.later)}, 1,\n"
-                + "                () -> Updater.markOffered(this, latest), which -> {\n"
-                + "                    if (which == 0) {\n                        Intent i = new Intent(this, SettingsActivity.class);\n");
-        truth(shows > 0 && count(home, "Updater.markOffered(") == 1 && count(home, "glassMenu.offer(") == 1,
-                "marked once it's there to see (leaving Home with it open doesn't bring it back), not when it couldn't show; Install now is the first option");
-        int focusWait = home.indexOf("        if (!hasWindowFocus()) { // something of Android's is over Home (or Home is still coming to the front)\n"
-                + "            offerUpdateSoon(2000);\n            return;\n        }\n");
-        truth(focusWait > home.indexOf("    private void maybeOfferUpdate() {") && focusWait < shows, "only when Home has the remote: nothing of Android's over it");
-        truth(home.contains("i.putExtra(SettingsActivity.EXTRA_INSTALL_UPDATE, Updater.issueInstallTicket());"), "Install now: Settings, with Home's ticket");
-        // Later has the focus, and a press from before it could be seen picks nothing (Codex, RC4)
-        truth(GlassMenu.early(KeyEvent.KEYCODE_DPAD_CENTER, 999, 1000) && GlassMenu.early(KeyEvent.KEYCODE_ENTER, 0, 1000)
-                && GlassMenu.early(KeyEvent.KEYCODE_NUMPAD_ENTER, 0, 1000) && GlassMenu.early(KeyEvent.KEYCODE_BUTTON_A, 0, 1000),
-                "an OK that began before it was armed: nothing");
-        truth(!GlassMenu.early(KeyEvent.KEYCODE_DPAD_CENTER, 1000, 1000) && !GlassMenu.early(KeyEvent.KEYCODE_DPAD_CENTER, 1500, 1000), "a press from then on: picks");
-        truth(!GlassMenu.early(KeyEvent.KEYCODE_DPAD_CENTER, 5, 0) && !GlassMenu.early(KeyEvent.KEYCODE_DPAD_CENTER, 0, 0), "a menu opened by a press: as before");
-        truth(!GlassMenu.early(KeyEvent.KEYCODE_DPAD_DOWN, 5, 1000) && !GlassMenu.early(KeyEvent.KEYCODE_BACK, 5, 1000), "moving and Back: always");
-        truth(GlassMenu.ARM_MS >= 190 + 50 && GlassMenu.ARM_MS <= 600, "armed once it has grown in, not much later");
+                && !updSrc.contains("U.prefs(c).getString(K_OFFERED"), "what was put off is in this TV's own file: a restore can't bring it back or hold one off");
+        truth(Backup.Policy.isTransientKey(Updater.K_OFFERED) && "s".equals(Backup.Policy.expectedType(Updater.K_OFFERED)), "what was put off is this TV's, not in a backup");
+        String pill = cut(home, "    private View makeUpdatePill(float barH) {", "    /**\n     * Home is going away (the TV sleeps");
+        String shown = cut(pill, "    private void refreshUpdatePill() {", "\n    }\n");
+        truth(shown.contains("Updater.Meta.offerDue(prefs.getBoolean(U.P_AUTO_UPD_CHECK, true), Updater.currentVersion(this), latest, Updater.offered(this));")
+                && ordered(shown, "if (show) {", "updatePillText.setText(Tr.s(R.string.hm_update_pill, latest));", "} else if (updatePill.hasFocus()) barButton().requestFocus();",
+                "updatePill.setVisibility(show ? View.VISIBLE : View.GONE);"), "the pill as things are; the button after it takes the highlight before the pill goes");
+        truth(cut(home, "    private void setAccent(Integer raw, Bitmap prebakedGlow) {", "    private boolean needsSetup() {").contains("        if (updateStar != null) updateStar.setImageDrawable(Glyphs.star(V.dp(11), V.cinemaAccent()));\n"), "its star takes the film's colour");
+        truth(!home.contains("updatePill.requestFocus()") && count(home, "focusBar(") == 2, "it never takes the highlight by itself (a restyle puts it back where it was)");
+        equal(1, count(home, "refreshUpdatePill();"), "always together with the dot on Settings");
+        equal(4, count(home, "refreshUpdateBadge();"), "asked when Home comes to the front, when GitHub has answered, when the bar is built and after Later");
+        String menu = cut(pill, "    private void openUpdateMenu() {", "\n    }\n");
+        truth(ordered(menu, "glassMenu.showBeside(Tr.s(R.string.hm_update_title, latest), Tr.s(R.string.hm_update_text),",
+                "new String[] {Tr.s(R.string.upd_install_now_button), Tr.s(R.string.later)}, which -> {", "if (which == 0) {",
+                "i.putExtra(SettingsActivity.EXTRA_INSTALL_UPDATE, Updater.issueInstallTicket());", "openSettings(i);", "} else {", "Updater.markOffered(this, latest);", "refreshUpdateBadge();"),
+                "Install now: Settings, with Home's ticket (the pill stays till it's installed); Later: this version is put off, and the pill goes");
+        equal(1, count(home, "Updater.markOffered("), "only Later puts it off: Back, or leaving Home with the menu open, doesn't");
+        equal(2, count(pill, "openUpdateMenu(); return true;") + count(pill, "setOnClickListener(v -> openUpdateMenu())"), "OK and a held OK: the same menu");
+        String bar = cut(home, "    private void buildTopBar() {", "\n    }\n");
+        truth(ordered(bar, "topBarBtns.add(makeUpdatePill(barH));", "right.addView(updatePill,", "topBarBtns.add(profileBtn);", "right.addView(profileBtn,", "right.addView(searchBtn,"), "in front of the profile button and Search");
+        truth(home.contains("        return updateShown() ? updatePill : barButton();\n"), "the clock's pill is reached from it with Left");
+        truth(!home.contains("offerUpdate") && !home.contains("glassMenu.offer("), "no card comes up by itself any more");
         String gm = readSource("GlassMenu.java");
-        truth(gm.contains("|| early(code, ev.getDownTime(), armedAt)); // its press and its release: no pick")
-                && gm.contains("        dismissImmediate(false);\n        armedAt = 0; // offer() arms its own after this")
-                && gm.contains("        showInternal(title, message, options, initialFocus, -1, pick);\n        if (!(overlay instanceof Overlay)) return;\n        final Overlay ov = (Overlay) overlay;\n"
-                        + "        final long openedAt = android.os.SystemClock.uptimeMillis();\n        armedAt = Long.MAX_VALUE; // no OK counts yet"),
-                "each option asks; only the offered menu is armed late");
+        String beside = cut(gm, "    void showBeside(String title, String message, String[] options, final Pick pick) {", "\n    }\n");
+        truth(ordered(beside, "where = BESIDE;", "showInternal(title, message, options, 0, -1, pick);", "where = AS_USUAL;"), "next to the pill, with its line; Install now first, as you pressed it yourself");
+        String icons = cut(gm, "    void showIcons(String title, String[] options, Drawable[] icons, int initialFocus, boolean middle, final Pick pick) {", "\n    }\n");
+        truth(ordered(icons, "where = middle ? MIDDLE : AS_USUAL;", "showInternal(title, null, options, initialFocus, -1, icons, pick);", "where = AS_USUAL;"), "the recent apps: in the middle after two presses of Home, next to the gear from its menu");
+        truth(GlassMenu.ARM_MS >= 190 + 50 && GlassMenu.ARM_MS <= 600, "What's new counts an OK once it has grown in, not much later");
         // Settings starts the update only for Home's ticket (Codex, RC4: Settings can be opened by other apps)
         truth(!Updater.takeInstallTicket(0), "no ticket: nothing");
         long t1 = Updater.issueInstallTicket();
         truth(t1 != 0 && !Updater.takeInstallTicket(t1 + 1) && Updater.takeInstallTicket(t1) && !Updater.takeInstallTicket(t1), "Home's ticket, once");
         long t2 = Updater.issueInstallTicket(), t3 = Updater.issueInstallTicket();
         truth(t2 != t3 && !Updater.takeInstallTicket(t2) && Updater.takeInstallTicket(t3), "only the last one");
-        truth(home.contains("if (hasNew) offerUpdateSoon(1500);") && home.contains("offerUpdateSoon(2500); // a version found earlier")
-                && count(home, "offerUpdateSoon(1400);") == 2 && home.contains("offerUpdateSoon(800);"),
-                "after a check finds one, on Home, and after the picker or What's new");
-        truth(home.contains("        U.MAIN.removeCallbacks(wakePicker);\n        U.MAIN.removeCallbacks(updateOffer);"), "not while Home is away");
         truth(settings.contains("long ticket = getIntent().getLongExtra(EXTRA_INSTALL_UPDATE, 0L);")
                 && settings.contains("if (Updater.takeInstallTicket(ticket)) root.post(this::installFromHome);")
                 && !settings.contains("getBooleanExtra(EXTRA_INSTALL_UPDATE"), "Settings: only with Home's ticket");
         truth(settings.contains("getIntent().removeExtra(EXTRA_INSTALL_UPDATE); // once") && settings.contains("        jumpTo(SettingsIndex.ABOUT);\n"
                 + "        if (Updater.isDownloading()) return;\n        if (hasUpdate()) startInAppUpdate();"), "Settings: About & updates, then the one-click update (once)");
-        truth(!Tr.s(R.string.hm_update_text).contains("Shield") && Tr.s(R.string.hm_update_text).contains("Settings › Backup & updates"),
-                "it says where to find it later");
-        equal(0L, Updater.Meta.offerWait(4000, 4000), "a remote still for the whole wait: now");
-        equal(0L, Updater.Meta.offerWait(60_000, 4000), "still for long: now");
-        equal(101L, Updater.Meta.offerWait(3999, 4000), "a moment short: the rest of the wait");
-        equal(4100L, Updater.Meta.offerWait(0, 4000), "a button just now: the whole wait");
-        equal(4100L, Updater.Meta.offerWait(-5, 4000), "a time that makes no sense: the whole wait");
-        truth(home.contains("long wait = Updater.Meta.offerWait(SystemClock.elapsedRealtime() - lastKeyAt, OFFER_QUIET_MS);")
-                && home.contains("    private void noteInput() {\n        lastKeyAt = SystemClock.elapsedRealtime();") && HomeActivity.OFFER_QUIET_MS >= 3000,
-                "it waits for a still remote, on the clock that never jumps: an OK meant for a card never lands on Install now");
-        truth(home.indexOf("long wait = Updater.Meta.offerWait(") < shows, "and isn't shown or marked while it waits");
+        truth(home.contains("    private void noteInput() {\n        lastKeyAt = SystemClock.elapsedRealtime();"), "on the clock that never jumps");
         truth(home.contains("mins, SystemClock.elapsedRealtime() - lastKeyAt)) enterAmbient();") && !home.contains("lastInput"),
                 "Ambient's idle time is on the clock that never jumps too: a clock set late never starts it while you browse");
         String upd = readSource("Updater.java");
@@ -11344,28 +11413,15 @@ public final class RefreshRegression {
                 "only on a Home in front");
         truth(home.contains("            else fadeUi(true);\n        }\n        if (wakeAt != 0) U.MAIN.post(wakePicker);\n    }"), "a start still to ask about: asked when Home is back");
 
-        // ---- 4. The update notice: OK counts once it's there to see (Codex, RC5: a slow first frame)
+        // ---- 4. A card that comes by itself: OK counts once it's there to see (Codex, RC5: a slow first frame)
         equal(1300L, GlassMenu.armAt(1000, 1100, 1f), "faded in early: never sooner than ARM_MS");
         equal(2500L, GlassMenu.armAt(1000, 2500, 1f), "a TV slow to draw it: from the frame it's there");
         equal(Long.MAX_VALUE, GlassMenu.armAt(1000, 2500, 0.5f), "half faded in: not yet");
         equal(Long.MAX_VALUE, GlassMenu.armAt(1000, 1000, 0f), "not drawn yet: not yet");
         equal(Long.MAX_VALUE, GlassMenu.armAt(1000, 5000, 0.97f), "almost: not yet");
         equal(1301L, GlassMenu.armAt(1000, 1301, GlassMenu.SEEN_ALPHA), "fully there by its own measure");
-        truth(GlassMenu.early(ok, 2499, GlassMenu.armAt(1000, 2500, 1f)) && !GlassMenu.early(ok, 2500, GlassMenu.armAt(1000, 2500, 1f)),
-                "an OK from before the slow frame: nothing; from then on: picks");
-        truth(GlassMenu.early(ok, Long.MAX_VALUE - 1, Long.MAX_VALUE), "while it isn't there: no OK counts");
-        truth(GlassMenu.early(KeyEvent.KEYCODE_SPACE, 0, 1000), "a keyboard's space counts as OK too");
-        truth(gm.contains("                if (overlay != ov) return; // closed or replaced before it was seen\n"
-                + "                long at = seenAt(ov.isShown() && ov.getWindowVisibility() == View.VISIBLE, openedAt,\n"
-                + "                        android.os.SystemClock.uptimeMillis(), ov.getAlpha());\n")
-                && gm.contains("                    ov.whenShown = this;\n                    return;\n                }\n"
-                + "                if (at == Long.MAX_VALUE) {\n                    ov.postOnAnimation(this); // next frame\n                    return;\n                }\n"
-                + "                armedAt = at;\n                if (onSeen != null) onSeen.run();\n") && count(gm, "onSeen.run()") == 1,
-                "checked each frame; armed and marked as seen once, never after it went, never before it's there");
-        truth(gm.contains("            if (i == wantFocus || focusBtn == null) focusBtn = row;"), "the focus starts where it's asked to (Later)");
-        truth(home.contains("        if (wait > 0) { // someone is pressing buttons"), "any wait still to go: later");
-        truth(home.contains("                        openSettings(i);\n                    }\n                });\n    }"), "Later does nothing");
-        truth(upd.contains("    static String offered(Context c) {\n        return offers(c).getString(K_OFFERED, \"\");\n    }"), "what was offered is read back from this TV's file");
+        truth(gm.contains("            if (i == wantFocus || focusBtn == null) focusBtn = row;"), "the focus starts where it's asked to");
+        truth(upd.contains("    static String offered(Context c) {\n        return offers(c).getString(K_OFFERED, \"\");\n    }"), "what was put off is read back from this TV's file");
 
         // ---- 5. Versions: never made up, never from a backup
         equal("Couldn't read this Vesper's version. Try again in a moment", Updater.Meta.upToDate(""), "unread: says so");
@@ -11688,23 +11744,39 @@ public final class RefreshRegression {
     /** Part 9: Settings a little tidier. settings_navigation_probe.py runs the pages themselves; this is what's around them. */
     private static void v191TidyChecks() throws Exception {
         String settings = readSource("SettingsActivity.java"), code = code(settings);
-        truth(SettingsActivity.shown(true, false, false) && SettingsActivity.shown(true, true, true), "a row that applies shows, in its page or in an open fold");
-        truth(!SettingsActivity.shown(true, true, false) && !SettingsActivity.shown(false, true, true) && !SettingsActivity.shown(false, false, true),
-                "not in a closed fold, and never while it doesn't apply");
         // Right, and OK, from every row of the page list: back to your place
-        equal(5, count(code, "enterPage();"), "Search, Sleep timer, the TV's settings, and a page's own row by Right and by OK");
+        equal(6, count(code, "enterPage();"), "Search, Sleep timer, the TV's settings, a page's own row (Right and OK are one job), and into and out of a short page");
         truth(!code.contains("KEYCODE_DPAD_RIGHT) { focusRow(null)"), "none starts at the top again");
-        truth(ordered(cut(code, "private void focusRow(String title) {", "\n    }\n"), "if (title != null) unfold(title);", "if (title == null && \"look\".equals(page))",
-                "if (target == null) target = findFocusable(list, null);"), "Look & feel still starts on the finish in use, and a row that's gone on the first");
-        // built again at another size: the same places and folds, once
+        truth(ordered(cut(code, "private void focusRow(String title) {", "\n    }\n"), "findFocusable(list, title);", "if (target == null) target = first();"), "a row that's gone: the first");
+        truth(cut(code, "private View first() {", "\n    }\n").contains("findRow(t.holds.get(0))"), "a short page of tiles starts on the finish, or the atmosphere, in use");
+        // built again at another size: the same places and the same short page, once
         String again = cut(code, "private boolean rebuilt() {", "\n    }\n");
-        truth(ordered(again, "reopenPlaces = new HashMap<>(places);", "reopenFolds = new HashSet<>(openFolds);", "recreate();"), "handed on");
-        truth(ordered(code, "if (reopenPlaces != null) places.putAll(reopenPlaces);", "if (reopenFolds != null) openFolds.addAll(reopenFolds);",
-                "reopenPlaces = null;", "reopenFolds = null;", "buildRail();"), "taken up before the page is built, and not again on the next visit");
+        truth(ordered(again, "View f = phoneReturnFocus != null ? phoneReturnFocus : getCurrentFocus();", "if (topic != null || isInDetail(f)) {", "reopenPage = page;", "reopenTopic = topic;", "reopenPlaces = new HashMap<>(places);", "recreate();"), "handed on");
+        truth(ordered(code, "backTopic = reopenTopic;", "reopenOn = reopenPage = reopenTopic = null;", "if (reopenPlaces != null) places.putAll(reopenPlaces);", "reopenPlaces = null;", "buildRail();"),
+                "taken up before the page is built, and not again on the next visit");
         String rows = cut(code, "private void buildDetailRows() {", "\n    }\n");
-        truth(ordered(rows, "foldOf.clear();", "applies.clear();", "refreshAll();"), "a page's rows don't stay behind for the next page");
+        truth(ordered(rows, "list.removeAllViews();", "refreshers.clear();", "rowHelp.clear();", "if (topic != null) {", "buildTopic(topic);", "refreshAll();"), "a page's rows don't stay behind for the next page");
+        truth(!settings.contains("fold(") && !settings.contains("Folds"), "no folds left: 1.9.4 has short pages");
+        truth(ordered(code, "if (knob.isLaidOut()) knob.animate().translationX(x)", "else knob.setTranslationX(x);"), "a page that opens: every switch where it belongs, none slides by itself");
+        // the help bar on a subject's row names only what this TV has
+        String hdmi = SettingsIndex.byId("layout.hdmi").title(), games = SettingsIndex.byId("spotlight.games").title();
+        truth(SettingsIndex.inside(SettingsIndex.topicOf(SettingsIndex.byId("layout.hdmi")), "hdmi").contains(hdmi) && !SettingsIndex.inside(SettingsIndex.topicOf(SettingsIndex.byId("layout.hdmi")), "").contains(hdmi), "HDMI only on a TV with inputs");
+        truth(SettingsIndex.inside(SettingsIndex.topicOf(SettingsIndex.byId("spotlight.games")), "hdmi games").contains(games) && !SettingsIndex.inside(SettingsIndex.topicOf(SettingsIndex.byId("spotlight.games")), "hdmi").contains(games), "games only with VesperTV");
+        // Search says where a setting is, and knows the short pages by their names
+        equal("Home & ambient / Music", SettingsActivity.where(SettingsIndex.NOW_PLAYING), "its category and its short page");
+        equal("Device & remote", SettingsActivity.where(SettingsIndex.REMOTE), "right on its category's page");
+        truth(cut(code, "private List<SettingsIndex.Def> searchable() {", "\n    }\n").contains("for (SettingsIndex.Topic t : SettingsIndex.TOPICS) all.add(SettingsIndex.page(t));"), "every short page is a result too");
+        List<SettingsIndex.Def> found = new ArrayList<>(SettingsIndex.defs());
+        for (SettingsIndex.Topic t : SettingsIndex.TOPICS) found.add(SettingsIndex.page(t));
+        for (SettingsIndex.Topic t : SettingsIndex.TOPICS) {
+            List<SettingsIndex.Def> hits = SettingsIndex.find(found, t.title(), "shield hdmi collections games", 6);
+            boolean there = false;
+            for (SettingsIndex.Def d : hits) there |= d.id.equals("page." + t.id) || t.holds.contains(d) && d.title().equals(t.title());
+            truth(there, "Search finds " + t.title() + ": " + hits.size());
+        }
         // one place shows or hides these rows
-        for (String page : new String[] {"private void buildSpotlight() {", "private void buildSources() {", "private void buildDevice() {", "private void buildTweaks() {"})
+        for (String page : new String[] {"private void buildSpotlight() {", "private void buildForYou() {", "private void buildDock() {", "private void buildShelfRows() {", "private void buildClockWeather() {",
+                "private void buildMusic() {", "private void buildAmbient() {", "private void buildBackdrop() {", "private void buildSources() {", "private void buildLiveTv() {", "private void buildDevice() {", "private void buildTweaks() {"})
             truth(!cut(code, page, "\n    }\n").contains("setVisibility("), "no second way to show a row: " + page);
         // TV add-ons is Add-ons now, for Search too
         equal(null, SettingsIndex.byId("livetv.addons"), "one Add-ons row");
@@ -12021,11 +12093,6 @@ public final class RefreshRegression {
         String line = cut(news, "        private void closingLine() {", "\n        }\n");
         truth(ordered(line, "final FrameLayout on = told.lineOn();", "if (on == null) return;", "t.setTranslationZ(topZ(on) + 2f);", "on.addView(t, p);", "on.removeView(t)") && !line.contains("host."), "added there, taken from there");
 
-        // 5. What's new before an update notice
-        String update = cut(h, "    private void maybeOfferUpdate() {", "\n    }\n");
-        truth(ordered(update, "if (!hasWindowFocus()) {", "if (!whatsNewChecked && WhatsNew.due(this)) {", "maybeOfferWhatsNew();", "offerUpdateSoon(2000);", "return;", "glassMenu.offer("),
-                "the notice waits, and comes back");
-
         // 6. The morning comes for a page that stays open; nothing ticks while none is dark, or none is on the screen
         String morning = cut(nd, "    private static void morning() {", "\n    }\n");
         truth(ordered(morning, "decor.getWindowVisibility() != View.VISIBLE) continue;", "apply(decor,", "dark |= on(p);", "if (dark) U.MAIN.postDelayed(MORNING, LOOK_MS);"), "each dark page on the screen");
@@ -12036,9 +12103,12 @@ public final class RefreshRegression {
         truth(ordered(cut(intro, "        private void go(", "\n        }\n"), "sky.still();", "sky.behind.setLayerType(View.LAYER_TYPE_NONE, null);", "stage.setLayerType(View.LAYER_TYPE_HARDWARE, null);"),
                 "the sky's own is let go first");
 
-        // 8. Storage: read for an open fold only (settings_navigation_probe.py counts), and the page waits for any card over it
+        // 8. Storage: read on its own page only, and the page waits for any card over it
         truth(cut(set, "    private void redrawStorage() {", "\n    }\n").contains("if (overlayOpen()) { U.MAIN.postDelayed(this::redrawStorage, 400); return; }"), "the phone's card too");
-        truth(cut(set, "    private void buildStorageRows() {", "\n    }\n").contains("measureIfSeen();") && !cut(set, "    private void buildStorageRows() {", "\n    }\n").contains("measureStorage()"), "drawing the page doesn't start it by itself");
+        equal(1, count(cut(set, "    private void buildStorageRows() {", "\n    }\n"), "if (measuringTicket != measureTicket) measureStorage();"), "once, also when the page is drawn again while it reads");
+        String device = cut(set, "    private void buildDevice() {", "\n    }\n");
+        truth(!device.contains("measureStorage") && !device.contains("buildStorageRows"), "Device & remote itself reads nothing");
+        equal(1, count(set, "buildStorageRows();"), "built on Storage only");
     }
 
     private static void v191ReviewChecks(String home) throws Exception {
@@ -12226,7 +12296,7 @@ public final class RefreshRegression {
     }
 
     /** 6d: "Last opened": the newest one through Vesper, never on the dock, never hidden, installed. */
-    private static void v191HoldAllApps(String home) {
+    private static void v191HoldAllApps(String home) throws Exception {
         List<String> pkgs = Arrays.asList("a", "b", "c", "d");
         Map<String, Long> last = new HashMap<>();
         last.put("a", 100L);
@@ -12241,6 +12311,32 @@ public final class RefreshRegression {
         equal(null, Holds.lastOpened(Arrays.asList("d"), last, none, none), "never opened through Vesper: none");
         equal(null, Holds.lastOpened(pkgs, last, new HashSet<>(Arrays.asList("a", "b", "c")), none), "all on the dock: none");
         equal(null, Holds.lastOpened(pkgs, new HashMap<String, Long>(), none, none), "nothing opened yet: none");
+        String svc = code(readSource("HomeButtonService.java")), press = cut(svc, "    private void onHomeKey(KeyEvent e) {", "\n    }\n");
+        truth(ordered(press, "} else if (homeIsSecond) {", "homeIsSecond = false;", "openRecents();"),
+                "two quick presses: the TV's own recent apps where it has them, else Vesper's list, with the app you're in");
+        String asks = code(cut(home, "    private void applyIntentExtras(Intent i) {", "\n    }\n"));
+        truth(ordered(asks, "recentAskAt = i.getBooleanExtra(EXTRA_RECENT, false) ? Math.max(1L, SystemClock.elapsedRealtime()) : 0;", "i.removeExtra(EXTRA_RECENT);", "recentFrom = i.getStringExtra(EXTRA_FROM);", "U.MAIN.post(recentWait);"), "once, and a plain Home after it asks for nothing");
+        String asked = code(cut(home, "    private void recentAsked() {", "\n    }\n"));
+        truth(ordered(asked, "if (recentAskAt == 0 || isFinishing() || isDestroyed()) return;", "if (SystemClock.elapsedRealtime() - recentAskAt > RECENT_ASK_MS) {", "recentAskAt = 0;", "return;",
+                "if (apps.isEmpty() || !resumed || wakeAt != 0 || ambient || settingsOver || sheetOpen()) {", "U.MAIN.postDelayed(recentWait, RECENT_LOOK_MS);", "return;", "recentAskAt = 0;", "openRecent(recentFrom, true);"),
+                "waits for the apps on a fresh Home, and until the welcome, who's watching or What's new has gone (Codex's first review of 1.9.4: it was lost then); not for ever");
+        truth(cut(home, "    @Override protected void onStop() {", "\n    }\n").contains("recentAskAt = 0;") && cut(home, "    @Override protected void onDestroy() {", "\n    }\n").contains("U.MAIN.removeCallbacks(recentWait);"), "Home went away: forgotten");
+        truth(ordered(cut(home, "@Override protected void onNewIntent(Intent intent) {", "\n    }\n"), "applyIntentExtras(intent);", "glassMenu.dismiss(false);", "focusDefault();"), "posted, so after everything else has closed, with Home's own highlight in place for when the list goes");
+        String list = code(cut(home, "    private void openRecent(String from, boolean middle) {", "\n    }\n"));
+        truth(ordered(list, "if (glassMenu == null || recent.isEmpty()) return;", "own.newDrawable(getResources())", "Holds.recentStart(pkgs, from), middle,", "Apps.launch(this, recent.get(which), null, reducedMotion)"),
+                "nothing used yet: just Home; the dock keeps its own pictures");
+        String front = code(cut(readSource("Apps.java"), "    static void noteFront(Context c, String pkg) {", "\n    }\n"));
+        truth(ordered(front, "if (HIDDEN.contains(pkg)) return;", "pm.getLeanbackLaunchIntentForPackage(pkg) == null && pm.getLaunchIntentForPackage(pkg) == null", "putLong(\"last_\" + pkg, System.currentTimeMillis())")
+                && !front.contains("count_"), "when, not how often: the most used apps stay as they were");
+        truth(Backup.Policy.isTransientKey("last_a.b.c"), "it stays on this TV: never in a backup");
+        // the list of recent apps (1.9.4): the same order, a handful, and where its highlight starts
+        equal(Arrays.asList("b", "c", "a"), Holds.recent(pkgs, last, none), "the latest first; never opened: not in it");
+        equal(Arrays.asList("b", "a"), Holds.recent(pkgs, last, new HashSet<>(Arrays.asList("c"))), "never a hidden one");
+        truth(Holds.recent(null, last, none).isEmpty() && Holds.recent(pkgs, null, null).isEmpty(), "nothing known: empty");
+        equal(1, Holds.recentStart(Arrays.asList("b", "c", "a"), "b"), "pressed in the latest: on the one before it, so OK goes back and forth");
+        equal(0, Holds.recentStart(Arrays.asList("b", "c", "a"), "com.vesper.home") + Holds.recentStart(Arrays.asList("b", "c"), null), "from Home: on the latest");
+        equal(0, Holds.recentStart(Arrays.asList("b"), "b") + Holds.recentStart(new ArrayList<String>(), "b"), "only that one: on it");
+        equal(0, Holds.recentStart(Arrays.asList("b", "c"), "c"), "an app that isn't the latest (hidden, or not one you open): on the latest");
         String c = code(home);
         truth(c.contains("allItem.setOnLongClickListener(v -> allAppsHeld(v, true));") && c.contains("all.setOnLongClickListener(v -> allAppsHeld(v, false));"),
                 "on the dock and in Classic (which shows no uploaded icon)");
@@ -12266,8 +12362,9 @@ public final class RefreshRegression {
                 "acts.add(() -> openSetting(bluetooth));",
                 "opts.add(SettingsActivity.dot(Tr.s(R.string.hm_quick_night_dim), NightDim.on(prefs) ? Tr.s(R.string.on) : Tr.s(R.string.off)));",
                 "NightDim.toggle(prefs);", "NightDim.apply(this, reducedMotion, true);",
-                "if (HomeButtonService.hasRecents(this)) {", "acts.add(() -> openSetting(Settings.ACTION_SETTINGS));"),
-                "Sleep, Wi-Fi, Sound (not on a Shield), Bluetooth where the TV has the page, Night dim everywhere, Recents, the TV's settings");
+                "final boolean own = !HomeButtonService.hasRecents(this);", "if (!own || !recentApps().isEmpty()) {", "acts.add(() -> { if (own) openRecent(null, false); else HomeButtonService.recents(); });",
+                "acts.add(() -> openSetting(Settings.ACTION_SETTINGS));"),
+                "Sleep, Wi-Fi, Sound (not on a Shield), Bluetooth where the TV has the page, Night dim everywhere, recent apps (the TV's own screen, else Vesper's list once it has something in it), the TV's settings");
         equal(count(menu, "opts.add("), count(menu, "acts.add("), "a row, an action");
     }
 
@@ -12366,6 +12463,16 @@ public final class RefreshRegression {
                 "f == songCap, f == sleepChip, f == barFirst(), sleepShown());", "if (to != TopPill.AS_BEFORE) {", "pillKey(to);", "return true;"),
                 "Home asks the rule after a dock move, and only for Left, Right and Up");
         truth(!keys.contains("KEYCODE_DPAD_DOWN, f == songCap") && count(keys, "TopPill.key(") == 1, "Down never goes through it");
+        // 1.9.4 (Gemini, 27 Dec): with the update pill on Home, Left on Search reached neither it nor the clock
+        String link = code(cut(home, "    private void linkBar() {", "\n    }\n"));
+        truth(ordered(link, "View before = null;", "for (View v : new View[] {sleepChip, updatePill, profileBtn, searchBtn}) {",
+                "if (v == null || v.getVisibility() != View.VISIBLE) continue;", "v.setNextFocusLeftId((before == null ? v : before).getId());",
+                "if (before != null) before.setNextFocusRightId(v.getId());", "before = v;"), "the bar's buttons: each linked to the next one that shows, in the order they stand");
+        truth(ordered(code(cut(home, "    private void refreshUpdatePill() {", "\n    }\n")), "updatePill.setVisibility(show ? View.VISIBLE : View.GONE);", "linkBar();"), "again when the update pill comes or goes");
+        truth(ordered(code(cut(home, "    private void refreshProfileChip() {", "\n    }\n")), "profileBtn.setVisibility(multi ? View.VISIBLE : View.GONE);", "linkBar();"), "and the profile picture");
+        truth(ordered(home, "U.gone(sleepChip, !on);", "refreshProfileChip();"), "and the sleep timer");
+        for (String b : new String[] {"sleepChip", "updatePill", "profileBtn", "searchBtn"})
+            truth(!home.contains(b + ".setNextFocusLeftId(") && !home.contains(b + ".setNextFocusRightId("), b + ": no other place sets where Left and Right go");
         // 24 Dec: Up from More info lands on the clock, not on Search; Down from the clock, Search and Settings on More info
         String up = cut(keys, "if (code == KeyEvent.KEYCODE_DPAD_UP && f == spotBtn && searchBtn != null) {", "if (cinemaDock) {");
         truth(ordered(up, "takePill();", "if (songCap == null || !songCap.hasFocus()) searchBtn.requestFocus();", "return true;"), "Up from More info: the pill, and Search only if that can't take it");
@@ -12374,9 +12481,9 @@ public final class RefreshRegression {
                 "if (code == KeyEvent.KEYCODE_DPAD_UP && f == spotBtn"), "Down from any top-bar button: More info");
         String bar = code(cut(home, "    private void buildTopBar() {", "    // ------------------------------------------------------------------ the song"));
         for (String b : new String[] {"songCap", "searchBtn", "settingsBtn"}) truth(bar.contains("topBarBtns.add(" + b + ");"), "one of those buttons: " + b);
-        String first = code(cut(home, "    private View barFirst() {", "\n    }\n"));
-        truth(first.contains("profileBtn != null && profileBtn.getVisibility() == View.VISIBLE ? profileBtn : searchBtn"),
-                "the first button: the profile button while it shows, else Search");
+        String first = code(cut(home, "    private View barFirst() {", "    private boolean sleepShown() {"));
+        truth(first.contains("return updateShown() ? updatePill : barButton();") && first.contains("return profileBtn != null && profileBtn.getVisibility() == View.VISIBLE ? profileBtn : searchBtn;"),
+                "the first button: the update pill, the profile button while it shows, else Search");
         String go = code(cut(home, "    private void pillKey(int to) {", "\n    }\n"));
         truth(ordered(go, "if (to == TopPill.TO_PILL) takePill();", "else if (to == TopPill.TO_SLEEP && sleepShown()) sleepChip.requestFocus();",
                 "else if (to == TopPill.TO_FIRST && barFirst() != null) barFirst().requestFocus();"), "each answer goes where it says");
@@ -12423,7 +12530,7 @@ public final class RefreshRegression {
                 "rows[TopPill.SETTINGS] = Tr.s(R.string.hm_pill_settings);", "return rows;"),
                 "Date, Weather, Song at the top, 24-hour clock, and Clock & weather in Settings: Settings' names and values");
         truth(ordered(open, "glassMenu.showStaying(Tr.s(R.string.hm_pill_title), pillRows(), focusRow, this::pillPick,",
-                "pick -> openSettingsAt((pick == TopPill.SONG ? SettingsIndex.NOW_PLAYING : SettingsIndex.CLOCK_24H).title()));"),
+                "pick -> openSettingsAt(pick == TopPill.SONG ? SettingsIndex.NOW_PLAYING : SettingsIndex.CLOCK_24H));"),
                 "it stays open while its values change (Kristof, 23 Dec: \"there's a flash\"); the rows that leave it land on their own row in Settings");
         equal(5, TopPill.ROWS, "five rows");
         equal(Arrays.asList(0, 1, 2, 3, 4), Arrays.asList(TopPill.DATE, TopPill.WEATHER, TopPill.SONG, TopPill.CLOCK_24H, TopPill.SETTINGS), "in that order");
@@ -12444,7 +12551,7 @@ public final class RefreshRegression {
         // the menu that stays (GlassMenu)
         String gm = readSource("GlassMenu.java");
         truth(ordered(cut(gm, "    void showStaying(", "\n    }\n"), "showInternal(title, null, options, initialFocus, -1, leave);", "stay = changed;"), "a menu as any other, that also stays");
-        truth(ordered(code(cut(gm, "                              final int[] swatches, final Pick pick) {", "        int widthDp")), "dismissImmediate(false);", "stay = null;",
+        truth(ordered(code(cut(gm, "                              final Drawable[] marks, final Pick pick) {", "        int widthDp")), "dismissImmediate(false);", "stay = null;",
                 "rows[i] = row;", "if (overlay != ov) return;", "String[] now = stay == null ? null : stay.after(idx);", "if (now != null) {",
                 "say(rows[n], now[n], item != null);", "row.announceForAccessibility(now[idx]);", "return;", "dismissImmediate(false);", "if (pick != null) pick.onPick(idx);"),
                 "OK on a value: only the words change, and a screen reader says the new one; without new words it closes first, as every menu; the next menu closes on a pick again");
@@ -12468,16 +12575,17 @@ public final class RefreshRegression {
         truth(!TopPill.songNeedsSettings(NowPlaying.OFF, false) && !TopPill.songNeedsSettings(NowPlaying.WORDS, true), "else here");
         truth(!pick.contains("ACTION_NOTIFICATION_LISTENER_SETTINGS") && !pick.contains("songTopPick"), "Home asks for nothing itself");
         // Settings opens on the page with Clock & weather, on the row asked for
-        String at = code(cut(home, "    private void openSettingsAt(String row) {", "\n    }\n"));
-        truth(at.contains(".putExtra(SettingsActivity.EXTRA_PAGE, \"layout\")") && at.contains(".putExtra(SettingsActivity.EXTRA_ROW, row)")
+        String at = code(cut(home, "    private void openSettingsAt(SettingsIndex.Def setting) {", "\n    }\n"));
+        truth(at.contains(".putExtra(SettingsActivity.EXTRA_PAGE, \"layout\")") && at.contains(".putExtra(SettingsActivity.EXTRA_ROW, setting.id)")
                 && at.contains("openSettings("), "Settings, page Home & ambient, at the row");
         truth(code(set).contains("if (\"layout\".equals(extraPage)) return \"layout\";"), "Settings takes the page");
-        truth(ordered(code(set), "final String row = \"layout\".equals(ep) && getIntent() != null ? getIntent().getStringExtra(EXTRA_ROW) : null;",
-                "} else if (row != null && \"layout\".equals(page)) {", "postFocus(list, () -> focusRow(row));"), "and the row");
+        truth(ordered(code(set), "final SettingsIndex.Def asked = \"layout\".equals(ep) ? SettingsIndex.byId(getIntent().getStringExtra(EXTRA_ROW)) : null;",
+                "} else if (asked != null) {", "jumpTo(asked);"), "and the row, on its short page, as Search goes there (1.9.4)");
+        for (SettingsIndex.Def d : new SettingsIndex.Def[] {SettingsIndex.NOW_PLAYING, SettingsIndex.CLOCK_24H}) equal(d, SettingsIndex.byId(d.id), "found by its id: " + d.id);
         truth(ordered(code(set), "i.removeExtra(EXTRA_PAGE);", "i.removeExtra(EXTRA_ROW);"), "once: not again when Settings is rebuilt");
-        truth(ordered(code(set), "toggle(SettingsIndex.CLOCK_24H, U.P_CLOCK_24H, true);", "toggle(SettingsIndex.CLOCK_DATE, U.P_CLOCK_DATE, false);",
-                "toggle(SettingsIndex.WEATHER, \"weather\", true);"), "24-hour clock is the first row under Clock & weather; the date right after it");
-        truth(ordered(code(set), "section(Tr.s(R.string.sec_clock_weather));", "toggle(SettingsIndex.CLOCK_24H, U.P_CLOCK_24H, true);"), "under Clock & weather");
+        truth(ordered(code(cut(set, "private void buildClockWeather() {", "\n    }\n")), "toggle(SettingsIndex.WEATHER, \"weather\", true);", "toggle(SettingsIndex.CLOCK_24H, U.P_CLOCK_24H, true);",
+                "toggle(SettingsIndex.CLOCK_DATE, U.P_CLOCK_DATE, false);"), "all on Clock & weather, the date right after the clock");
+        equal("Clock & weather", SettingsIndex.topicOf(SettingsIndex.CLOCK_24H).title(), "its name, as the menu's last row says");
     }
 
     /** 5c: the date, off until chosen, in the pill in front of the time; it gives way where it can't fit. */
@@ -12494,7 +12602,7 @@ public final class RefreshRegression {
             }
         }
         String top = code(cut(home, "    private void buildTopBar() {", "    // ------------------------------------------------------------------ the song"));
-        truth(ordered(top, "clockDate = V.text(this, \"\", 13.5f, 500, U.alpha(V.TEXT, 0.72f));", "clockDate.setSingleLine(true);",
+        truth(ordered(top, "clockDate = V.text(this, \"\", 13.5f * V.rowText, 500, U.alpha(V.TEXT, 0.72f));", "clockDate.setSingleLine(true);",
                 "clockDate.setVisibility(View.GONE);", "cap.addView(clockDate, lp(U.WRAP, U.WRAP, 0, 0, DATE_GAP, 0));", "cap.addView(clock);"),
                 "in front of the time, as big, a little dimmer and lighter; hidden until it's on and fits");
         String clock = code(cut(home, "    private void updateClock() {", "\n    }\n"));
@@ -12935,7 +13043,7 @@ public final class RefreshRegression {
     /** Where the light runs: the dock, More info and the top bar; never the content shelves. */
     private static void v191LightPlaces(String home) {
         String c = code(home);
-        equal(6, count(c, "lightFocus(") - 1, "six places call it (and its own definition): with the pill at the top left (part 5)");
+        equal(7, count(c, "lightFocus(") - 1, "seven places call it (and its own definition): with the pill at the top left (part 5) and the update's (1.9.4)");
         truth(cut(c, "cap.setOnFocusChangeListener((v, has) -> {", "cap.setOnClickListener").contains("lightFocus(cap, has, -1f);"), "the pill");
         truth(cut(c, "private FrameLayout dockIconWrap(final View inner, final String label, final Runnable extraOnFocus, final Runnable onBlur) {",
                 "private boolean isShelfCard(").contains("lightFocus(wrap, has, V.dpf(corner + Dock.RING));"), "the dock's tiles (apps, Live TV, All apps), with the tile ring's corners");
@@ -13146,24 +13254,24 @@ public final class RefreshRegression {
         for (String side : new String[] {"wl:", "fy:", "ao:"}) truth(!HomeActivity.SEE_ALL.startsWith(side), "no title's tag is the card's: " + side);
         String fill = code(cut(home, "    private void fillWatchlist() {", "\n    }\n"));
         truth(ordered(fill, "if (SIDE_FY.equals(wlSide)) {", "} else if (aoList != null) {", "wrap.setTag(\"ao:\" + aoItemKey(it));",
-                "addToRow(wlRow, wrap);", "if (!seeAllFirst && seeAllOn(aoList)) addToRow(wlRow, makeSeeAll(aoList));", "} else {",
+                "addToRow(wlRow, wrap);", "if (!seeAllFirst && seeAllOn(aoList)) addToRow(wlRow, makeSeeAll(aoList, null));", "} else {",
                 "wrap.setTag(\"wl:\" + ForYou.itemKey(it));"),
                 "the card ends an add-on list's row only: not Watchlist's, not For you's");
-        truth(ordered(fill, "} else if (aoList != null) {", "final boolean seeAllFirst = prefs.getBoolean(U.P_SEE_ALL_FIRST, false);", "if (seeAllFirst && seeAllOn(aoList)) addToRow(wlRow, makeSeeAll(aoList));", "for (final Nuvio.Item it : aoItems.get(aoList.key)) {"), "or it starts the row, after the switch, once you choose that (1.9.3)");
+        truth(ordered(fill, "} else if (aoList != null) {", "final boolean seeAllFirst = prefs.getBoolean(U.P_SEE_ALL_FIRST, false);", "if (seeAllFirst && seeAllOn(aoList)) addToRow(wlRow, makeSeeAll(aoList, aoItems.get(aoList.key).get(0)));", "for (final Nuvio.Item it : aoItems.get(aoList.key)) {"), "or it starts the row, after the switch, once you choose that (1.9.3)");
         equal(2, count(fill, "makeSeeAll("), "one card, at one of the two ends");
         equal(3, count(code(home), "makeSeeAll("), "made only there");
         truth(code(cut(home, "    static boolean seeAllOn(Addons.HomeList h) {", "\n    }\n"))
                 .contains("return h != null && h.catalog != null && SeeAll.offered(h.catalog.skip, h.firstPage, Addons.SHELF_ITEMS);"),
                 "shown where the add-on pages the list or its first page held more than the shelf keeps");
-        String card = code(cut(home, "    private FrameLayout makeSeeAll(final Addons.HomeList h) {", "\n    }\n"));
+        String card = code(cut(home, "    private FrameLayout makeSeeAll(final Addons.HomeList h, final Nuvio.Item first) {", "\n    }\n"));
         truth(ordered(card, "int tw = tileW(), th = tileH(), pad = V.dp(CARD_PAD);", "wrap.setFocusable(true);", "wrap.setTag(SEE_ALL);",
                 "wrap.setLayoutParams(new LinearLayout.LayoutParams(tw + pad * 2, th + pad * 2));",
-                "wrap.addView(seeAllFace(this, 11), new FrameLayout.LayoutParams(tw, th, Gravity.CENTER));",
+                "wrap.addView(seeAllFace(this, 11, V.row(10.5f)), new FrameLayout.LayoutParams(tw, th, Gravity.CENTER));",
                 "wrap.setContentDescription(Tr.s(R.string.hm_see_all));", "if (!has) applyFyPendingOnLeave();",
                 "wrap.setOnClickListener(v -> openSeeAll(h));"),
                 "a title card's size, its tag, a drawn grid in its own width, the words; lists waiting land once the highlight leaves it");
-        truth(cut(home, "    static View seeAllFace(Context c, float corner) {", "\n    }\n").contains("label.setMaxLines(2);"), "its words may take two lines: in Polish they're wider than a poster");
-        truth(ordered(code(cut(home, "    static View seeAllFace(Context c, float corner) {", "\n    }\n")),
+        truth(cut(home, "    static View seeAllFace(Context c, float corner, float sp) {", "\n    }\n").contains("label.setMaxLines(2);"), "its words may take two lines: in Polish they're wider than a poster");
+        truth(ordered(code(cut(home, "    static View seeAllFace(Context c, float corner, float sp) {", "\n    }\n")),
                 "Glyphs.grid(ic, V.accent());", "t.addView(icon, new LinearLayout.LayoutParams(grid.getBounds().width(), ic));", "Tr.s(R.string.hm_see_all)", "t.addView(label, p);", "return t;"),
                 "the drawn grid in its own width, and the words under it");
         equal("See all", Tr.s(R.string.hm_see_all), "its words");
@@ -13304,14 +13412,14 @@ public final class RefreshRegression {
      */
     private static void v191TourChecks(String home) throws Exception {
         // the steps, and the number in the offer and on the card
-        int[][] want = {{Tour.CHANNEL}, {Tour.GAMES}, {Tour.CHANNEL}, {Tour.CHANNEL, Tour.GAMES}, {Tour.SEE_ALL}, {Tour.SEE_ALL, Tour.GAMES}, {Tour.SEE_ALL, Tour.CHANNEL}, {Tour.SEE_ALL, Tour.CHANNEL, Tour.GAMES},
-                {Tour.COLLECTIONS}, {Tour.COLLECTIONS, Tour.GAMES}, {Tour.COLLECTIONS, Tour.CHANNEL}, {Tour.COLLECTIONS, Tour.CHANNEL, Tour.GAMES},
-                {Tour.COLLECTIONS, Tour.SEE_ALL}, {Tour.COLLECTIONS, Tour.SEE_ALL, Tour.GAMES}, {Tour.COLLECTIONS, Tour.SEE_ALL, Tour.CHANNEL}, {Tour.COLLECTIONS, Tour.SEE_ALL, Tour.CHANNEL, Tour.GAMES}};
-        for (int i = 0; i < 16; i++) truth(Arrays.equals(want[i], Tour.steps((i & 8) != 0, (i & 4) != 0, (i & 2) != 0, (i & 1) != 0)),
-                "only what this TV has, in this order, and never an empty walk (collections " + ((i & 8) != 0) + ", rows " + ((i & 4) != 0) + ", guide " + ((i & 2) != 0) + ", games " + ((i & 1) != 0) + ")");
-        int[] titles = {R.string.set_layout_collections, R.string.hm_see_all, R.string.gd_find, R.string.hm_games};
-        int[] lines = {R.string.wn_collections, R.string.wn_see_all, R.string.wn_channel, R.string.wn_games};
-        for (int i = 0; i < 4; i++) {
+        int[][] want = {{Tour.ORDER, Tour.SETTINGS}, {Tour.ORDER, Tour.RECENT, Tour.SETTINGS}, {Tour.ORDER, Tour.MUSIC, Tour.SETTINGS}, {Tour.ORDER, Tour.MUSIC, Tour.RECENT, Tour.SETTINGS},
+                {Tour.ORDER, Tour.COLLECTION, Tour.SETTINGS}, {Tour.ORDER, Tour.COLLECTION, Tour.RECENT, Tour.SETTINGS}, {Tour.ORDER, Tour.COLLECTION, Tour.MUSIC, Tour.SETTINGS},
+                {Tour.ORDER, Tour.COLLECTION, Tour.MUSIC, Tour.RECENT, Tour.SETTINGS}};
+        for (int i = 0; i < 8; i++) truth(Arrays.equals(want[i], Tour.steps((i & 4) != 0, (i & 2) != 0, (i & 1) != 0)),
+                "only what this TV has, in this order, and never an empty walk (a collection in Classic " + ((i & 4) != 0) + ", the song " + ((i & 2) != 0) + ", Vesper's own recent apps " + ((i & 1) != 0) + ")");
+        int[] titles = {R.string.set_layout_shelf_order, R.string.set_layout_collections, R.string.set_layout_ambient_music, R.string.hm_quick_recents, R.string.search_rail_page};
+        int[] lines = {R.string.wn_order, R.string.wn_classic, R.string.wn_music, R.string.wn_recent, R.string.wn_settings};
+        for (int i = 0; i < 5; i++) {
             equal(titles[i], Tour.title(i), "the step's title");
             equal(lines[i], Tour.line(i), "the step's own line");
         }
@@ -13338,7 +13446,7 @@ public final class RefreshRegression {
             equal(Tour.STAY, w.press(Tour.OK), "a press after the end does nothing");
             equal(Tour.STAY, w.press(Tour.BACK), "nor does Back");
         }
-        Tour.Walk later = new Tour.Walk(want[15], true);
+        Tour.Walk later = new Tour.Walk(want[7], true);
         equal(Tour.STAY, later.press(Tour.LEFT), "Left on the offer's first button stays");
         equal(Tour.MOVED, later.press(Tour.RIGHT), "Right: Later");
         truth(later.onLater() && later.offer(), "the highlight on Later");
@@ -13348,21 +13456,21 @@ public final class RefreshRegression {
         later.press(Tour.RIGHT);
         equal(Tour.ENDED, later.press(Tour.OK), "OK on Later ends it");
         truth(later.closingLine(), "with the line");
-        Tour.Walk click = new Tour.Walk(want[15], true);
+        Tour.Walk click = new Tour.Walk(want[7], true);
         click.light(true);
         equal(Tour.ENDED, click.press(Tour.OK), "a screen reader's press on Later, the highlight elsewhere: Later");
-        Tour.Walk back = new Tour.Walk(want[15], true);
+        Tour.Walk back = new Tour.Walk(want[7], true);
         equal(Tour.ENDED, back.press(Tour.BACK), "Back on the offer ends it");
         truth(back.closingLine(), "with the line, as in the drawing");
         // from Settings
-        Tour.Walk set = new Tour.Walk(want[15], false);
+        Tour.Walk set = new Tour.Walk(want[7], false);
         truth(!set.offer() && set.place() == 1, "from Settings: the first step, no offer");
         equal(Tour.ENDED, set.press(Tour.BACK), "Back closes it");
         truth(!set.answered(), "and nothing there answers Home's offer");
         truth(!set.closingLine(), "without the line: that's where you are");
         // only an answer keeps the offer from coming back (1.9.1-beta.3: the screensaver took it for good)
         truth(later.answered() && click.answered() && back.answered(), "Later and Back answer the offer");
-        Tour.Walk see = new Tour.Walk(want[6], true);
+        Tour.Walk see = new Tour.Walk(want[2], true);
         truth(!see.answered(), "only shown: not an answer");
         see.press(Tour.RIGHT);
         see.press(Tour.LEFT);
@@ -13372,13 +13480,13 @@ public final class RefreshRegression {
         truth(see.answered(), "See what's new: answered, from the first step on");
         see.takenOver();
         truth(see.over() && see.answered() && !see.closingLine(), "sleep on a step: over, answered, no line");
-        Tour.Walk left = new Tour.Walk(want[6], true);
+        Tour.Walk left = new Tour.Walk(want[2], true);
         left.takenOver();
         truth(left.over() && !left.answered() && !left.closingLine(), "something took over an offer nobody answered: it may come back");
         equal(Tour.STAY, left.press(Tour.OK), "and no button does anything any more");
         left.homeButton();
         truth(!left.answered(), "nor does Home, pressed later: the offer was gone");
-        Tour.Walk home1 = new Tour.Walk(want[6], true);
+        Tour.Walk home1 = new Tour.Walk(want[2], true);
         home1.homeButton();
         home1.takenOver();
         truth(home1.over() && home1.answered() && !home1.closingLine(), "the Home button: answered, no line");
@@ -13394,34 +13502,31 @@ public final class RefreshRegression {
         for (int k : new int[] {19, 20, 61, 82, 84, 165, 166, 167, 7, 16, 183}) equal(Tour.KEPT, Tour.key(k), "Up, Down, Menu and the rest stay in the card: " + k);
 
         // the words, in every language: short enough, and with the names as they are on screen
-        int[][] names = {{R.string.wn_collections, R.string.page_layout}, {R.string.wn_see_all, R.string.page_layout}, {R.string.wn_see_all, R.string.hm_see_all},
-                {R.string.wn_channel, R.string.gd_find}, {R.string.wn_games, R.string.page_spotlight}};
-        for (int i = 0; i < 4; i++) truth(Tr.en(lines[i]).length() <= 121, "English within 120: " + Tr.en(lines[i]).length());
+        int[][] names = {{R.string.wn_order, R.string.topic_shelves}, {R.string.wn_classic, R.string.topic_shelves}, {R.string.wn_music, R.string.topic_music}, {R.string.wn_recent, R.string.hm_quick_recents}};
+        for (int i = 0; i < 5; i++) truth(Tr.en(lines[i]).length() <= 121, "English within 120: " + Tr.en(lines[i]).length());
         for (String lang : new String[] {"en", "nl", "fr", "de", "it", "es", "pt", "pl"}) {
             String xml = file(lang.equals("en") ? "launcher/res/values/strings.xml" : "launcher/translations/values-" + lang + "/strings.xml");
-            for (int i = 0; i < 4; i++) {
+            for (int i = 0; i < 5; i++) {
                 String t = stringIn(xml, titles[i]), l = stringIn(xml, lines[i]);
                 truth(!t.isEmpty() && t.length() <= Tour.MAX_TITLE, lang + ", a title that fits: " + t);
                 truth(!l.isEmpty() && l.length() <= Tour.MAX_TEXT, lang + ", a line that fits (" + l.length() + "): " + l);
             }
             for (int[] n : names) truth(stringIn(xml, n[0]).contains(stringIn(xml, n[1])), lang + ": the line names it as it's on screen: " + stringIn(xml, n[1]));
-            truth(stringIn(xml, R.string.wn_channel).toLowerCase(java.util.Locale.ROOT).contains(stringIn(xml, R.string.hm_tv_guide).toLowerCase(java.util.Locale.ROOT)), lang + ": the guide by its own name");
-            for (String gone : new String[] {"wn_top_left", "wn_hold", "wn_night_dim", "wn_on_home", "wn_sample", "wn_dock_shape", "wn_lists", "wn_phone", "wn_streams", "wn_on_phone", "wn_in_player"})
-                truth(!xml.contains("\"" + gone), lang + ": the older steps are out (they're in git, at v1.9.1 and v1.9.2): " + gone);
+            for (String gone : new String[] {"wn_top_left", "wn_hold", "wn_night_dim", "wn_on_home", "wn_sample", "wn_dock_shape", "wn_lists", "wn_phone", "wn_streams", "wn_on_phone", "wn_in_player", "wn_collections", "wn_see_all", "wn_channel", "wn_games"})
+                truth(!xml.contains("\"" + gone), lang + ": the older steps are out (they're in git, at v1.9.1 to v1.9.3): " + gone);
         }
         equal("Next", Tr.en(R.string.wn_next), "Next");
-        equal("Updated to 1.9.3", Tr.s(R.string.wn_updated, WhatsNew.RELEASE), "the offer's title");
-        equal("4 new things, shown one by one.", Tr.n(R.plurals.wn_things, new Tour.Walk(want[15], true).count()), "the offer's line");
-        equal("1 new thing.", Tr.n(R.plurals.wn_things, new Tour.Walk(Tour.steps(false, false, false, false), true).count()), "and where there's only one");
+        equal("Updated to 1.9.4", Tr.s(R.string.wn_updated, WhatsNew.RELEASE), "the offer's title");
+        equal("5 new things, shown one by one.", Tr.n(R.plurals.wn_things, new Tour.Walk(want[7], true).count()), "the offer's line");
+        equal("2 new things, shown one by one.", Tr.n(R.plurals.wn_things, new Tour.Walk(want[0], true).count()), "and where there are least");
         equal("2 of 4", Tr.s(R.string.count_of_max, 2, 4), "the place in the row");
 
         // the card
         String wn = code(readSource("WhatsNew.java")), ex = code(readSource("TourExample.java")), tour = code(readSource("Tour.java")), set2 = code(readSource("SettingsActivity.java"));
-        truth(ordered(cut(ex, "private void seeAll(", "\n    }\n"), "middle(Tr.s(R.string.hm_see_all)", "all.setSingleLine(false);", "all.setMaxLines(2);"), "the example's See all has two lines, as the real card (seen on the Fire TV in Dutch, 26 December)");
         truth(wn.contains("walk.last() ? Tr.s(R.string.done) : Tr.s(R.string.wn_next)") && !wn.contains("gd_next"), "Next has its own word (the TV guide's means \"up next\")");
         truth(wn.contains("Tr.n(R.plurals.wn_things, walk.count())") && wn.contains("Tr.s(R.string.count_of_max, walk.place(), walk.count())"), "both numbers come from the steps");
         for (String src : new String[] {wn, ex, tour}) for (String no : new String[] {"KEEP_SCREEN", "KeepScreenOn", "startActivity", "Img.", "Streaming.", "http"})
-            truth(!src.replace("!Streaming.tmdbKey(c).isEmpty()", "").contains(no), "it keeps no TV awake, opens nothing, downloads nothing: " + no);
+            truth(!src.contains(no), "it keeps no TV awake, opens nothing, downloads nothing: " + no);
         equal(1, count(wn, ".edit()"), "the one thing it ever writes: that it was seen");
         equal(0, count(ex + tour, ".edit()"), "the examples change no setting");
         String keys = cut(wn, "private boolean key(KeyEvent e) {", "\n        }\n");
@@ -13451,17 +13556,15 @@ public final class RefreshRegression {
         truth(wn.contains("still = U.prefs(act).getBoolean(U.P_REDUCED_MOTION, false);") && ex.contains("show(!on, !still);")
                 && cut(wn, "private void arrive(View c) {", "\n        }\n").contains("if (still) return;"), "Reduced motion: at once, without fades");
         truth(wn.contains("Finish.panel(c, U.f(radius), new Glass.Panel("), "the glass of the finish in use");
-        truth(ordered(cut(wn, "static int[] stepsHere(Context c) {", "\n    }\n").replaceAll("\\s+", " "), "Tour.steps(p.getBoolean(U.P_CINEMA_DOCK, true) && Folders.any(c), !Streaming.tmdbKey(c).isEmpty() || Addons.any(c),",
-                "p.getBoolean(U.P_LIVE_HOME, true) && Apps.liveTvApp(c) == null, Games.here || p.getBoolean(U.P_GAMES, false));")
+        truth(cut(wn, "static int[] stepsHere(Context c) {", "\n    }\n").replaceAll("\\s+", " ").contains("return Tour.steps(!U.prefs(c).getBoolean(U.P_CINEMA_DOCK, true) && Folders.any(c), !SettingsActivity.isFireTv(Build.MANUFACTURER, c.getPackageManager().hasSystemFeature(\"amazon.hardware.fire_tv\")), !HomeButtonService.hasRecents(c));")
                 && wn.contains("walk = new Tour.Walk(stepsHere(act), onHome);"), "the steps follow what's here and in use");
-        truth(set2.contains("Games.here || prefs.getBoolean(U.P_GAMES, false)") && set2.contains("!Folders.any(this) ? null : action(SettingsIndex.COLLECTIONS,"), "a step only where Settings has its row");
+        truth(set2.replaceAll("\\s+", " ").contains("if (Folders.any(this)) { action(SettingsIndex.COLLECTIONS.title(),") && home.contains("final boolean own = !HomeButtonService.hasRecents(this);"), "a step only where Settings, or the gear's menu, has its row");
         String flat = ex.replaceAll("\\s+", " ");
-        truth(flat.contains("case Tour.COLLECTIONS: shelves(a, 3); shelves(b, 2);") && flat.contains("Tr.s(R.string.count_of_max, 3, 3), Tr.s(R.string.count_of_max, 2, 3)"), "the label counts the shelves that are drawn");
-        truth(flat.contains("case Tour.SEE_ALL: seeAll(a, false); seeAll(b, true);") && flat.contains("Tr.s(R.string.see_all_end), Tr.s(R.string.see_all_start)"), "See all: at the end, then at the start, as Settings calls them");
-        String first = cut(ex, "private void seeAll(FrameLayout in, boolean first) {", "\n    }\n");
-        truth(first.contains("float x = first ? 20 : 316;") && first.contains("put(in, all, x, 88, 63, 95);") && first.contains("ring(in, x, 88, 63, 95, 6);") && first.contains("Tr.s(R.string.hm_see_all)"), "the card itself has the highlight, by its name");
-        truth(flat.contains("case Tour.CHANNEL: menu(a); found(b);") && cut(ex, "private void menu(FrameLayout in) {", "\n    }\n").contains("Tr.s(R.string.gd_find)"), "a channel: its place in the menu, by its name");
-        truth(flat.contains("watchlist(a); games(b);") && cut(ex, "private void games(FrameLayout in) {", "\n    }\n").contains("Tr.s(R.string.hm_games)"), "the games: off, then on");
+        truth(flat.contains("case Tour.ORDER: rows(a, 0, 1, 2); rows(b, 2, 0, 1);") && flat.contains("Tr.s(R.string.hm_continue_action), Tr.s(R.string.hm_services_short)}"), "the rows: the label names the one that's first in the drawing");
+        truth(flat.contains("case Tour.COLLECTION: classic(a, false); classic(b, true);") && flat.contains("Tr.s(R.string.hm_services), Tr.s(R.string.set_layout_collections)}"), "Classic: the services, then a collection in their place");
+        truth(flat.contains("case Tour.MUSIC: film(a); cover(b);") && flat.contains("Tr.s(R.string.ambient_music_pictures), Tr.s(R.string.ambient_music_cover)}"), "Ambient: a film, then the cover, as Settings calls them");
+        truth(flat.contains("default: settings(a, false); settings(b, true);") && flat.contains("Tr.s(R.string.page_layout), Tr.s(R.string.sec_clock_weather)}"), "Settings: a page of subjects, then one of them (1.9.4)");
+        truth(flat.contains("case Tour.RECENT: gear(a); recent(b);") && cut(ex, "private void gear(FrameLayout in) {", "\n    }\n").contains("Tr.s(R.string.hm_quick_recents)"), "recent apps: its place in the gear's menu, by its name");
         for (String f : new String[] {"CHANGELOG.md", "README.md", "docs/features.md", "launcher/res/values/strings.xml"}) truth(!file(f).contains("on trial"), "Recently opened stays (Kristof, 25 December): no \"on trial\" in " + f);
 
         // Home
@@ -13666,9 +13769,10 @@ public final class RefreshRegression {
         // which shelves there are
         equal("[]", HomeActivity.listShelves(Arrays.asList("wl", "fy"), false, 0).toString(), "no collections: one shared shelf, as before");
         equal("[wl, fy]", HomeActivity.listShelves(Arrays.asList("wl", "fy"), true, 0).toString(), "each on its own, as before");
-        equal("[mix, co:0, co:1]", HomeActivity.listShelves(Arrays.asList("wl", "fy"), false, 2).toString(), "your lists together, then the collections");
-        equal("[wl, fy, co:0]", HomeActivity.listShelves(Arrays.asList("wl", "fy"), true, 1).toString(), "or each on its own");
-        equal("[co:0]", HomeActivity.listShelves(new ArrayList<String>(), false, 1).toString(), "no lists: no empty shelf before them");
+        equal("[mix]", HomeActivity.listShelves(Arrays.asList("wl", "fy"), false, 2).toString(), "your lists together, by a name next to the collections");
+        equal("[wl, fy]", HomeActivity.listShelves(Arrays.asList("wl", "fy"), true, 1).toString(), "or each on its own");
+        equal("[]", HomeActivity.listShelves(new ArrayList<String>(), false, 1).toString(), "no lists: no empty shelf next to them");
+        equal("[] [co:0, co:1]", HomeActivity.collectionShelves(0) + " " + HomeActivity.collectionShelves(2), "the collections are a shelf of their own (1.9.4)");
         String fill = cut(code, "private void fillWatchlist() {", "\n    }\n");
         truth(ordered(fill, "if (!ownShelves && !sides.isEmpty()) {", "final boolean stay = hadFocus && !isCollection(wasSide);", "String want = stay ? wasSide : savedSide();",
                 "if (!sides.contains(want) && !stay) want = prefs.getBoolean(U.P_WL_FY, false) ? SIDE_FY : SIDE_WL;", "mixSide = sides.contains(want) ? want : sides.get(0);"), "from a collection, your lists come back on the side you saved");
@@ -13676,16 +13780,23 @@ public final class RefreshRegression {
         truth(ordered(cut(code, "private String sideName(String side) {", "\n    }\n"), "if (SIDE_MIX.equals(side)) side = mixSide;", "if (SIDE_FY.equals(side))", "return s == null ? \"\" : s.title;"), "the line to the next shelf names it");
         // read off the main thread, only when there's a file, and never an older answer over a newer one
         String load = cut(code, "private void loadCollections() {", "private void showCollections(");
-        truth(ordered(load, "final int load = ++collectionLoads;", "if (!Folders.any(this)) {", "showCollections(new ArrayList<>());", "return;", "U.IO.execute(() -> {", "Folders.load(app).shown;", "if (load == collectionLoads && !isDestroyed()) showCollections(now);"), "read once, in the background; no file: nothing to do");
+        truth(ordered(load, "final int load = ++collectionLoads;", "if (!Folders.any(this)) {", "showCollections(new Folders.Kept());", "return;", "U.IO.execute(() -> {", "final Folders.Kept now = Folders.load(app);", "if (load == collectionLoads && !isDestroyed()) showCollections(now);"), "read once, in the background; no file: nothing to do");
         equal(3, count(code, "        loadCollections();"), "at the start, after a restore or another profile, and when the file changes");
         truth(code.contains("} else if (Folders.P_FILE.equals(key)) {\n            loadCollections();"), "a file from the phone shows at once");
-        truth(ordered(cut(code, "private void showCollections(", "\n    }\n"), "if (now == collections || now.isEmpty() && collections.isEmpty()) return;", "collections = now;", "fillWatchlist();"), "nothing is built again for a TV without them");
+        truth(ordered(cut(code, "private void showCollections(", "\n    }\n"), "kept = all;", "now = cinemaDock ? all.shown : all.inClassic;", "if (now == collections || now.isEmpty() && collections.isEmpty()) return;", "collections = now;", "fillWatchlist();"), "nothing is built again for a TV without them");
+        // 1.9.4 (GitHub #21): in Classic one of them has the services' place
+        truth(ordered(cut(code, "private void showCollections(", "\n    }\n"), "if (!cinemaDock) {", "if (svcRow == null) return;", "refillKeepingFocus(svcRow, this::fillServices);", "V.unclip(svcRow);", "return;", "fillWatchlist();"), "chosen while Home runs: that row only, and the highlight stays");
+        String classic = cut(code, "private void fillServices() {", "private static final int SVC_FILL");
+        truth(ordered(classic, "svcRow.removeAllViews();", "if (!cinemaDock && liveOnHome()) addLiveTile(tw, th);", "final Folders.Shelf instead = cinemaDock || collections.isEmpty() ? null : collections.get(0);", "final boolean shown = instead == null && prefs.getBoolean(U.P_SERVICES, true);", "if (instead != null) oneLine(head);",
+                "head.setText(instead != null ? instead.title : shown ? Tr.s(R.string.hm_services) : Tr.s(R.string.hm_live_tv));", "svcSub.setVisibility(shown ? View.VISIBLE : View.GONE);", "if (instead != null) for (Folders.Folder f : instead.folders) addToRow(svcRow, makeFolderTile(instead, f));", "shelvesChanged();"),
+                "under its own name, after Live TV, also with the services switched off; never over the dock");
+        truth(code.contains("collections = cinemaDock ? kept.shown : kept.inClassic;"), "another layout: its own choice, at once");
         // with all the shelves at once: a row each, where the walks of shelf_stage_probe.py find them (Kristof on the Fire TV, 25 December)
         truth(ordered(cut(code, "private void showCollections(", "\n    }\n"), "if (allShelves) {", "stackCollections(now);", "return;"), "another file then: their rows made again");
         truth(ordered(cut(code, "private void stackCollections(List<Folders.Shelf> now) {", "\n    }\n"), "buildCollections();", "shelvesChanged();", "refreshDockCaption();", "} finally {", "releaseFocus(held);"), "and the line under the dock with them");
         String rows = cut(code, "private void buildCollections() {", "\n    }\n");
         truth(ordered(rows, "for (Folders.Shelf s : collections) {", "header(block, s.title);", "oneLine((TextView) ((ViewGroup) block.getChildAt(0)).getChildAt(0));", "coRows.add(row(block, SHELF_GAP, CARD_PAD));", "block.addView(space(3));",
-                "stackHigh = block.getMeasuredHeight() + tileH() + 2 * V.dp(CARD_PAD);", "block.setVisibility(View.GONE);", "shelvesBox.addView(block, shelvesBox.indexOfChild(wlBlock) + coRows.size(),"), "under its own name, on one line, right after your lists, and out of sight until it's its turn");
+                "stackHigh = block.getMeasuredHeight() + tileH() + 2 * V.dp(CARD_PAD);", "block.setVisibility(View.GONE);", "shelvesBox.addView(block, at++,"), "under its own name, on one line, and out of sight until it's its turn (where: shelf_stage_probe.py runs it)");
         equal(2, count(code, "        buildCollections();"), "with Home, and with another file");
         truth(ordered(cut(code, "private static void oneLine(TextView title) {", "\n    }\n"), "title.setSingleLine(true);", "title.setAllCaps(true);", "title.setEllipsize(TextUtils.TruncateAt.END);") && code.contains("oneLine(wlTitle);"), "a long name never makes a row higher");
         String bring = cut(code, "private void bringRow(LinearLayout to, boolean down) {", "\n    }\n");
@@ -13739,11 +13850,11 @@ public final class RefreshRegression {
         truth(ad.contains("a = Stremio.catalogPage(h.base, h.catalog, h.genre, 0);") && page.contains("Stremio.catalogPage(h.base, h.catalog, h.genre, skip);"), "the genre goes along on every page");
         // the phone page
         truth(ordered(phone, "\"/collections\".equals(sub)", "byte[] body = readBody(in, contentLen);", "Folders.state(Folders.save(app, new String(body, StandardCharsets.UTF_8)));", "} catch (Folders.Bad b) {", "sendJson(out, 400, error(b.getMessage()));", "\"/collections-remove\".equals(sub)", "Folders.remove(app);"), "a file is taken or refused; Remove takes them away");
-        truth(phone.contains("addonListHtml(), HomeUnlock.card(app),\n                Folders.state(Folders.load(app)));"), "opened again, the page says what there is");
-        String none = PhoneSetup.page("t0k", "", "", "", "", NO_LISTS, NO_GUIDES, "", "", ""), some = PhoneSetup.page("t0k", "", "", "", "", NO_LISTS, NO_GUIDES, "", "", "2 collections, 3 folders. <b>");
+        truth(phone.contains("addonListHtml(), HomeUnlock.card(app),\n                Folders.state(Folders.load(app)), tvDetails());"), "opened again, the page says what there is");
+        String none = PhoneSetup.page("t0k", "", "", "", "", NO_LISTS, NO_GUIDES, "", "", "", ""), some = PhoneSetup.page("t0k", "", "", "", "", NO_LISTS, NO_GUIDES, "", "", "2 collections, 3 folders. <b>", "");
         truth(some.contains(">2 collections, 3 folders. &lt;b&gt;</div>") && !some.contains(";display:none'>2 coll") && some.contains("<button id=colx type=button class=ghost onclick"), "the counts, as plain text, and Remove");
         truth(none.contains(";display:none'></div>") && none.contains("<button id=colx type=button class=ghost style='display:none' onclick"), "without any: neither");
-        truth(none.contains("They show on your TV while <b>Settings \u2192 Home &amp; ambient \u2192 Cinema Dock layout</b> is on."), "and where they show: one shelf at a time or not, but not in Classic");
+        truth(none.contains("Choose which ones show in <b>Settings \u2192 Home &amp; ambient \u2192 Shelves &amp; lists \u2192 Nuvio collections</b>. The Classic layout has room for one, in the place of the streaming services."), "and where they show, in both layouts (1.9.4)");
         // the backup: with the add-ons they need, never in a file without secrets
         truth(Backup.Policy.isSecretKey(Folders.P_FILE) && !Backup.Policy.shouldExportSharedKey(Folders.P_FILE, false) && Backup.Policy.shouldExportSharedKey(Folders.P_FILE, true), "a cover's link can hold a key: only along with the secrets");
         equal("s", Backup.Policy.expectedType(Folders.P_FILE), "a text");
@@ -13753,40 +13864,81 @@ public final class RefreshRegression {
         // hiding the services' shelf
         truth(code(readSource("SettingsActivity.java")).contains("toggle(SettingsIndex.SERVICES, U.P_SERVICES, true);"), "on until you switch it off");
         String svc = cut(code, "private void fillServices() {", "\n    }\n\n");
-        truth(ordered(svc, "if (!cinemaDock && liveOnHome()) addLiveTile(tw, th);", "final boolean shown = prefs.getBoolean(U.P_SERVICES, true);", "shown ? Tr.s(R.string.hm_services) : Tr.s(R.string.hm_live_tv)", "if (!shown) ordered.clear();", "for (final Streaming.Service sv : ordered) {", "shelvesChanged();"), "off: no service is drawn; in Classic the TV guide's tile stays, under its own name");
+        truth(ordered(svc, "if (!cinemaDock && liveOnHome()) addLiveTile(tw, th);", "final boolean shown = instead == null && prefs.getBoolean(U.P_SERVICES, true);", "shown ? Tr.s(R.string.hm_services) : Tr.s(R.string.hm_live_tv)", "if (!shown) ordered.clear();", "for (final Streaming.Service sv : ordered) {", "shelvesChanged();"), "off: no service is drawn; in Classic the TV guide's tile stays, under its own name");
         truth(code.contains("key.startsWith(\"svc_pin_\") || U.P_SERVICES.equals(key)) {"), "at once, behind Settings");
-        truth(code.contains("boolean has = filled[i] || (!cinemaDock && i == ShelfStage.SERVICES && prefs.getBoolean(U.P_SERVICES, true));"), "Classic keeps no empty row for it");
+        truth(code.contains("boolean has = filled[i] || both && filled[ShelfStage.COLLECTIONS] || (!cinemaDock && i == ShelfStage.SERVICES && prefs.getBoolean(U.P_SERVICES, true));"), "Classic keeps no empty row for it");
         truth(!folders.contains("http://\" +") && !readSource("Folders.java").toLowerCase(java.util.Locale.ROOT).contains("aio"), "no add-on by name");
     }
 
     /** The shelf (C, L and S: ShelfStage's 0, 1 and 2) at a place from the top, in each order there is to choose; written out here on its own. */
+    /** The stop a ShelfStage is on, as the list of them has it. */
+    private static String at(ShelfStage s) { return s.open() + (ShelfStage.shared(s.open()) ? s.list() : ""); }
+
+    /** What the row your lists and your collections share holds at a stop: that one, else the next going down, else going up. */
+    private static String waiting(List<String> stops, int at) {
+        for (int i = at; i < stops.size(); i++) if (i > 0 && stops.get(i).length() > 1) return stops.get(i).substring(1);
+        for (int i = at; i > 0; i--) if (stops.get(i).length() > 1) return stops.get(i).substring(1);
+        return null;
+    }
+
+    private static final String[] ORDERS = {"CLKS", "CSLK", "LKCS", "LKSC", "SCLK", "SLKC", "KCLS", "KCSL", "KLCS", "KLSC", "KSCL", "KSLC",
+            "CKLS", "CKSL", "SKCL", "SKLC", "CLSK", "CSKL", "LCKS", "LCSK", "LSKC", "LSCK", "SCKL", "SLCK"};
+
     private static int shelfAt(int way, int place) {
-        return "CLS".indexOf(new String[] {"CLS", "CSL", "LCS", "LSC", "SCL", "SLC"}[way].charAt(place));
+        return "CLSK".indexOf(ORDERS[way].charAt(place));
     }
 
     /**
-     * 1.9.3 (asked on Reddit): Order of the rows. Going through the rows in every order and layout, and which row Up
+     * 1.9.3 (asked on Reddit): Order of the rows; since 1.9.4 by pressing them (GitHub #26). Going through the rows in every order and layout, and which row Up
      * leaves Classic from, is played by shelf_stage_probe.py with Home's own code; the rules by themselves are in
      * v180OneShelfChecks and v192ListShelvesChecks. Here: the setting, and where Home asks for it.
      */
     private static void v193ShelfOrderChecks(String home) throws Exception {
-        equal(6, ShelfStage.ORDERS.length, "every order there is");
-        for (int way = 0; way < 6; way++) {
+        equal(24, ShelfStage.ORDERS.length, "every order there is");
+        for (int way = 0; way < 24; way++) {
             ShelfStage s = new ShelfStage();
             s.order(way);
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < 4; i++) {
                 equal(shelfAt(way, i), s.order()[i], "what's saved stays what it means: " + way);
-                for (int k = 0; k < 3; k++) equal(i > k, s.below(shelfAt(way, i), shelfAt(way, k)), "which of two is the lower one, in order " + way);
+                for (int k = 0; k < 4; k++) equal(i > k, s.below(shelfAt(way, i), shelfAt(way, k)), "which of two is the lower one, in order " + way);
                 truth(s.below(shelfAt(way, i), ShelfStage.DOCK) && !s.below(ShelfStage.DOCK, shelfAt(way, i)), "the dock is above them all");
             }
         }
-        for (int odd : new int[] {-1, 6, 99, Integer.MIN_VALUE, Integer.MAX_VALUE}) {
+        // pressed one after another: the setting that stands for it, without your collections as 1.9.3 had them
+        String[] before = {"CLS", "CSL", "LCS", "LSC", "SCL", "SLC"}; // 1.9.3's six, in the order it saved them
+        for (int way = 0; way < 24; way++) {
+            List<Integer> pressed = new ArrayList<>(), three = new ArrayList<>();
+            for (int i = 0; i < 4; i++) { pressed.add(shelfAt(way, i)); if (shelfAt(way, i) != ShelfStage.COLLECTIONS) three.add(shelfAt(way, i)); }
+            equal(way, ShelfStage.orderOf(pressed), "four rows: " + ORDERS[way]);
+            equal(Arrays.asList(before).indexOf(ORDERS[way].replace("K", "")), ShelfStage.orderOf(three), "three rows, where a TV has no collections, or Classic: " + ORDERS[way]);
+            if (way < 6) equal(before[way], ORDERS[way].replace("K", ""), "what 1.9.3 saved still means the same");
+            for (int i = 0; i < 4; i++) { List<Integer> some = new ArrayList<>(pressed.subList(0, i)); if (some.size() < 3 || some.contains(ShelfStage.COLLECTIONS)) equal(-1, ShelfStage.orderOf(some), "not all of them yet: " + some); }
+        }
+        equal(-1, ShelfStage.orderOf(Arrays.asList(0, 0, 1)), "one twice is none");
+        List<Integer> pressed = new ArrayList<>();
+        List<Integer> four = Arrays.asList(0, 1, 3, 2);
+        String[] after = {"[2]", "[2, 0]", "[0]", "[0, 3]", "[0, 3, 1, 2]"};
+        int[] presses = {2, 0, 2, 3, 1};
+        for (int i = 0; i < presses.length; i++) {
+            SettingsActivity.press(four, pressed, presses[i]);
+            equal(after[i], pressed.toString(), "pressed again it gives its number back, and those after it move up; the only one left comes last (seen on the Shield: three pressed, then Home, and nothing had changed)");
+        }
+        SettingsActivity.press(four, pressed, 2);
+        equal("[0, 3, 1, 2]", pressed.toString(), "the last one pressed as well, as you'd do: it keeps its place");
+        SettingsActivity.press(four, pressed, 3);
+        equal("[0, 1, 2, 3]", pressed.toString(), "another one after that goes last");
+        for (int row : new int[] {2, 3, 1, 0}) SettingsActivity.press(four, pressed, row);
+        equal("[2, 3, 1, 0]", pressed.toString(), "all of them once more, in another order: that order");
+        pressed.clear();
+        for (int row : new int[] {2, 1}) SettingsActivity.press(Arrays.asList(0, 1, 2), pressed, row);
+        equal("[2, 1, 0]", pressed.toString(), "three rows: two presses do");
+        for (int odd : new int[] {-1, 24, 99, Integer.MIN_VALUE, Integer.MAX_VALUE}) {
             ShelfStage s = new ShelfStage();
             s.order(3);
             s.order(odd);
-            equal("[0, 1, 2]", Arrays.toString(s.order()), "a number from a later version, or a broken backup: as it always was");
+            equal("[0, 1, 3, 2]", Arrays.toString(s.order()), "a number from a later version, or a broken backup: as it always was");
         }
-        equal("[0, 1, 2]", Arrays.toString(new ShelfStage().order()), "and so it is until you choose");
+        equal("[0, 1, 3, 2]", Arrays.toString(new ShelfStage().order()), "and so it is until you choose");
 
         equal("shelf_order", U.P_SHELF_ORDER, "the setting's key");
         equal("i", Backup.Policy.expectedType("shelf_order"), "a backup holds it as a number");
@@ -13800,10 +13952,17 @@ public final class RefreshRegression {
         for (String q : new String[] {"order of the rows", "row order", "move rows", "watchlist first"}) equal("layout.shelf_order", firstHit(q, "shield"), "Search in Settings finds it: " + q);
         truth(SettingsIndex.find(searchAll(), "streaming first", "shield", 6).contains(def), "also next to Classic's Apps row first");
         String settings = code(readSource("SettingsActivity.java"));
-        truth(ordered(cut(settings, "private void buildLayoutWeather() {", "private void buildSources() {"), "toggle(SettingsIndex.SERVICES, U.P_SERVICES, true);", "shelfOrderRow();", "action(SettingsIndex.COLLECTIONS,"), "and on the page");
-        truth(ordered(cut(settings, "private void shelfOrderRow() {", "\n    }\n"), "for (int i = 0; i < n; i++) {", "values[i] = i;", "for (int shelf : ShelfStage.ORDERS[i]) {",
-                "shelf == ShelfStage.CONTINUE ? Tr.s(R.string.hm_cw) : shelf == ShelfStage.WATCHLIST ? Tr.s(R.string.hm_watchlist) : Tr.s(R.string.hm_services_short)", "choice(SettingsIndex.SHELF_ORDER, U.P_SHELF_ORDER, 0, values, labels);", ".setMaxWidth(U.s(320));"),
-                "the orders written out from the same list Home goes by, the first until you choose");
+        truth(ordered(cut(settings, "private void buildShelfRows() {", "\n    }\n"), "toggle(SettingsIndex.SERVICES, U.P_SERVICES, true);", "shelfOrderRow();", "action(SettingsIndex.COLLECTIONS.title(),"), "and on the page");
+        truth(ordered(cut(settings, "private void shelfOrderRow() {", "\n    }\n"), "action(SettingsIndex.SHELF_ORDER, this::shelfOrderNames, this::pickShelfOrder);", ".setMaxWidth(U.s(440));")
+                && cut(settings, "private String shelfOrderNames() {", "\n    }\n").contains("for (int shelf : shelfOrder()) names.add(shelfName(shelf));"), "the row says how it is now, all the names (Portuguese is the longest: 622 of 660 at 1080p)");
+        truth(ordered(cut(settings, "private List<Integer> shelfOrder() {", "\n    }\n"), "boolean collections = prefs.getBoolean(U.P_CINEMA_DOCK, true) && !Folders.load(this).shelves.isEmpty();", "for (int shelf : ShelfStage.orderAt(prefs.getInt(U.P_SHELF_ORDER, 0))) if (collections || shelf != ShelfStage.COLLECTIONS) out.add(shelf);"),
+                "four rows over the dock when this TV has collections, else three; from the same list Home goes by");
+        truth(ordered(cut(settings, "private String shelfName(int shelf) {", "\n    }\n"), "ShelfStage.CONTINUE) return Tr.s(R.string.hm_cw);", "ShelfStage.WATCHLIST) return Tr.s(R.string.hm_watchlist);", "ShelfStage.COLLECTIONS) return Tr.s(R.string.set_layout_collections);", "Folders.load(this).inClassic;",
+                "return prefs.getBoolean(U.P_CINEMA_DOCK, true) || instead.isEmpty() ? Tr.s(R.string.hm_services_short) : instead.get(0).title;"), "each by the name it has on Home, also the collection that has the services' place");
+        truth(ordered(cut(settings, "private void pickShelfOrder() {", "\n    }\n"), "pressed = new ArrayList<>();", "glassMenu.showStaying(", "press(rows, pressed, rows.get(which));", "final int order = pressed.size() == rows.size() ? ShelfStage.orderOf(pressed) : -1;", "if (order >= 0) U.MAIN.postDelayed(() -> {", "prefs.edit().putInt(U.P_SHELF_ORDER, order).apply();", "refreshAll();", "}, 60);", "return shelfOrderOptions(rows, pressed);", "}, null);"),
+                "saved once all have a number, so Back halfway changes nothing; and the menu stays, so you see the last two numbers as well (Kristof on the Fire TV, 28 Dec: 'I can't select 3 and 4')");
+        truth(!cut(settings, "private void pickShelfOrder() {", "\n    }\n").contains("return null"), "no press closes it");
+        truth(cut(settings, "private String[] shelfOrderOptions(", "\n    }\n").contains("out[i] = (at < 0 ? \"\" : \"\\u2713 \" + (at + 1) + \"   \") + shelfName(rows.get(i));"), "a pressed row gets its number, the rows stay where they are");
 
         String code = code(home);
         equal(1, count(code, "prefs.getInt(U.P_SHELF_ORDER, 0)"), "Home reads it once");
@@ -13815,7 +13974,7 @@ public final class RefreshRegression {
         truth(ordered(cut(code, "private void updateDockCaption(String focusedName) {", "private void addToRow("), "for (int shelf : stage.order()) {", "if (!filled[shelf]) continue;", "names.add("), "the names under the dock in that order");
         truth(cut(code, "private void placeStack(LinearLayout to) {", "\n    }\n").contains("cwHead.setVisibility(more || rows.indexOf(cwRow) > 0 ?"), "all of them at once: Continue watching has its name when it isn't on top");
         String guide = cut(file("docs/features.md"), "- **Shelves:**", "\n");
-        truth(guide.contains("**Settings \u2192 Home & ambient \u2192 " + def.title() + "** sets what comes first"), "the guide says where it is");
+        truth(guide.contains("**Settings \u2192 Home & ambient \u2192 Shelves & lists \u2192 " + def.title() + "** sets what comes first"), "the guide says where it is");
     }
 
     /** 1.9.3 (number-one-plan, "Card first"): the setup card. When it's there and what's behind it is played by setup_card_probe.py. */
@@ -14043,11 +14202,15 @@ public final class RefreshRegression {
         equal("layout.collections", firstHit("nuvio collections", "hdmi collections"), "found by name where there are some");
         equal("layout.collections", firstHit("hide collection", "collections"), "and by what it does");
         truth(!"layout.collections".equals(firstHit("nuvio collections", "hdmi")), "without a file there's nothing to choose");
-        truth(set.contains("final View collections = !Folders.any(this) ? null : action(SettingsIndex.COLLECTIONS, () -> {") && set.contains("if (collections != null) collections.setVisibility(dockNow ? View.VISIBLE : View.GONE);"), "no row without a file, nor in Classic, which doesn't show them");
+        truth(ordered(set, "if (Folders.any(this)) {", "action(SettingsIndex.COLLECTIONS.title(), dock ? SettingsIndex.COLLECTIONS.help() : Tr.s(R.string.set_layout_collections_classic), () -> {", "if (dock) return Tr.s(R.string.count_of_max,", "return k.inClassic.isEmpty() ? Tr.s(R.string.hm_services) : k.inClassic.get(0).title;",
+                "if (dock) pickCollections(0);", "else pickClassicCollection();"), "no row without a file; in Classic the one that has the services' place (1.9.4)");
+        equal(null, SettingsIndex.COLLECTIONS.parent, "so it needs neither layout");
+        truth(ordered(cut(set, "private void pickClassicCollection() {", "\n    }\n"), "if (all.shelves.isEmpty()) return;", "int now = all.inClassic.isEmpty() ? 0 : all.shelves.indexOf(all.inClassic.get(0)) + 1;", "new String[all.shelves.size() + 1];", "(i == now ? \"\\u2713   \" : \"\")", "Tr.s(R.string.hm_services)", "if (!Folders.inClassic(this, all, which - 1)) {", "pickClassicCollection();", "return;", "refreshAll();"),
+                "the services first, then every collection; the list was of an older file: it opens again on the new one");
         truth(set.contains("return Tr.s(R.string.count_of_max, k.shown.size(), k.shelves.size());"), "how many of them show");
         String pick = cut(set, "private void pickCollections(int focus) {", "\n    }\n");
         truth(ordered(pick, "final Folders.Kept all = Folders.load(this);", "if (all.shelves.isEmpty()) return;", "opts[i] = (s.hidden ? \"\" : \"\\u2713   \") + s.title", "if (which >= all.shelves.size()) return;", "Folders.show(this, all, which, all.shelves.get(which).hidden);", "for (Runnable r : refreshers) r.run();", "pickCollections(which);"), "OK turns the tick around, and the list stays open where you are");
-        truth(cut(code, "private void loadCollections() {", "private void showCollections(").contains("final List<Folders.Shelf> now = Folders.load(app).shown;"), "Home gets the ones that show");
+        truth(cut(code, "private void loadCollections() {", "private void showCollections(").contains("final Folders.Kept now = Folders.load(app);"), "Home gets what you chose, for both layouts");
         String tile = cut(code, "private PictureTile pictureTile(", "\n    }\n\n");
         equal(1, count(tile, "V.text("), "a folder's name stands there until its picture does, as in Nuvio: never twice");
         String page = code(cut(readSource("ServiceActivity.java"), "private void loadFolder() {", "\n    }\n"));
@@ -14070,26 +14233,28 @@ public final class RefreshRegression {
 
         String svc = readSource("ServiceActivity.java"), all = code(svc), st = readSource("Streaming.java");
         String section = code(cut(svc, "    private View section(Streaming.Row r, List<Integer> idx) {", "\n    }\n"));
-        truth(ordered(section, "last = card;", "if (r.id != null && !before) last = addSeeAll(row, r, false);", "last.setNextFocusRightId(last.getId());"),
+        truth(ordered(section, "last = card;", "if (r.id != null && !before) last = addSeeAll(row, r, -1);", "last.setNextFocusRightId(last.getId());"),
                 "the card is the row's last, and Right on it stays put");
         // 1.9.3 (GitHub #10): or its first
-        truth(ordered(section, "final boolean before = r.id != null && seeAllFirst;", "start = before ? addSeeAll(row, r, true) : null;", "addPoster(row, idx.get(k), (r.id == null || before) && k == idx.size() - 1);", "if (first == null) first = card;", "if (start == null) start = first;", "start.setNextFocusLeftId(start.getId());", "if (last != start) last.setId(View.generateViewId());", "return first;"),
-                "before the first poster; Left on it stays put, and the page still begins on the first poster");
+        truth(ordered(section, "final boolean before = r.id != null && seeAllFirst;", "start = before ? addSeeAll(row, r, idx.get(0)) : null;", "addPoster(row, idx.get(k), (r.id == null || before) && k == idx.size() - 1);", "if (first == null) first = card;", "if (start == null) start = first;", "start.setNextFocusLeftId(start.getId());", "if (last != start) last.setId(View.generateViewId());", "return start;"),
+                "before the first poster; Left on it stays put, and the page begins on it (1.9.4)");
         String page = code(svc);
-        truth(ordered(cut(page, "@Override public boolean dispatchKeyEvent(KeyEvent e) {", "\n    }\n"), "if (seeAllFirst && e.getAction() == KeyEvent.ACTION_DOWN && pastSeeAll(e.getKeyCode())) return true;", "return super.dispatchKeyEvent(e);"), "only when it's at the start is there anything to pass");
-        truth(ordered(cut(page, "private boolean pastSeeAll(int code) {", "\n    }\n"), "KeyEvent.KEYCODE_DPAD_DOWN ? View.FOCUS_DOWN : code == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP : 0;", "f.focusSearch(way);", "HomeActivity.pastSeeAll(next);", "if (to == null || to == next || !to.requestFocus(way)) return false;", "return true;"), "Up and Down go on to the first poster, as on Home; Left and Right don't");
+        truth(!page.contains("pastSeeAll") && page.contains("return U.isNetflixButton(e) || super.dispatchKeyEvent(e);"), "Up and Down go where they go, See all or not (1.9.4)");
+        truth(page.contains("View first = section(r, idx);\n            if (f == null) f = first;") && page.contains("final View first = section(r, idx);") && ordered(cut(page, "private void folderCame() {", "\n    }\n"), "if (folderRows == 1) {", "first.post(first::requestFocus);"), "a service's page and a folder's start on what the first row starts with");
+        truth(ordered(cut(page, "private View addSeeAll(LinearLayout row, final Streaming.Row r, final int first) {", "\n    }\n"), "final boolean atStart = first >= 0;", "if (atStart) showSoon(first);", "if (folder != null) folderFocus(at, col);"), "on it, the page shows the row's first title; at the end the one you came from stays");
         equal(1, count(page, "U.P_SEE_ALL_FIRST"), "read once, as the page opens");
         String on = code(readSource("HomeActivity.java"));
-        truth(on.contains("return pick >= 0 && pastSeeAll(cards.get(pick)).requestFocus();") && on.contains("stage.card(tags, WL_SWITCH, SEE_ALL);") && on.contains("return top.getChildAt(leads(top));"), "Home: the first title, with one shelf at a time, all of them, and in Classic (walked by shelf_stage_probe.py)");
+        truth(on.contains("return pick >= 0 && cards.get(pick).requestFocus();") && on.contains("stage.card(tags, WL_SWITCH);") && !on.contains("pastSeeAll"), "Home: a row starts on See all when that's first, and Up and Down never pass a title over for it (1.9.4, walked by shelf_stage_probe.py)");
+        truth(on.contains("makeSeeAll(aoList, aoItems.get(aoList.key).get(0))") && on.contains("makeSeeAll(aoList, null)") && ordered(cut(on, "private FrameLayout makeSeeAll(final Addons.HomeList h, final Nuvio.Item first) {", "\n    }\n"), "if (has && first != null) showItem(first, h.name);", "if (!has) applyFyPendingOnLeave();"), "at the start it has the row's first title behind it");
         truth(ordered(cut(on, "private int anchor(int left) {", "\n        }\n"), "int n = leads(cards);", "if (n > 0 && left <= cards.getChildAt(n).getLeft()) return 0;", "return left - getChildAt(0).getPaddingLeft();"), "what stands before the first title stays whole on screen with it");
         truth(on.contains("} else if (U.P_POSTER_LABELS.equals(key) || U.P_SEE_ALL_FIRST.equals(key)) {\n            fillWatchlist();"), "at once, behind Settings");
         truth(code(readSource("SettingsActivity.java")).contains("boolChoice(SettingsIndex.SEE_ALL, U.P_SEE_ALL_FIRST, false, Tr.s(R.string.see_all_end), Tr.s(R.string.see_all_start));"), "at the end until you choose");
         equal("b", Backup.Policy.expectedType(U.P_SEE_ALL_FIRST), "in a backup: a yes or no"); truth(!Backup.Policy.isSecretKey(U.P_SEE_ALL_FIRST) && !Arrays.asList(Profiles.PERSONAL_BOOLEANS).contains(U.P_SEE_ALL_FIRST), "the TV's, like the shelves");
         equal("layout.see_all", firstHit("see all", "shield"), "Search in Settings finds it");
-        String card = code(cut(svc, "    private View addSeeAll(LinearLayout row, final Streaming.Row r, boolean atStart) {", "\n    }\n"));
+        String card = code(cut(svc, "    private View addSeeAll(LinearLayout row, final Streaming.Row r, final int first) {", "\n    }\n"));
         String size = "int ph = V.dp(130), pw = Math.round(ph * 2f / 3f), pad = V.dp(3);";
         truth(card.contains(size) && code(cut(svc, "    private View addPoster(", "\n    }\n")).contains(size), "a poster's size");
-        truth(ordered(card, "framed(HomeActivity.seeAllFace(this, 10), pw, ph, Tr.s(R.string.hm_see_all) + \", \" + r.title, null, 0,",
+        truth(ordered(card, "framed(HomeActivity.seeAllFace(this, 10, 10.5f), pw, ph, Tr.s(R.string.hm_see_all) + \", \" + r.title, null, 0,",
                 "card.setTag(HomeActivity.SEE_ALL);", "new LinearLayout.LayoutParams(pw + pad * 2, ph + pad * 2);", "cp.rightMargin = atStart ? V.dp(7) : 0;", "row.addView(card, cp);"),
                 "Home's drawing and words, with the posters' own ring; a screen reader says of which row");
         truth(code(cut(svc, "    private View posterCard(", "\n    }\n")).contains("return framed(card, w, h, it.title, captionBox, lblMode, onFocus);"), "the posters too");
@@ -14130,9 +14295,9 @@ public final class RefreshRegression {
         for (String text : new String[] {guide, help, file("README.md")}) truth(!text.contains("rivate links are excluded"), "no longer all private links");
 
         String up = code(readSource("Updater.java"));
-        truth(up.contains("CHECK_INTERVAL_MS = 24 * 3600_000L, RETRY_MS = 3600_000L;")
-                && up.contains("System.currentTimeMillis() - CHECK_INTERVAL_MS + RETRY_MS"), "a day, or an hour after no answer");
-        truth(cut(help, "- **v1.6.0+:**", "\n").contains("once a day (again after an hour if GitHub doesn't answer)")
+        truth(up.contains("CHECK_INTERVAL_MS = 6 * 3600_000L, RETRY_MS = 3600_000L;")
+                && up.contains("System.currentTimeMillis() - CHECK_INTERVAL_MS + RETRY_MS"), "six hours, or one after no answer");
+        truth(cut(help, "- **v1.9.4+:**", "\n").contains("every six hours (again after an hour if GitHub doesn't answer)")
                 && cut(help, "| GitHub Releases API |", "\n").contains("again after an hour if GitHub doesn't answer"), "the help page says so, twice");
         truth(!help.contains("t most once a day"), "and no longer at most once a day");
 
@@ -14152,7 +14317,7 @@ public final class RefreshRegression {
     private static void v192DockShapeChecks(String home) throws Exception {
         final float scale = V.scale, base = V.base;
         try {
-            for (int screen : new int[] {1280, 1920, 3840}) for (int size : V.sizes(true)) {
+            for (int screen : new int[] {1280, 1920, 3840}) for (int size : V.SIZES) {
                 V.base = screen / 960f;
                 V.scale = V.base * size / 100f;
                 final int full = V.dp(38);
@@ -14212,10 +14377,11 @@ public final class RefreshRegression {
         for (String words : new String[] {"dock", "round", "icon shape", "pill", "landscape"})
             truth(SettingsIndex.find(SettingsIndex.defs(), words, "shield", 6).contains(def), "Search finds it with: " + words);
         String settings = readSource("SettingsActivity.java");
-        String page = code(cut(settings, "private void buildLayoutWeather() {", "private void buildSources() {"));
-        truth(ordered(page, "final View listShelves = toggle(", "final View dockShape = choice(SettingsIndex.DOCK_SHAPE, U.P_DOCK_SHAPE, Dock.SQUARE, new int[] {Dock.SQUARE, Dock.ROUND, Dock.WIDE, Dock.PILL},",
-                "Tr.s(R.string.dock_square), Tr.s(R.string.dock_round), Tr.s(R.string.dock_wide), Tr.s(R.string.dock_pill)", "choice(SettingsIndex.UI_SIZE"), "on the page with the dock's own, each name with its shape");
-        truth(page.contains("dockShape.setVisibility(dockNow ? View.VISIBLE : View.GONE);"), "gone in Classic, which has no dock");
+        String page = code(cut(settings, "private void buildDock() {", "\n    }\n"));
+        truth(ordered(page, "toggle(SettingsIndex.DOCK,", "final View dockShape = choice(SettingsIndex.DOCK_SHAPE, U.P_DOCK_SHAPE, Dock.SQUARE, DOCK_SHAPES, dockShapeNames());")
+                && settings.contains("DOCK_SHAPES = {Dock.SQUARE, Dock.ROUND, Dock.WIDE, Dock.PILL};")
+                && ordered(cut(settings, "private static String[] dockShapeNames() {", "\n    }\n"), "R.string.dock_square)", "R.string.dock_round)", "R.string.dock_wide)", "R.string.dock_pill)"), "on the dock's own page, each name with its shape");
+        truth(page.contains("show(dockShape, dockNow);"), "gone in Classic, which has no dock");
 
         // Home
         String code = code(home), fill = cut(code, "private void fillDock() {", "private int dockShape = Dock.SQUARE, dockTall;");
@@ -14351,17 +14517,17 @@ public final class RefreshRegression {
         truth(readSource("GuideActivity.java").contains("for (Addons.TvList t : tvLists) {") && !features.contains("My add-ons") && addons.contains("pick the add-on's list in the country list at the top of the guide"), "an add-on's channels: in the country list, under the add-on's own name");
         truth(playlist.contains("**" + HostText.read("launcher/res/values/strings.xml").strings.get("ps_guide_label") + "**") && playlist.contains("The playlist's groups become the guide's categories"), "a playlist: its guide link and its groups");
         truth(playlist.contains("login, so keep it private") && addons.contains("a password, so keep them private"), "both warnings stand in the open, not in a fold");
-        truth(cut(features, "  - **Continue watching:**", "\n").contains("under **Settings \u2192 Apps & Live TV**: **Fill in from other apps**"), "Fill in from other apps is on that page, not in Hidden items");
+        truth(cut(features, "  - **Continue watching:**", "\n").contains("under **Settings \u2192 Apps & Live TV \u2192 Player & Continue watching**: **Fill in from other apps**"), "Fill in from other apps is on that page, not in Hidden items");
         truth(cut(features, "  - **Watchlist / For you:**", "\n").contains("[on the phone page](#stremio-compatible-add-ons) first"), "a film list starts on the phone page");
         truth(cut(features, "- **Remote buttons:**", "\n").contains("with **" + HostText.read("launcher/res/values/strings.xml").strings.get("volume_fix") + "** off"), "no jobs for the remote while the fix for Volume is on");
 
         truth(cut(features, "- **Another one for one title:**", "\n").endsWith("pick from **" + HostText.read("launcher/res/values/strings.xml").strings.get("open_with") + "**. Your default stays as it was."), "another player for one title leaves your own choice alone");
-        truth(cut(features, "  - **22 streaming services:**", "\n").endsWith("Hold **OK** on a service to pin it to the front or hide it. To hide them all, turn off **Settings → Home & ambient → "
+        truth(cut(features, "  - **22 streaming services:**", "\n").endsWith("Hold **OK** on a service to pin it to the front or hide it. To hide them all, turn off **Settings → Home & ambient → Shelves & lists → "
                 + HostText.read("launcher/res/values/strings.xml").strings.get("set_layout_services") + "**."), "a service can go to the front, or away, and all of them too");
         final String cols = cut(features, "  - **Nuvio collections:**", "\n");
         truth(cols.contains("up to " + Folders.MAX_SHELVES + " collections with " + Folders.MAX_FOLDERS + " folders each")
                 && cols.contains("under **" + HostText.read("launcher/res/values/strings.xml").strings.get("ps_col_title") + "**")
-                && cols.contains("With **" + HostText.read("launcher/res/values/strings.xml").strings.get("set_layout_one_shelf") + "** off, three shelves are on screen, two at the Large size,") && cols.contains("don't show in Classic"), "the guide on collections says what the app does");
+                && cols.contains("With **" + HostText.read("launcher/res/values/strings.xml").strings.get("set_layout_one_shelf") + "** off, three shelves are on screen, two at the Large size,") && cols.contains("In Classic, which shows all its rows at once, one collection can take the place of the streaming services.") && !cols.contains("don't show in Classic"), "the guide on collections says what the app does");
         truth(cut(help, "## Unlock the Home button with your phone\n", "\n## ").contains("\n- **Requires Wi-Fi.** Even on Ethernet, connect Wi-Fi temporarily if **Wireless debugging** won't turn on.\n"), "unlocking needs Wi-Fi, also on a TV with a cable");
 
         // nothing got lost: what the fold-outs told is in the guides, with the names the app uses
@@ -14387,10 +14553,9 @@ public final class RefreshRegression {
         String gm = code(readSource("GlassMenu.java")), st = code(readSource("Streaming.java"));
         truth(ordered(code(cut(readSource("DetailsSheet.java"), "private void showPlayerChooser(final Nuvio.Item it) {", "U.IO.execute(")), "ask = ++chooserAsk;", "Streaming.dropOpening();"),
                 "held for another player: Open's own film is off at once, not when the list is there");
-        equal(2, count(gm, "Streaming.dropOpening();"), "two places for every menu you open yourself: the usual one, and the clock's, which stays open");
+        equal(4, count(gm, "Streaming.dropOpening();"), "every menu you open yourself: the usual one, the clock's, which stays open, the update's and the recent apps");
         truth(ordered(cut(gm, "void showStaying(String title, String[] options, int initialFocus, Stay changed, final Pick leave) {", "\n    }\n"), "Streaming.dropOpening();", "showInternal("), "the clock's menu too");
         truth(ordered(cut(gm, "void show(String title, String[] options, int initialFocus, final Pick pick) {", "\n    }\n"), "Streaming.dropOpening();", "showInternal("), "that place");
-        truth(cut(gm, "void offer(", "\n    }\n").contains("showInternal(title, message, options, initialFocus, -1, pick);"), "not the update notice: it comes by itself, and the film you asked for still opens");
         truth(ordered(cut(st, "static boolean openTrailer(Context c, String youtubeKey) {", "\n    }\n"), "OPENING.drop();", "Apps.start(c, i)"), "a trailer: the film still being looked up doesn't come up over it");
 
         // the Setup checklist's third step says only what's true with the fix for holding Volume on, too
@@ -14606,7 +14771,7 @@ public final class RefreshRegression {
         FireHome.offItsWay();
         FireHome.vesperUp(t + 7000);
         equal(null, f.leave(false, vesper, t + 8000), "it couldn't start, or was overtaken: Vesper there later is no arrival");
-        truth(cut(readSource("HomeButtonService.java"), "private void openVesper(boolean allApps, boolean wakePicker) {", "\n    }\n").replaceAll("\\s+", " ").endsWith("FireHome.offItsWay(); }"), "a start that fails says so");
+        truth(cut(readSource("HomeButtonService.java"), "private void openVesper(String ask, String from) {", "\n    }\n").replaceAll("\\s+", " ").endsWith("FireHome.offItsWay(); }"), "a start that fails says so");
 
         // other ways to it, whatever was in front
         for (String before : new String[] {film, vesper, null}) {
@@ -14761,7 +14926,7 @@ public final class RefreshRegression {
                 "Home: the same for the film at the top, and a black one isn't remembered for later either");
         truth(ordered(cut(code(readSource("ServiceActivity.java")), "final Img.Cb logoCb = bm -> {", "};"), "if (shown != i || bm == null || GuideActivity.darkLogo(bm)) return;", "titleLogo.setImageBitmap(bm);", "titleText.setVisibility(View.GONE);"), "a service's page and See all: the same");
         equal(1, count(src, "heroLogo.setImageBitmap("), "all four ways to a logo on Home go through there");
-        truth(cut(src, "private void addLiveTile(", "wrap.addView(t,").contains("name.setTextScaleX(V.narrower(name.getPaint().measureText(name.getText().toString()), tw - V.dp(24)));"),
+        truth(cut(src, "private void addLiveTile(", "wrap.addView(t,").contains("name.setTextScaleX(V.narrower(wide, room));"),
                 "Classic's Live tile: its name fits between the tile's edges (14 and 10)");
         truth(V.narrower(177f, 176) * 177f < 176 && V.narrower(177f, 176) > 0.98f, "TV-Programm, too wide by a hair, hardly changes");
     }
@@ -14806,7 +14971,7 @@ public final class RefreshRegression {
         truth(det.contains("posterTile(rec, pw, ph, pad, cap, lblMode == 1 && note == null, token)") && det.contains("posterTile(cr, pw, ph, pad, t, false, token)"), "on Details and on a person's page");
         truth(cut(sea, "for (int i = 0; i < res.titles.size(); i++) {", "titlesRow.addView(col,").contains("V.marquee(t, has);"), "and in Search");
         truth(sea.contains("PHONE_CODE = 224;"), "the phone's code: large enough for the sofa");
-        truth(cut(code(home), "private FrameLayout makeShelfSwitch(", "\n    }\n").contains("if (label.getPaint().measureText(name) > tw - V.dp(12)) icon.setVisibility(View.GONE);"), "the switch card: two lines of name, or the icon");
+        truth(ordered(cut(code(home), "private FrameLayout makeShelfSwitch(", "\n    }\n"), "if (label.getPaint().measureText(name) > tw - V.dp(12)) {", "icon.setVisibility(View.GONE);", ".topMargin = 0;"), "the switch card: two lines of name, or the icon, in the middle");
         truth(ordered(cut(code(home), "private FrameLayout makeShelfSwitch(", "\n    }\n"), "Tr.s(R.string.hm_ok_switch)", "V.ellipsize(hint);", "hint.setTextScaleX(V.narrower(", "tw - V.dp(12)));"), "and its last line: narrower, then dots, never cut in half");
         String set = code(readSource("SettingsActivity.java"));
         truth(set.contains("brand.setLetterSpacing(0.08f);") && set.contains("brandRow.addView(verPill, U.llp(U.WRAP, U.WRAP, 8, 0, 0, 0));"), "the Settings heading keeps clear of the version");
@@ -14852,7 +15017,7 @@ public final class RefreshRegression {
         equal("com.nuvio.tv\ncom.app.two", Opened.sharing("com.nuvio.tv", new HashSet<>(Arrays.asList("com.app.two"))), "another one too");
         equal(null, Opened.sharing("com.nuvio.tv", new HashSet<>(Arrays.asList("not a package"))), "a name that can't be one is left out");
         String load = cut(code(readSource("Nuvio.java")), "static Result load(Context c, final String active, boolean fillFromOthers) {", "return r;");
-        truth(ordered(load, "TvContract.WatchNextPrograms.CONTENT_URI", "if (it.pkg != null) sharing.add(it.pkg);", "if (!mine && U.isNuvioPkg(it.pkg)) continue;", "Opened.noteSharing(c, sharing);"), "every app in the TV's list, also those Home leaves out");
+        truth(ordered(load, "TvContract.WatchNextPrograms.CONTENT_URI", "if (it.pkg != null) sharing.add(it.pkg);", "if (!mine && !build && !mayFill(it.pkg, fillOff)) continue;", "Opened.noteSharing(c, sharing);"), "every app in the TV's list, also those Home leaves out");
         equal(1, count(load, "sharing.add("), "that list only: a row of tips isn't what you're watching");
 
         // An empty list counts only when it was really read (both reviews, 23 Dec): without your access the hint to give it stays
@@ -15220,32 +15385,32 @@ public final class RefreshRegression {
      */
     private static void v192ListShelvesChecks(String home) throws Exception {
         String[] names = {"a", "b", "c", "d", "e"};
-        for (int way = 0; way < 6; way++) for (int mix = 0; mix < 4; mix++) for (int n = 0; n <= names.length; n++) { // way: Order of the rows (1.9.3)
-            List<String> lists = Arrays.asList(names).subList(0, n);
-            boolean[] full = {(mix & 1) != 0, n > 0, (mix & 2) != 0};
+        for (int way = 0; way < 24; way++) for (int mix = 0; mix < 4; mix++) for (int n = 0; n <= 3; n++) for (int c = 0; c <= 2; c++) { // way: Order of the rows (1.9.3), your collections in it too (1.9.4)
+            List<String> lists = Arrays.asList(names).subList(0, n), cos = Arrays.asList("k0", "k1").subList(0, c);
+            boolean[] full = {(mix & 1) != 0, n > 0, (mix & 2) != 0, c > 0};
             List<String> stops = new ArrayList<>(Arrays.asList("dock"));
-            for (int i = 0; i < 3; i++) {
-                if (shelfAt(way, i) == 1) for (String l : lists) stops.add("1" + l);
-                else if (full[shelfAt(way, i)]) stops.add("" + shelfAt(way, i));
+            for (int i = 0; i < 4; i++) {
+                int shelf = shelfAt(way, i);
+                if (shelf == 1 || shelf == 3) for (String l : shelf == 1 ? lists : cos) stops.add(shelf + l);
+                else if (full[shelf]) stops.add("" + shelf);
             }
             String in = " in " + stops;
             ShelfStage s = new ShelfStage();
             s.order(way);
-            s.lists(lists);
-            equal(n == 0 ? null : "a", s.list(), "on the dock: the row waits with the first list" + in);
-            equal(n == 0 ? null : "a", s.firstList(), "the dock's line names it" + in);
+            s.lists(lists, cos);
+            equal(n == 0 ? null : "a", s.firstList(), "the dock's line names the first list" + in);
+            equal(waiting(stops, 0), s.list(), "on the dock: the row waits with what comes first" + in);
             s.start(full);
             for (int i = 1; i < stops.size(); i++) {
                 if (i > 1) {
                     int turn = s.turn();
-                    String waits = s.list();
                     s.move(full, true);
                     truth(s.turn() != turn, "Down is a change of shelf" + in);
-                    if (s.open() == 1 && !stops.get(i - 1).startsWith("1")) equal(waits, s.list(), "from the shelf above: the list that was waiting" + in);
                 }
-                equal(stops.get(i), s.open() + (s.open() == 1 ? s.list() : ""), "Down: one by one" + in);
+                equal(stops.get(i), at(s), "Down: one by one" + in);
                 String next = i + 1 < stops.size() ? stops.get(i + 1) : "";
-                equal(next.startsWith("1") ? next.substring(1) : null, s.listBelow(full), "the line below names the next list, if it is one" + in);
+                equal(next.length() > 1 ? next.substring(1) : null, s.listBelow(full), "the line below names the next list or collection, if it is one" + in);
+                equal(waiting(stops, i), s.list(), "the row holds it, or waits with what's next going down, else going up" + in);
                 s.keep("card " + stops.get(i), i);
             }
             if (stops.size() == 1) { equal(ShelfStage.DOCK, s.open(), "nothing to open" + in); continue; }
@@ -15253,43 +15418,43 @@ public final class RefreshRegression {
             s.move(full, true);
             equal(turn, s.turn(), "Down on the last one stays" + in);
             for (int i = stops.size() - 1; i >= 1; i--) {
-                equal(stops.get(i), s.open() + (s.open() == 1 ? s.list() : ""), "Up: the same way back" + in);
-                equal(1, s.card(Arrays.asList("x", "card " + stops.get(i), "y"), "switch"), "every list has its own card" + in);
-                if (s.open() != 1 && n > 0 && stops.indexOf("1a") < i) equal(lists.get(n - 1), s.list(), "below the lists: the row waits with the last one" + in);
+                equal(stops.get(i), at(s), "Up: the same way back" + in);
+                equal(1, s.card(Arrays.asList("x", "card " + stops.get(i), "y"), "switch"), "every list and collection has its own card" + in);
+                equal(waiting(stops, i), s.list(), "and the row waits as on the way down" + in);
                 s.move(full, false);
             }
             equal(ShelfStage.DOCK, s.open(), "and the dock" + in);
             s.start(full);
-            for (int i = 0; i < 2 && s.open() != 1 && n > 0; i++) s.move(full, true);
-            if (s.open() == 1) equal("a", s.list(), "from the dock again: the first list" + in);
-            if (s.open() == 1) equal(0, s.card(Arrays.asList("x", "card 1a"), "switch"), "at its start" + in);
+            equal(stops.get(1), at(s), "from the dock again: the first" + in);
+            equal(0, s.card(Arrays.asList("x", "card " + stops.get(1)), "switch"), "at its start" + in);
         }
-        // the lists change while one is open: the same one, else the next that's left, else the one before
-        for (int open = 0; open < names.length; open++) for (int left = 0; left < 32; left++) {
+        // the lists or the collections change while one is open: the same one, else the next that's left, else the one before
+        for (int kind : new int[] {1, 3}) for (int open = 0; open < names.length; open++) for (int left = 0; left < 32; left++) {
             ShelfStage s = new ShelfStage();
-            boolean[] full = {true, true, true};
-            s.lists(Arrays.asList(names));
+            boolean[] full = {true, true, true, true};
+            List<String> all = Arrays.asList(names), other = Arrays.asList("other");
+            s.lists(kind == 1 ? all : other, kind == 1 ? other : all);
             s.start(full);
-            for (int i = 0; i <= open; i++) s.move(full, true);
-            equal(names[open], s.list(), "there");
+            while (!(s.open() == kind && names[open].equals(s.list()))) s.move(full, true);
             List<String> now = new ArrayList<>();
             for (int i = 0; i < names.length; i++) if ((left & 1 << i) != 0) now.add(names[i]);
             String want = null;
             for (int i = open; i < names.length && want == null; i++) if (now.contains(names[i])) want = names[i];
             for (int i = open; i >= 0 && want == null; i--) if (now.contains(names[i])) want = names[i];
             int turn = s.turn();
-            s.lists(now);
-            equal(want, s.list(), names[open] + " open, left: " + now);
+            s.lists(kind == 1 ? now : other, kind == 1 ? other : now);
+            if (want != null) equal(want, s.list(), names[open] + " open, left: " + now);
             equal(names[open].equals(want), turn == s.turn(), "a menu over it hears about another list only: " + now);
-            equal(now.isEmpty() ? 2 : 1, s.settle(new boolean[] {true, !now.isEmpty(), true}), "none left: the next shelf");
-            if (now.isEmpty()) equal(null, s.list(), "and no list to come to");
+            full[kind] = !now.isEmpty();
+            equal(want != null ? kind : kind == 1 ? 3 : 2, s.settle(full), "none left: the next shelf");
+            if (want == null) equal("other", s.list(), "and the row holds the other shelf's: on it, or above it");
         }
         ShelfStage one = new ShelfStage();
-        one.start(new boolean[] {true, true, true});
-        one.move(new boolean[] {true, true, true}, true);
+        one.start(new boolean[] {true, true, true, false});
+        one.move(new boolean[] {true, true, true, false}, true);
         equal(null, one.list(), "without lists of its own the Watchlist shelf is one shelf");
-        equal(null, one.listBelow(new boolean[] {true, true, true}), "and names none below it");
-        equal(2, one.move(new boolean[] {true, true, true}, true), "Down goes on to the services");
+        equal(null, one.listBelow(new boolean[] {true, true, true, false}), "and names none below it");
+        equal(2, one.move(new boolean[] {true, true, true, false}, true), "Down goes on to the services");
 
         equal(3, HomeActivity.preservedIndex(Arrays.asList("x", "same", "y", "same"), "same", 3), "two titles with one name: the one you were on");
         equal(1, HomeActivity.preservedIndex(Arrays.asList("x", "same", "y", "same"), "same", 2), "moved: the first of them");
@@ -15304,10 +15469,10 @@ public final class RefreshRegression {
         equal("layout.one_shelf", def.parent, "it needs One shelf at a time");
         equal("Turn on One shelf at a time first", def.needs(), "and Search says so");
         equal(def, SettingsIndex.defs().get(SettingsIndex.defs().indexOf(SettingsIndex.ONE_SHELF) + 1), "right under it in Search");
-        String page = code(cut(readSource("SettingsActivity.java"), "private void buildLayoutWeather() {", "private void buildSources() {"));
-        truth(ordered(page, "toggle(SettingsIndex.ONE_SHELF, U.P_ONE_SHELF, true);", "final View listShelves = toggle(SettingsIndex.LIST_SHELVES, U.P_LIST_SHELVES, false);", "toggle(SettingsIndex.APPS_FIRST"),
+        String page = code(cut(readSource("SettingsActivity.java"), "private void buildShelfRows() {", "\n    }\n"));
+        truth(ordered(page, "toggle(SettingsIndex.ONE_SHELF, U.P_ONE_SHELF, true);", "final View listShelves = toggle(SettingsIndex.LIST_SHELVES, U.P_LIST_SHELVES, false);", "toggle(SettingsIndex.SERVICES"),
                 "and on the page, off until chosen");
-        truth(page.contains("listShelves.setVisibility(dockNow && prefs.getBoolean(U.P_ONE_SHELF, true) ? View.VISIBLE : View.GONE);"), "the row is there only where it does something");
+        truth(page.contains("show(listShelves, dock && prefs.getBoolean(U.P_ONE_SHELF, true));"), "the row is there only where it does something");
 
         // Home
         String code = code(home);
@@ -15316,21 +15481,21 @@ public final class RefreshRegression {
         truth(ordered(cut(code, "cinemaDock = prefs.getBoolean(U.P_CINEMA_DOCK, true);", "buildHero(col);"), "allShelves = ", "ownShelves = "), "before Home is built");
         truth(cut(code, "@Override public void onSharedPreferenceChanged(", "} else if (U.P_BRIGHT_SVC.equals(key))").contains("|| U.P_LIST_SHELVES.equals(key)"), "switched while Home runs: built again");
         String fill = cut(code, "private void fillWatchlist() {", "private static String aoItemKey(");
-        truth(ordered(fill, "final List<String> shelves = listShelves(sides, ownShelves, cinemaDock && !allShelves ? collections.size() : 0);", "stage.lists(shelves);", "if (sides.isEmpty() && shelves.isEmpty()) {", "final String shelf = stage.list();", "wlSide = shelf == null || SIDE_MIX.equals(shelf) ? mixSide : shelf;", "wlHas = true;", "shelvesChanged();"),
+        truth(ordered(fill, "final int cos = sharedRow() ? collections.size() : 0;", "stage.lists(listShelves(sides, ownShelves, cos), collectionShelves(cos));", "if (!wlHas && !coHas) {", "final String shelf = stage.list();", "wlSide = shelf == null || SIDE_MIX.equals(shelf) ? mixSide : shelf;", "shelvesChanged();"),
                 "the row gets the list ShelfStage says, before the shelves are put right");
         truth(fill.contains("if (sides.size() > 1 && !ownShelves && collection == null) {"), "no switch tile at the start of the row");
-        truth(ordered(code, "ownShelves = cinemaDock && ", "stage.close();\n        stage.order(prefs.getInt(U.P_SHELF_ORDER, 0));\n        if (!ownShelves) stage.lists(new ArrayList<>());") && count(code, "ownShelves = ") == 1, "switched off: the lists of before are forgotten, or Down stops at each (shelf_stage_probe.py plays it)");
+        truth(ordered(code, "ownShelves = cinemaDock && ", "stage.close();\n        stage.order(prefs.getInt(U.P_SHELF_ORDER, 0));\n        stage.lists(new ArrayList<>(), new ArrayList<>());") && count(code, "ownShelves = ") == 1, "switched off: the lists of before are forgotten, or Down stops at each (shelf_stage_probe.py plays it)");
         truth(ordered(fill, "final boolean other = !rowShelf().equals(wasShelf);", "View target = other ? firstShelfItem() : null;", "if (focusTag != null && !other) {"), "another list: its own card, not one with the same tag or place");
         equal(2, count(fill, "other ? AnchoredRow.AT_CARD : "), "on the left margin, at once");
         equal(1, count(code, "saveSide("+"toSide);"), "only the switch tile saves a side");
         equal(2, count(code, "saveSide("), "so your list is back when you switch this off");
         String bring = cut(code, "private boolean bringList() {", "private void showShelf(");
-        truth(bring.contains("if (stage.open() != ShelfStage.WATCHLIST || stage.list() == null || stage.list().equals(rowShelf())) return false;"), "filled again only when the row holds another list");
+        truth(bring.contains("if (!ShelfStage.shared(stage.open()) || stage.list() == null || stage.list().equals(rowShelf())) return false;"), "filled again only when the row holds another list");
         truth(ordered(bring, "HeldFocus held = holdFocus(cwRow, svcRow);", "try {", "takeWaitingLists();", "fillWatchlist();", "} finally {", "releaseFocus(held);"), "newer lists come in, the highlight never falls on Search");
         truth(ordered(cut(code, "private void showShelf(boolean down, boolean focus) {", "private void placeShelves() {"), "focusRing.hide(0);", "if (bringList() && stage.open() == ShelfStage.DOCK) return;", "View block = shelfBlock(stage.open());", "focusNow(card);"),
                 "before the shelf comes up, and after the ring let go: the refill already gives it to the new card");
         truth(ordered(cut(code, "private void setShelvesOpen(boolean open, boolean animate) {", "shelvesOpen = open;"), "stage.start(filledShelves())", "if (open && bringList() && stage.settle(filledShelves()) == ShelfStage.DOCK) return;"), "also when it's the first shelf");
-        truth(cut(code, "private void updateDockCaption(String focusedName) {", "private void addToRow(").contains(": !wlHas ? collections.get(0).title : sideName(stage.firstList() != null ? stage.firstList() : wlSide));"), "the dock's line names the first list, whatever the row still holds; with all shelves at once and no list, the first collection");
+        truth(cut(code, "private void updateDockCaption(String focusedName) {", "private void addToRow(").contains(": shelf == ShelfStage.COLLECTIONS ? collections.get(0).title : sideName(stage.firstList() != null ? stage.firstList() : wlSide));"), "the dock's line names the first list, whatever the row still holds, and the first collection at its own place");
         String take = cut(code, "private void takeWaitingLists() {", "private void applyFyPendingOnLeave() {");
         truth(ordered(take, "if (fyPending != null) {", "fyItems.addAll(fyPending);", "fyKeys = keysOf(fyPending);", "fyPending = null;", "if (aoItemsPending != null) setAddonShelf(aoListsPending, aoItemsPending);"), "For you and the add-on lists that waited");
         equal(3, count(code, "takeWaitingLists()"), "for the switch tile and for the next list");
@@ -15496,6 +15661,9 @@ public final class RefreshRegression {
         truth(state.contains("connectionLabel.setVisibility(permOk ? View.GONE : View.VISIBLE);"), "bottom left speaks up only when the permission is missing");
         equal(1, count(state, "connectionLabel.setText("), "with one thing to say");
         truth(ordered(state, "connectionDetail = Tr.n(R.plurals.cw_detail_other, otherCw);", "rowHelp.put(statusRow, connectionDetail);"), "the row keeps the full story");
+        truth(ordered(state, "final boolean listHere = Opened.grantable(getPackageManager());", "String app = U.nuvioLabel(this, result.from);", "} else if (total == 0) {", "listHere ? Tr.s(R.string.cw_allowed_nothing) : Tr.s(R.string.cw_not_here);"),
+                "allowed once, the TV's list gone since: it says so (1.9.4), not on a Fire TV that has the list; and it names the app the titles are from");
+        truth(code(cut(set, "    private String playerChoiceLabel() {", "\n    }\n")).contains("String p = U.chosenPlayer(this);") && code(cut(set, "    private void pickPlayerChoice() {", "\n    }\n")).contains("String cur = U.chosenPlayer(this);"), "a player that's gone from the TV: Auto, in the row and in its menu");
 
         // Home's own things, however Settings was opened
         truth(ordered(code(cut(set, "    @Override protected void onResume() {", "\n    }\n")), "super.onResume();", "HomeActivity.underSettings();"), "Settings in front: it says so");
@@ -15564,8 +15732,8 @@ public final class RefreshRegression {
         equal(0x8C, GlassMenu.NEAR_DIM >>> 24, "the rest at 45% of its light");
 
         String gm = readSource("GlassMenu.java");
-        String show = code(cut(gm, "                              final int[] swatches, final Pick pick) {", "\n    }\n"));
-        truth(show.contains("near != null && near.now() && !itemGone && TextUtils.isEmpty(message) && danger < 0 ? returnFocus : null"), "questions and menus that come by themselves stay in the middle");
+        String show = code(cut(gm, "                              final Drawable[] marks, final Pick pick) {", "\n    }\n"));
+        truth(show.contains("near != null && near.now() && !itemGone && where != MIDDLE && (where == BESIDE || TextUtils.isEmpty(message)) && danger < 0 ? returnFocus : null"), "questions stay in the middle, but not the update's: that one is about the pill");
         truth(ordered(show, "dismissImmediate(false);", "itemGone = prev == null || !prev.isAttachedToWindow();", "if (pick != null) pick.onPick(idx);", "itemGone = false;"), "its card was filled in again meanwhile: the next menu goes to the middle, not to the button that got the highlight");
         truth(ordered(show, "spot != null && spot.fits()", "ov.setBackground(null);", "ov.addView(spot,", "present(ov, card, cp, focusBtn);", "atOnce = false;"), "dark only where it's in the middle");
         truth(show.contains("atOnce = item == goneFrom && android.os.SystemClock.uptimeMillis() - goneAt < 250;"), "the pill's menu again, with its new value: no second fade");
@@ -16482,6 +16650,13 @@ public final class RefreshRegression {
                 "all three of them");
     }
 
+    /** The whole of a small picture through the cover's own row-by-row look. */
+    private static int[] filled(int[] px, int w) {
+        int[] box = NowPlaying.nothing(w);
+        for (int y = 0; y * w < px.length; y++) NowPlaying.filled(box, java.util.Arrays.copyOfRange(px, y * w, y * w + w), y);
+        return box;
+    }
+
     /**
      * 1.9.0, asked on Reddit: the song that's playing, in a pill at the top of Home and over Ambient's clock. Off until
      * turned on; needs Android's Notification access, which Settings asks for and switches on as it does Usage
@@ -16529,6 +16704,18 @@ public final class RefreshRegression {
         equal("0,0,500", join(NowPlaying.square(500, 500)), "square: all of it");
         equal("140,0,360", join(NowPlaying.square(640, 360)), "wide: its middle");
         equal("0,70,300", join(NowPlaying.square(300, 440)), "tall: its middle");
+        // 1.9.4 (Kristof's Shield, 27 Dec): a music video's still at the top of an empty square left the pill's cover half empty
+        int[] still = new int[16 * 16];
+        java.util.Arrays.fill(still, 0, 16 * 9, 0xFFCC2211);
+        equal("0,0,15,8", join(filled(still, 16)), "a wide still in an empty square: the still (left, top, right, bottom)");
+        java.util.Arrays.fill(still, 16 * 9, 16 * 10, 0x40CC2211);
+        equal("0,0,15,8", join(filled(still, 16)), "its soft edge isn't picture");
+        int[] inside = new int[8 * 6];
+        inside[1 * 8 + 5] = inside[4 * 8 + 2] = 0xFF000000;
+        equal("2,1,5,4", join(filled(inside, 8)), "empty on every side: what's between, and black counts as picture");
+        java.util.Arrays.fill(inside, 0x80FFFFFF);
+        equal("0,0,7,5", join(filled(inside, 8)), "nothing empty: all of it");
+        truth(filled(new int[12], 4)[1] < 0, "nothing in it: no cover");
         // what it says
         equal("Song  \u00b7  Artist", NowPlaying.line("Song", "Artist"), "the song, then the artist");
         equal("Song", NowPlaying.line("Song", null), "no artist: the song alone");
@@ -16654,8 +16841,11 @@ public final class RefreshRegression {
                 "a new size or choice: what was made or on its way is for the old one, and no session's cover is read here (Codex's recheck)");
         truth(mk.contains("try { if (made.sameAs(old)) made = old; } catch (Throwable ignored) {}"), "the same cover again: no redraw, and a comparison that fails changes nothing");
         String sm = cut(np, "    private static Bitmap small(Bitmap b, int size) {", "\n    }\n");
-        truth(ordered(sm, "if (b.isRecycled()", "Bitmap.Config.HARDWARE) {", "at = at.copy(Bitmap.Config.ARGB_8888, false);", "int[] q = square(at.getWidth(), at.getHeight());",
-                "while (at.getWidth() >= 4 * size) {", "Bitmap out = Bitmap.createScaledBitmap(at, size, size, true);",
+        truth(ordered(sm, "if (b.isRecycled()", "Bitmap.Config.HARDWARE) {", "at = at.copy(Bitmap.Config.ARGB_8888, false);", "if (at.hasAlpha()) {",
+                "in = nothing(w);", "int[] row = new int[w];", "for (int y = 0; y < h; y++) {", "at.getPixels(row, 0, w, 0, y, w, 1);", "filled(in, row, y);",
+                "if (in[1] < 0) return null;", "int[] q = square(in[2] - in[0] + 1, in[3] - in[1] + 1);",
+                "q[0] += in[0];", "q[1] += in[1];", "size = Math.min(size, q[2]);", "at = Bitmap.createBitmap(at, q[0], q[1], q[2], q[2]);",
+                "while (at.getWidth() >= 2 * size) {", "Bitmap out = Bitmap.createScaledBitmap(at, size, size, true);",
                 "if (out == b) out = b.copy(Bitmap.Config.ARGB_8888, false);", "made.remove(out);", "} catch (Throwable t) {", "return null;", "} finally {",
                 "for (Bitmap x : made) if (x != b && !x.isRecycled()) x.recycle();"),
                 "a square of Vesper's own, the pill's size on both sides, smoothly made smaller; every copy on the way let go of; one Android can't copy: the words");
@@ -16676,8 +16866,7 @@ public final class RefreshRegression {
         // off until chosen, and on only with the access
         truth(home.contains("prefs.getInt(U.P_SONG_TOP, NowPlaying.OFF)") && count(home, "getInt(U.P_SONG_TOP, ") == 1, "Home: off until chosen"); // 1.9.1: the pill's menu also stores it
         String set = code(readSource("SettingsActivity.java"));
-        truth(code(cut(set, "    private void buildLayoutWeather() {", "\n    }\n")).contains("songTopRow(SettingsIndex.NOW_PLAYING);"),
-                "the choice is with the clock and the weather");
+        truth(ordered(cut(set, "    private void buildMusic() {", "\n    }\n"), "songTopRow(SettingsIndex.NOW_PLAYING);", "ambientMusicRow(SettingsIndex.AMBIENT_MUSIC);"), "both choices about music on one page (1.9.4)");
         truth(ordered(cut(set, "    static String[] songTopLabels() {", "\n    }\n"), "R.string.off", "R.string.song_top_words", "R.string.song_top_cover)",
                 "R.string.song_top_cover_only"), "the four names in the setting's order");
         truth(cut(set, "    private int songTop() {", "\n    }\n").contains("return c != NowPlaying.OFF && NowPlaying.allowed(this) ? c : NowPlaying.OFF;"),
@@ -16689,27 +16878,28 @@ public final class RefreshRegression {
                 "it shows what the setting allows, and hands the pick on");
         truth(cut(set, "    private LinearLayout choice(final String title, final String subtitle, final String key, final int def,\n                                final int[] values,", "\n    }\n")
                 .contains("prefs.edit().putInt(key, values[which]).apply();"), "the other choice rows store as before");
-        String sw = cut(set, "    private void songTopPick(int which) {", "\n    }\n");
-        truth(ordered(sw, "final int ask = ++songAsk;", "songAfterPage = NowPlaying.OFF;", "if (choice == NowPlaying.OFF || NowPlaying.allowed(this)) {", "songTopSave(choice);",
+        truth(cut(set, "    private void songTopPick(int which) {", "\n    }\n").contains("withSong(choice != NowPlaying.OFF, () -> songTopSave(choice));"), "Off needs no access");
+        String sw = cut(set, "    private void withSong(boolean needed, final Runnable save) {", "\n    }\n");
+        truth(ordered(sw, "final int ask = ++songAsk;", "songAfterPage = null;", "if (!needed || NowPlaying.allowed(this)) {", "save.run();",
                 "if (fireTv()) {", "R.string.now_playing_fire_tv", "return;",
                 "confirmRun(Tr.s(R.string.now_playing_allow_title), Tr.s(R.string.now_playing_allow),", "() -> NowPlaying.allowCommand(getPackageName()),",
-                "() -> NowPlaying.allowed(this),", "if (!songAskCurrent(ask) || !NowPlaying.allowed(this)) return;", "songTopSave(choice);",
-                "}, null, () -> songTopPage(ask, choice), true);"),
+                "() -> NowPlaying.allowed(this),", "if (!songAskCurrent(ask) || !NowPlaying.allowed(this)) return;", "save.run();",
+                "}, null, () -> songPage(ask, save), true);"),
                 "Off at once; a Fire TV says it can't at once (Gemini); elsewhere it asks, switches the access on, and stores the choice only if the access took "
                 + "and nothing was picked since: Off stays off (Codex, P1); no answer: Android's own page");
-        equal(0, count(sw, "putInt("), "stored in one place only");
+        equal(0, count(sw, "putInt(") + count(sw, "putBoolean("), "stored in one place only");
         truth(ordered(cut(set, "    private void songTopSave(int choice) {", "\n    }\n"), "prefs.edit().putInt(U.P_SONG_TOP, choice).apply();", "refreshAll();",
                 "HomeActivity.songAccessChanged();"), "stored, and Home told: the same choice as before changes no setting");
-        String pg = cut(set, "    private void songTopPage(final int ask, final int choice) {", "\n    }\n");
+        String pg = cut(set, "    private void songPage(final int ask, final Runnable save) {", "\n    }\n");
         truth(ordered(pg, "if (!songAskCurrent(ask)) return;", "new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);", "page.resolveActivity(getPackageManager()) == null",
                 "if (\"waiting\".equals(state)) say(Tr.s(R.string.adb_allow_prompt), Toast.LENGTH_LONG);",
                 "else if (\"ok\".equals(state)) say(Tr.s(R.string.apply_failed), Toast.LENGTH_LONG);", "networkDebuggingHelp(",
-                "R.string.now_playing_page_title", "if (!songAskCurrent(ask)) return;", "songAfterPage = choice;", "songAfterPageAsk = ask;",
+                "R.string.now_playing_page_title", "if (!songAskCurrent(ask)) return;", "songAfterPage = save;", "songAfterPageAsk = ask;",
                 "Apps.start(SettingsActivity.this, page)"),
                 "where the TV's debugging doesn't answer, its prompt wasn't allowed or the change didn't take: its own Notification access page, where it "
                         + "has one (Google TV 13+, Gemini and Codex); without one, what fits what happened");
-        truth(ordered(cut(set, "    private void songTopBack() {", "\n    }\n"), "songAfterPage = NowPlaying.OFF;",
-                "if (choice == NowPlaying.OFF || !songAskCurrent(songAfterPageAsk)) return;", "if (NowPlaying.allowed(this)) {", "songTopSave(choice);"),
+        truth(ordered(cut(set, "    private void songTopBack() {", "\n    }\n"), "songAfterPage = null;",
+                "if (save == null || !songAskCurrent(songAfterPageAsk)) return;", "if (NowPlaying.allowed(this)) {", "save.run();"),
                 "back from the page: the choice only if the access is on now and nothing was picked since");
         // the newest pick wins across Settings screens, and a closed screen stores nothing (Codex's recheck, P1)
         truth(set.contains("private static int songAsk;"), "one count for every Settings screen: a pick on a newer one overrules an older one's access");
@@ -16721,7 +16911,7 @@ public final class RefreshRegression {
         truth(ordered(run8, "if (why == ADB_ALLOW && !(insteadAlways && instead != null)) {", "} else if (instead != null) {", "instead.run();",
                 "} else if (!succeeded && insteadAlways && instead != null) {", "if (!isFinishing() && !isDestroyed()) instead.run();", "} else if (!succeeded) {"),
                 "the song: its prompt not allowed, or the change didn't take: Android's own page all the same (Codex's recheck)");
-        equal(1, count(set, "songTopPage(ask, choice), true);"), "only the song asks for that");
+        equal(1, count(set, "songPage(ask, save), true);"), "only the song asks for that");
         truth(cut(set, "    @Override protected void onResume() {", "\n    }\n").contains("songTopBack();"), "looked at whenever Settings is back");
         equal("i", Backup.Policy.expectedType(U.P_SONG_TOP), "a backup keeps the choice as a number");
         truth(Backup.Policy.expectedType("now_playing") == null, "the test copy's old on/off is gone");
@@ -17194,15 +17384,13 @@ public final class RefreshRegression {
         truth(ordered(covered, "ambient", "sheetOpen()", "settingsOver", "!resumed", "!hasWindowFocus()"), "Ambient, every sheet and card, Settings, Home not in front or without the window's focus");
         String sheets = cut(home, "private boolean sheetOpen() {", "static boolean ambientDue(");
         for (String sheet : new String[] {"introUp()", "profileOverlay", "whatsNew", "glassMenu", "detailsSheet", "searchSheet"}) truth(sheets.contains(sheet), "sheetOpen still knows: " + sheet);
-        truth(cut(home, "private void maybeOfferUpdate() {", "final String latest").contains("glassMenu == null") && home.contains("glassMenu.offer("),
-                "the update notice is a glass menu: sheetOpen covers it");
         String place = cut(home, "private int spotPlaceNow() {", "private boolean spotCovered() {");
         truth(place.contains("f.getParent() == dockRow ? f.getTag() : null") && place.contains("spotBtn != null && spotBtn.hasFocus()")
                 && place.contains("f != null && topBarBtns.contains(f), cinemaDock, shelvesOpen, movingPkg != null"), "the highlight's place, read from Home as it is");
         String barFocus = cut(home, "    private void topBarFocus(boolean has) {", "\n    }\n");
         truth(code(barFocus).contains("if (has) spotArm(true);"), "the top bar's highlight starts a fresh countdown (where the films change, else none)");
-        equal(3, count(home, "            topBarFocus(has);\n        });"), "the clock's, the profile's and every round button's focus ask it (Search, HDMI, Settings)");
-        for (String maker : new String[] {"        sleepChip.setOnFocusChangeListener((v, has) -> {", "    private FrameLayout glassProfileButton(", "    private View glassIconButton("})
+        equal(4, count(home, "            topBarFocus(has);\n        });"), "the clock's, the update pill's, the profile's and every round button's focus ask it (Search, HDMI, Settings)");
+        for (String maker : new String[] {"        updatePill.setOnFocusChangeListener((v, has) -> {", "        sleepChip.setOnFocusChangeListener((v, has) -> {", "    private FrameLayout glassProfileButton(", "    private View glassIconButton("})
             truth(cut(home, maker, "\n        });").contains("topBarFocus(has);"), "its focus starts the countdown: " + maker.trim());
         String fill = cut(home, "private void fillDock() {", "/** Live TV dock icon");
         truth(ordered(fill, "dockIconWrap(dockPicture(a), Dock.broad(dockShape, dockTall), a.label, this::restoreSpotlightIfNeeded, null);", "item.setTag(DOCK_TAG + a.pkg);", "item.setOnClickListener(v -> Apps.launch(this, a, v, reducedMotion));"), // 1.9.1: out of its tile
@@ -17350,7 +17538,67 @@ public final class RefreshRegression {
         truth(ordered(cut(home, "private void enterAmbient() {", "\n    }"), "fadeFor(wall != null ? wall.current() : null, 900);"), "the picture up when Ambient starts is measured too");
         truth(ordered(cut(home, "private void exitAmbient(boolean animate) {", "private void updateClock() {"), "ambientFadeSeq++;", "ambientFade.hide(animate ? 300 : 0);"), "gone with Ambient");
         truth(ordered(cut(home, "private void buildAmbientOverlay() {", "private void enterAmbient("), "ambientFade = new AmbientFade(this, root, root.getChildCount(), U.W, U.H);",
-                "root.addView(ambientOverlay, alp);", "ambientCredit = new AmbientTitle(this, root, EDGE, this);"), "under the clock and the name, over the picture");
+                "ambientCredit = new AmbientTitle(this, root, EDGE, this);", "ambientCover = new AmbientCover(this, root, up -> {", "root.addView(ambientOverlay, alp);"),
+                "over the picture: the fade, the film's name, the album cover (1.9.4), the clock");
+        // 1.9.4: lighter on small TVs: no worker keeps its last picture, and a TV of 2 GB lets go of Home's pictures behind a film too
+        String img;
+        try { img = code(readSource("Img.java")); } catch (Exception e) { throw new AssertionError(e); }
+        for (String[] loop : new String[][] {{"decodeLoop", "decode", "DECODE"}, {"fetchLoop", "download", "FETCH"}}) {
+            String l = cut(img, "    private static void " + loop[0] + "() {", "\n    }\n");
+            truth(ordered(l, "while (true) {", "Lane.Job j;", "j = " + loop[2] + ".take();", loop[1] + "(j);", "j = null;"), "each job in a method of its own: " + loop[0]);
+            truth(!l.contains("Bitmap") && !l.contains("Waiter") && !l.contains("(Want)"), "nothing of the last one left while it waits: " + loop[0]);
+        }
+        equal(2, count(home, "smallTv())"), "both ways of letting go");
+        truth(cut(home, "    private boolean smallTv() {", "\n    }\n").contains("return U.lowRam(this) || U.midRam(this);"), "up to about 2 GB; a 3 GB Shield keeps them");
+        // 1.9.4: the album cover while music plays
+        equal(540, AmbientCover.side(640, 540), "a music app's usual cover: as large as it gets");
+        equal(480, AmbientCover.side(320, 540), "a smaller one: half as large again as it came");
+        equal(216, AmbientCover.side(64, 540), "a tiny one: a modest square, the glow does the rest");
+        equal(540, AmbientCover.side(5000, 540), "never larger than that");
+        int[] glow = new int[AmbientCover.GLOW_W * AmbientCover.GLOW_H];
+        Arrays.fill(glow, 0x80FFFFFF);
+        AmbientCover.dim(glow, AmbientCover.GLOW_W, AmbientCover.GLOW_H);
+        int middle = glow[27 * AmbientCover.GLOW_W + 48] & 255, corner = glow[0] & 255, other = glow[glow.length - 1] & 255;
+        truth(middle >= 100 && middle <= 102, "a white cover's glow: dark enough in the middle for white words: " + middle);
+        equal(36, corner, "darker in the corners, where the clock is");
+        equal(corner, other, "the same in each");
+        for (int c : glow) truth(c >>> 24 == 255 && (c & 255) >= corner && (c & 255) <= 102, "never see-through, never lighter than the middle");
+        int[] red = {0xFFFF0000, 0xFFFF0000, 0xFFFF0000, 0xFFFF0000};
+        AmbientCover.dim(red, 2, 2);
+        equal(0xFF240000, red[0], "its own colour, only darker");
+        String cov;
+        try { cov = code(readSource("AmbientCover.java")); } catch (Exception e) { throw new AssertionError(e); }
+        String now = cut(cov, "    private void song(String name, String who, Bitmap picture) {", "\n    }\n");
+        truth(ordered(now, "if (!on) return;", "final int g = ++gen;", "U.MAIN.removeCallbacks(away);", "if (name == null) {", "if (up) U.MAIN.postDelayed(away, LINGER_MS);", "return;",
+                "if (picture == null) {", "go(FADE_MS);", "return;", "if (up && picture == art) {", "if (!swapping) fill();", "return;", "U.ART.execute(", "glow(picture)", "if (!on || g != gen) return;", "come();"),
+                "stopped: a moment later the pictures; a song without a cover: at once; the same album: only the words; a glow for an earlier song: dropped");
+        truth(ordered(cut(cov, "    void stop(int fadeMs) {", "\n    }\n"), "on = false;", "gen++;", "U.MAIN.removeCallbacks(away);", "playing.stop();", "go(fadeMs);"), "Ambient over: the music is let go of");
+        truth(ordered(cut(cov, "    private void empty() {", "\n    }\n"), "if (up) return;", "glow.setImageDrawable(null);", "cover.setImageDrawable(null);", "art = light = null;"), "and the pictures' memory");
+        truth(ordered(cut(cov, "    void nudge(int step) {", "\n    }\n"), "if (!up) return;", "Ambient.nudge(step)", "card.animate().translationX("), "it moves a little each minute");
+        truth(!cov.contains("http") && !cov.contains("Img.load") && !cov.contains("getString(MediaMetadata"), "nothing is fetched");
+        String enter = cut(home, "    private void enterAmbient() {", "\n    }\n");
+        truth(enter.contains("if (ambientCover != null && prefs.getBoolean(U.P_AMBIENT_COVER, false)) ambientCover.start();"), "only when chosen");
+        truth(cut(home, "private void exitAmbient(boolean animate) {", "private void updateClock() {").contains("if (ambientCover != null) ambientCover.stop(animate ? 300 : 0);"), "gone with Ambient");
+        equal(2, count(home, "ambientCover.stop("), "with a rebuild too");
+        truth(ordered(cut(home, "    private final Runnable ambientArtTick = new Runnable() {", "    private void stopAmbientArt() {"), "if (coverUp()) {", "U.MAIN.postDelayed(this, AMBIENT_ART_MS);", "return;", "final int turn = ++ambientTurn;"),
+                "no pictures loaded behind it");
+        truth(cut(home, "    private void showSong() {", "    private FrameLayout settingsBtnView;").contains("ambientSong.setVisibility(has && !coverUp() ? View.VISIBLE : View.GONE);"), "the song isn't there twice");
+        truth(cut(cov, "    boolean seen() {", "\n    }\n").contains("return layer.getVisibility() == View.VISIBLE;") && ordered(cut(cov, "    private void go(int fadeMs) {", "\n    }\n"), "up = false;", "withEndAction(this::empty)")
+                && cut(cov, "    private void empty() {", "\n    }\n").contains("layer.setVisibility(View.GONE);"), "also not while the cover fades (Codex's first review of 1.9.4)");
+        truth(dream.contains("if (prefs.getBoolean(U.P_AMBIENT_COVER, false)) cover = new AmbientCover(this, r, up -> guarded(() -> coverTurned(up)));")
+                && ordered(cut(dream, "    private void start() {", "\n    }\n"), "if (cover != null) cover.start();", "if (wall == null) return;")
+                && ordered(cut(dream, "    private void stop() {", "\n    }\n"), "dreaming = false;", "if (cover != null) cover.stop(0);", "if (wall != null) wall.pause();")
+                && dream.contains("if (dreaming && shown != null && (cover == null || !cover.seen()) && Ambient.opens("), "the screensaver too, with only the clock as well; OK opens no film you don't see");
+        truth(ordered(cut(dream, "    private void coverTurned(boolean up) {", "\n    }\n"), "if (!dreaming) return;", "placeClock(true);", "if (up) wall.pause();", "wall.resume();", "if (!artShown) nextArt();"), "after it: the pictures again");
+        truth(dream.contains("source == Ambient.NONE || coverUp()) return;") && dream.contains("final boolean alone = !artShown && !coverUp();"), "none are loaded meanwhile; the clock in its corner");
+        equal("b", Backup.Policy.expectedType(U.P_AMBIENT_COVER), "a backup keeps the choice");
+        String sets;
+        try { sets = code(readSource("SettingsActivity.java")); } catch (Exception e) { throw new AssertionError(e); }
+        String musicRow = cut(sets, "    private View ambientMusicRow(final SettingsIndex.Def d) {", "\n    }\n");
+        truth(sets.contains("private int ambientMusic() { return prefs.getBoolean(U.P_AMBIENT_COVER, false) && NowPlaying.allowed(this) ? 1 : 0; }")
+                && ordered(cut(sets, "    private static String[] ambientMusicNames() {", "}"), "R.string.ambient_music_pictures", "R.string.ambient_music_cover"), "the pictures without the access, whatever was chosen");
+        truth(ordered(musicRow, "this::ambientMusic, new int[] {0, 1}, ambientMusicNames()", "withSong(which == 1, () -> {",
+                "putBoolean(U.P_AMBIENT_COVER, which == 1).apply();", "refreshAll();", "if (which == 1 && !ambientOn()) U.MAIN.post(() -> say(Tr.s(R.string.set_needs_device_ambient)"), "the cover needs the access first, the pictures don't; and it says so while Ambient never shows");
         String build = cut(dream, "private void build() {", "@Override public void onDreamingStarted()");
         truth(ordered(build, "art.addView(shade,", "fade = new AmbientFade(this, art, art.getChildCount(), U.W, U.H);", "r.addView(art,"),
                 "the screensaver: inside the picture's own layer, over its shade, so never on black");
@@ -17451,7 +17699,7 @@ public final class RefreshRegression {
                 "private static int[] widthsOf(");
         truth(ordered(col, "int pick = Glide.column(lefts, rights, centre);",
                 "int under = Glide.firstUnder(lefts, rights, fromLeft, fromLeft + f.getWidth());", "if (under >= 0) pick = under;",
-                "return pick >= 0 && pastSeeAll(cards.get(pick)).requestFocus();"), "the card under its start goes before the middle rule (#14)");
+                "return pick >= 0 && cards.get(pick).requestFocus();"), "the card under its start goes before the middle rule (#14)");
         // the next row by height
         int[] tops = {600, 300, 900};
         equal(2, Glide.nextRow(tops, 0, true), "down to the next one below");
@@ -17621,6 +17869,7 @@ public final class RefreshRegression {
     private static List<SettingsIndex.Def> searchAll() {
         List<SettingsIndex.Def> all = new ArrayList<>(SettingsIndex.defs());
         for (SettingsActivity.Cat c : SettingsActivity.categories(false)) all.add(SettingsIndex.page(c.id, c.labelId, c.subtitleId));
+        for (SettingsIndex.Topic t : SettingsIndex.TOPICS) all.add(SettingsIndex.page(t));
         SettingsActivity.Cat prof = SettingsActivity.profilesCategory();
         all.add(SettingsIndex.page(prof.id, prof.labelId, prof.subtitleId));
         return all;
@@ -17654,11 +17903,13 @@ public final class RefreshRegression {
         equal("device.network", firstHit("wifi", ""), "a synonym");
         equal("device.screensaver", firstHit("screensaver", ""), "screensaver is the TV screensaver row (1.7.0)");
         equal("sources.tmdb_key", firstHit("tmdb", ""), "the title beats help lines that mention it");
-        equal("livetv.home", firstHit("live tv", ""), "live tv finds Live TV on Home (merged into Apps & Live TV)");
+        equal("page.livetv", firstHit("live tv", ""), "live tv finds the short page Live TV, which opens on Live TV on Home (1.9.4)");
+        truth(SettingsIndex.topic("livetv").holds.get(0) == SettingsIndex.LIVE_HOME && SettingsIndex.find(searchAll(), "live tv", "", 6).contains(SettingsIndex.LIVE_HOME), "its first row, and a result of its own too");
         equal("livetv.playlist", firstHit("m3u", ""), "m3u finds the playlist");
         equal("look.wallpapers", firstHit("wallpapers", ""), "plural");
         equal("look.wallpapers", firstHit("wallpaper", ""), "singular");
-        equal("spotlight.language", firstHit("language", ""), "language");
+        equal("page.region", firstHit("language", ""), "language: the short page Language & region (1.9.4)");
+        truth(SettingsIndex.topic("region").holds.get(0) == SettingsIndex.LANGUAGE && SettingsIndex.find(searchAll(), "language", "", 6).contains(SettingsIndex.LANGUAGE), "which opens on Content language, a result of its own too");
         equal("layout.evening", firstHit("night", ""), "night is Evening mode");
         equal("sources.hidden_items", firstHit("show hidden", ""), "Show hidden finds collapsed Hidden items row");
         equal("device.home_screen", firstHit("home button", ""), "home button finds collapsed Home screen & button row");

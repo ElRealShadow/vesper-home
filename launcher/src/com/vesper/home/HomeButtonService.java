@@ -76,6 +76,7 @@ public class HomeButtonService extends AccessibilityService {
             String a = i.getAction();
             if (Intent.ACTION_SCREEN_OFF.equals(a)) {
                 main.removeCallbacks(wakeAsk);
+                main.removeCallbacks(recentsNeverCame);
                 appAtSleep = lastApp;
                 if (volumeHold != null) volumeHold.stop(); // no volume steps in the dark (1.9.0)
             } else if (Intent.ACTION_SCREEN_ON.equals(a)) {
@@ -88,6 +89,7 @@ public class HomeButtonService extends AccessibilityService {
                     if (screenOn()) appAtSleep = lastApp;
                     tvOffAt = now;
                     main.removeCallbacks(wakeAsk);
+                    main.removeCallbacks(recentsNeverCame);
                 } else {
                     boolean wake = screenOn() && askOnWake() && Profiles.Wake.tvOnCountsAsWake(tvOffAt, now, lastAskAt);
                     tvOffAt = 0;
@@ -109,20 +111,20 @@ public class HomeButtonService extends AccessibilityService {
         }
         android.util.Log.i(TAG, "woke: who's watching");
         lastAskAt = SystemClock.elapsedRealtime();
-        openVesper(false, true);
+        openVesper(HomeActivity.EXTRA_WAKE_PICKER, null);
     };
     private boolean homeWaitingSecond;  // waiting briefly after a single Home press for a second press
     private boolean homeIsSecond;       // the Home press going on is the second of two quick presses
     private boolean homeHeld;           // ... and has been held long enough to open All apps
     private final Runnable pendingHome = () -> {
         homeWaitingSecond = false;
-        openVesper(false);
+        openVesper();
     };
     private final Runnable onHomeHeld = () -> {
         homeHeld = true;
         homeWaitingSecond = false;
         main.removeCallbacks(pendingHome);
-        openVesper(true);
+        openVesper(HomeActivity.EXTRA_ALL_APPS, null);
     };
 
     /** Where Home notes whether it is on screen (its own small file, so Home's settings listener never sees it). */
@@ -178,24 +180,66 @@ public class HomeButtonService extends AccessibilityService {
         return s != null && Build.VERSION.SDK_INT >= 28 && s.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
     }
 
+    private static final String SYSTEM_UI = "com.android.systemui", RECENTS = "com.android.systemui.recents.tv.RecentsTvActivity";
+
     /**
      * Whether {@link #recents} has something to open: Android TV's own recent apps screen, as on a Shield (seen there,
-     * 3 Dec). Google's Android TV 14 image has none, and then nothing happens (seen in the emulator, 16 Dec).
+     * 3 Dec). Google's Android TV 14 image has none, and then nothing happens (seen in the emulator, 16 Dec). Nor has a TV
+     * where it was asked for and never came up ({@link #openRecents}).
      */
     static boolean hasRecents(Context c) {
-        if (live == null) return false;
+        if (live == null || recentsNoted(c) == RECENTS_NEVER) return false;
         try {
-            c.getPackageManager().getActivityInfo(new ComponentName("com.android.systemui", "com.android.systemui.recents.tv.RecentsTvActivity"), 0);
+            c.getPackageManager().getActivityInfo(new ComponentName(SYSTEM_UI, RECENTS), 0);
             return true;
         } catch (PackageManager.NameNotFoundException none) {
             return false;
         }
     }
 
+    /** What two presses of Home taught us about this TV's own recent apps screen: nothing yet, it comes up, or it doesn't (1.9.4). */
+    static final int RECENTS_UNKNOWN = 0, RECENTS_COME = 1, RECENTS_NEVER = 2;
+    private static final String K_RECENTS = "recents_here";
+    /** How long that screen gets the first time. Late is fine too: it's noted whenever it comes, and then nothing waits for it again. */
+    static final long RECENTS_MS = 2000;
+
+    private static int recentsNoted(Context c) {
+        return c.getSharedPreferences(STATE, Context.MODE_PRIVATE).getInt(K_RECENTS, RECENTS_UNKNOWN);
+    }
+
+    private void noteRecents(int what) {
+        if (recentsNoted(this) != what) getSharedPreferences(STATE, MODE_PRIVATE).edit().putInt(K_RECENTS, what).apply();
+    }
+
+    /** Whether to look if the TV's screen came up: not on a Shield, where it does, nor where it was seen before. */
+    static boolean watchRecents(boolean shield, int noted) { return !shield && noted != RECENTS_COME; }
+
+    /** The TV has that screen, says it opens it, and nothing came (a TV with parts taken out, say): Vesper's own list. */
+    private final Runnable recentsNeverCame = () -> {
+        if (!screenOn()) return; // going off cancels it too: here for when that's told late
+        android.util.Log.i(TAG, "the TV's own recent apps didn't come up: Vesper's list");
+        noteRecents(RECENTS_NEVER);
+        openVesper(HomeActivity.EXTRA_RECENT, lastApp);
+    };
+
     /** Recent apps, as two quick presses of Home open them. */
-    static boolean recents() {
+    static void recents() {
         HomeButtonService s = live;
-        return s != null && s.performGlobalAction(GLOBAL_ACTION_RECENTS);
+        if (s != null) s.openRecents();
+    }
+
+    /** The TV's own screen without flashing Vesper first; where it has none, or it doesn't come, Vesper's own list, over Home (1.9.4). */
+    private void openRecents() {
+        main.removeCallbacks(recentsNeverCame);
+        if (!hasRecents(this) || !performGlobalAction(GLOBAL_ACTION_RECENTS)) openVesper(HomeActivity.EXTRA_RECENT, lastApp);
+        else if (watchRecents(U.isShield(), recentsNoted(this))) main.postDelayed(recentsNeverCame, RECENTS_MS);
+    }
+
+    /** A screen came up: the TV's own recent apps, or you're somewhere else by now. Either way nothing waits for them any more. */
+    private void seeRecents(String pkg, String cls) {
+        boolean came = SYSTEM_UI.equals(pkg) && RECENTS.equals(cls);
+        if (came) noteRecents(RECENTS_COME);
+        if (came || !pkg.equals(lastApp) && isActivity(pkg, cls)) main.removeCallbacks(recentsNeverCame);
     }
 
     @Override protected void onServiceConnected() {
@@ -255,6 +299,7 @@ public class HomeButtonService extends AccessibilityService {
         Remap.current = java.util.Collections.emptyMap();
         main.removeCallbacks(onHomeHeld);
         main.removeCallbacks(pendingHome);
+        main.removeCallbacks(recentsNeverCame);
         main.removeCallbacks(wakeAsk);
         if (volumeHold != null) volumeHold.stop();
         if (screenRxOn || hdmiRxOn) {
@@ -420,7 +465,7 @@ public class HomeButtonService extends AccessibilityService {
                             Remap.buttonName(code, KeyEvent.keyCodeToString(code), U.isShield())), android.widget.Toast.LENGTH_LONG).show();
                 }
             } else if (Remap.ALL_APPS.equals(job)) {
-                openVesper(true);
+                openVesper(HomeActivity.EXTRA_ALL_APPS, null);
             } else if (Remap.HOME.equals(job)) {
                 openVesper();
             } else if (Remap.GUIDE.equals(job)) {
@@ -471,8 +516,10 @@ public class HomeButtonService extends AccessibilityService {
             if (leave == null) openVesper();
             return;
         }
+        seeRecents(pkg, cls);
         if (isActivity(pkg, cls)) {
             if (!pkg.equals(getPackageName()) && !pkg.equals(FireHome.LAUNCHER)) FireHome.offItsWay();
+            if (!pkg.equals(lastApp) && !isStockHomeScreen(pkg, cls)) Apps.noteFront(this, pkg);
             lastApp = pkg;
             lastCls = cls;
         }
@@ -482,11 +529,12 @@ public class HomeButtonService extends AccessibilityService {
     @Override public void onInterrupt() {}
 
     /**
-     * One press: Vesper. Two quick presses: recent apps (without flashing Vesper first). Hold: All apps.
+     * One press: Vesper. Two quick presses: recent apps (the TV's own screen without flashing Vesper first). Hold: All apps.
      */
     private void onHomeKey(KeyEvent e) {
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
             if (e.getRepeatCount() != 0) return;
+            main.removeCallbacks(recentsNeverCame);
             main.removeCallbacks(pendingHome);
             main.removeCallbacks(onHomeHeld);
             homeHeld = false;
@@ -507,7 +555,7 @@ public class HomeButtonService extends AccessibilityService {
         } else if (homeIsSecond) {
             homeIsSecond = false;
             homeWaitingSecond = false; // a third quick press starts over
-            if (!performGlobalAction(GLOBAL_ACTION_RECENTS)) openVesper(false);
+            openRecents();
         } else {
             homeWaitingSecond = true;
             main.postDelayed(pendingHome, DOUBLE_PRESS_MS);
@@ -577,22 +625,20 @@ public class HomeButtonService extends AccessibilityService {
     }
 
     private void openVesper() {
-        openVesper(false);
+        openVesper(null, null);
     }
 
-    private void openVesper(boolean allApps) {
-        openVesper(allApps, false);
-    }
-
-    /** Brings Home to the front; with allApps, opens All apps on top of it; with wakePicker, asks who's watching. */
-    private void openVesper(boolean allApps, boolean wakePicker) {
+    /**
+     * Brings Home to the front. {@code ask}: one of Home's extras, for what opens on top of it (All apps, the recent apps,
+     * who's watching), or null; {@code from}: the app that was in front, for the recent apps.
+     */
+    private void openVesper(String ask, String from) {
         try {
             // The HOME intent with our package, not an explicit class: only then does Android reuse the real
             // home-screen task. An explicit start opens a second, ordinary copy of Home next to it.
             Intent i = HomeActivity.homeIntent(this).addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            if (allApps) i.putExtra(HomeActivity.EXTRA_ALL_APPS, true);
-            if (wakePicker) i.putExtra(HomeActivity.EXTRA_WAKE_PICKER, true);
+            if (ask != null) i.putExtra(ask, true).putExtra(HomeActivity.EXTRA_FROM, from);
             startActivity(i);
         } catch (Throwable ignored) {
             // If this fails the stock home screen simply stays; never take the service down with it.

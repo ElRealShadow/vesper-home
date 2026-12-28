@@ -134,7 +134,7 @@ final class HomeUnlock {
         }
     }
 
-    private static boolean serviceOn(Context c) {
+    static boolean serviceOn(Context c) {
         return SettingsActivity.hasAccessibilityService(services(c), c.getPackageName(), c.getPackageName() + ".HomeButtonService");
     }
 

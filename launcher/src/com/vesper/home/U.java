@@ -82,6 +82,8 @@ final class U {
     static final String P_BRIGHT_SVC = "bright_svc";
     static final String P_AMBIENT_ART = "ambient_art";
     static final String P_AMBIENT_CLOCK = "ambient_clock";
+    /** While music plays, Ambient shows the album cover instead of the pictures (1.9.4), see {@link AmbientCover}; off until chosen. */
+    static final String P_AMBIENT_COVER = "ambient_cover";
     static final String P_QUIET_NETFLIX = "quiet_netflix";
     /**
      * "Fix for holding Volume" (1.9.2, GitHub #5 and #19), off until chosen: Vesper's Home button service leaves every
@@ -159,13 +161,16 @@ final class U {
     static final String STREMIO_ALT = "com.stremio.android";
     /** VesperTV, a separate app by another maker that happens to share the name (GitHub #9). */
     static final String VESPERTV = "com.nox.nox_iptv";
+    /** Nuvio RS (NuvioTV Reshaped), and the name it had before; the official Nuvio's test builds have that one too. */
+    static final String NUVIO_RS = "com.nuvioreshaped.tv", NUVIO_DEBUG = "com.nuviodebug.com";
     static final String NUVIO = NUVIO_ARC;
-    private static final String[] KNOWN_NUVIO = {NUVIO_ARC, NUVIO_STD, NUVIO_KE, NUVIO_ENHANCED, NUVIO_APP};
+    private static final String[] KNOWN_NUVIO = {NUVIO_ARC, NUVIO_STD, NUVIO_KE, NUVIO_ENHANCED, NUVIO_APP, NUVIO_RS, NUVIO_DEBUG};
     private static final String[] KNOWN_STREMIO = {STREMIO, STREMIO_ALT};
 
     private static volatile String resolvedNuvio;
     private static volatile String resolvedPlayer;
     private static volatile Set<String> discoveredNuvio = Collections.emptySet();
+    private static volatile boolean nuvioKnown; // that set is this TV's, as it is since the last change of apps (1.9.4)
     private static volatile Set<String> discoveredStremio = Collections.emptySet();
 
     private U() {}
@@ -222,7 +227,7 @@ final class U {
     /** Pure helpers kept in a nested class so host-JVM regression checks don't trigger U's Android static fields. */
     static final class Forks {
         static boolean matches(String pkg) {
-            return pkg != null && pkg.startsWith("com.nuvio.");
+            return pkg != null && (pkg.startsWith("com.nuvio.") || pkg.equals(NUVIO_RS) || pkg.equals(NUVIO_DEBUG));
         }
         static boolean isStremio(String pkg) {
             return pkg != null && (pkg.equals("com.stremio.one") || pkg.equals("com.stremio.android") || pkg.startsWith("com.stremio."));
@@ -244,6 +249,7 @@ final class U {
             if ("com.nuvio.tv.test".equals(pkg)) return "Nuvio Arc";
             if ("com.nuvio.tv.ke".equals(pkg)) return "Nuvio KE";
             if ("com.nuvio.enhanced".equals(pkg)) return "Nuvio Enhanced";
+            if (NUVIO_RS.equals(pkg)) return "Nuvio RS";
             if (isStremio(pkg)) return "Stremio";
             if (VESPERTV.equals(pkg)) return "VesperTV";
             if (scheme(pkg) != null) return "wuplay".equals(scheme(pkg)) ? "WuPlay" : "STRMR";
@@ -276,10 +282,11 @@ final class U {
         } catch (Throwable ignored) {}
         try {
             for (ApplicationInfo ai : pm.getInstalledApplications(0)) {
-                if (ai.packageName != null && ai.packageName.startsWith("com.nuvio.")) found.add(ai.packageName);
+                if (Forks.matches(ai.packageName)) found.add(ai.packageName);
             }
         } catch (Throwable ignored) {}
         discoveredNuvio = new HashSet<>(found);
+        nuvioKnown = true;
         return new ArrayList<>(found);
     }
 
@@ -301,24 +308,48 @@ final class U {
         return Forks.fallbackLabel(pkg);
     }
 
-    /** Active Nuvio package: respects user override, else prefers installed Nuvio forks in priority order. */
-    static String nuvioPkg(Context c) {
-        String pref = prefs(c).getString(P_NUVIO_PKG, "");
-        if (!TextUtils.isEmpty(pref) && isValidPackageName(pref)) return pref;
-        String cached = resolvedNuvio;
-        if (cached != null) return cached;
-        List<String> installed = installedNuvioPkgs(c);
-        String chosen = installed.isEmpty() ? NUVIO_ARC : installed.get(0);
-        resolvedNuvio = chosen;
-        return chosen;
+    /** The app saved under {@code key}, installed or not; "" when there's none. */
+    private static String savedName(Context c, String key) {
+        String pkg = prefs(c).getString(key, "");
+        return !TextUtils.isEmpty(pkg) && isValidPackageName(pkg) ? pkg : "";
     }
 
-    static void clearNuvioCache() { resolvedNuvio = null; resolvedPlayer = null; }
+    /**
+     * That app, when it's on this TV; "" otherwise (1.9.4: until then an app that was gone stayed the one to read and to open, and
+     * Continue watching was empty). The setting itself stays: an app is gone for a moment while it updates.
+     */
+    private static String saved(Context c, String key) {
+        String pkg = savedName(c, key);
+        return !pkg.isEmpty() && isInstalled(c.getPackageManager(), pkg) ? pkg : "";
+    }
+
+    /** The Nuvio app in use: the one you chose while it's here, else the first of {@link #installedNuvioPkgs}. */
+    static String nuvioPkg(Context c) {
+        String saved = saved(c, P_NUVIO_PKG);
+        if (!saved.isEmpty()) return saved;
+        String auto = resolvedNuvio;
+        if (auto == null) {
+            List<String> installed = installedNuvioPkgs(c);
+            resolvedNuvio = auto = installed.isEmpty() ? "" : installed.get(0);
+        }
+        return pick(auto, savedName(c, P_NUVIO_PKG));
+    }
+
+    /** What's here; with nothing here, the one you chose is still the one to install. */
+    private static String pick(String auto, String named) { return !auto.isEmpty() ? auto : !named.isEmpty() ? named : NUVIO_ARC; }
+
+    /** No Nuvio app of your choice is on this TV, so Vesper picks (1.9.4). */
+    static boolean nuvioByItself(Context c) { return saved(c, P_NUVIO_PKG).isEmpty(); }
+
+    /** Finds this TV's Nuvio apps once, so {@link #isNuvioPkg} knows those with a name of their own. Off the main thread. */
+    static void knowNuvio(Context c) { if (!nuvioKnown) installedNuvioPkgs(c); }
+
+    static void clearNuvioCache() { resolvedNuvio = null; resolvedPlayer = null; nuvioKnown = false; }
 
     /** Every installed Stremio app / fork (known packages and any app you installed that takes stremio:// links, excluding Nuvio). */
     static List<String> installedStremioPkgs(Context c) {
         // Nuvio registers stremio:// for addon installs; discover Nuvio first so no Nuvio build is misclassified as Stremio.
-        if (discoveredNuvio.isEmpty()) installedNuvioPkgs(c);
+        knowNuvio(c);
         PackageManager pm = c.getPackageManager();
         LinkedHashSet<String> found = new LinkedHashSet<>();
         for (String pkg : KNOWN_STREMIO) if (isInstalled(pm, pkg)) found.add(pkg);
@@ -368,18 +399,29 @@ final class U {
         return Forks.isStremio(pkg) || discoveredStremio.contains(pkg);
     }
 
-    /** Preferred playback app for "Open in …": respects user override, else the first of {@link #installedPlayerPkgs}. */
+    /** The app "Open in …" opens: the one you chose while it's here, else the first of {@link #installedPlayerPkgs}. */
     static String playerPkg(Context c) {
-        String pref = prefs(c).getString(P_PLAYER_PKG, "");
-        if (!TextUtils.isEmpty(pref) && isValidPackageName(pref)) return pref;
-        String nuvioPref = prefs(c).getString(P_NUVIO_PKG, "");
-        if (!TextUtils.isEmpty(nuvioPref) && isValidPackageName(nuvioPref)) return nuvioPref;
-        String cached = resolvedPlayer;
-        if (cached != null) return cached;
-        List<String> installed = installedPlayerPkgs(c);
-        String chosen = installed.isEmpty() ? NUVIO_ARC : installed.get(0);
-        resolvedPlayer = chosen;
-        return chosen;
+        String chosen = chosenPlayer(c);
+        return !chosen.isEmpty() ? chosen : pick(autoPlayer(c), "");
+    }
+
+    /** The player you chose, for as long as it's on this TV or there's no other; "" when Vesper picks. */
+    static String chosenPlayer(Context c) {
+        String saved = saved(c, P_PLAYER_PKG);
+        if (saved.isEmpty()) saved = saved(c, P_NUVIO_PKG);
+        if (!saved.isEmpty()) return saved;
+        String named = savedName(c, P_PLAYER_PKG);
+        if (named.isEmpty()) named = savedName(c, P_NUVIO_PKG);
+        return named.isEmpty() || !autoPlayer(c).isEmpty() ? "" : named;
+    }
+
+    private static String autoPlayer(Context c) {
+        String auto = resolvedPlayer;
+        if (auto == null) {
+            List<String> installed = installedPlayerPkgs(c);
+            resolvedPlayer = auto = installed.isEmpty() ? "" : installed.get(0);
+        }
+        return auto;
     }
 
     static String playerLabel(Context c, String pkg) {

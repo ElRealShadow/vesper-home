@@ -18,7 +18,8 @@ import java.util.List;
  * The song that's playing, for the pill at the top of Home and the line in Ambient (1.9.0, asked on Reddit). Only
  * with the setting on and Android's notification access allowed; it reads the title, the artist and (when the pill
  * shows it) the cover from the music app's media controls, keeps only the song shown (in memory) and sends
- * nothing. Nothing playing (paused, stopped, none) or a video: nothing shown.
+ * nothing. Nothing playing (paused, stopped, none) or a video: nothing shown. Ambient's album cover (1.9.4, {@link
+ * AmbientCover}) listens with one of its own, while Ambient is up.
  */
 final class NowPlaying {
     interface Show {
@@ -196,6 +197,23 @@ final class NowPlaying {
         int side = Math.max(1, Math.min(w, h));
         return new int[] {Math.max(0, (w - side) / 2), Math.max(0, (h - side) / 2), side};
     }
+
+    /**
+     * The part of a picture that has something in it, one row of its pixels at a time: {@code box} is its left, top,
+     * right and bottom so far, {@link #nothing} to begin with. A music video's still can come at the top of an empty
+     * square (TIDAL on a Shield, 27 Dec): the cover was half empty.
+     */
+    static void filled(int[] box, int[] row, int y) {
+        for (int x = 0; x < row.length; x++) {
+            if (row[x] >>> 24 < 128) continue;
+            if (box[1] < 0) box[1] = y;
+            box[3] = y;
+            box[0] = Math.min(box[0], x);
+            box[2] = Math.max(box[2], x);
+        }
+    }
+
+    static int[] nothing(int w) { return new int[] {w, -1, -1, -1}; }
 
     /** {@code enabled}: Android's list of listeners with notification access ("pkg/cls:pkg/cls"). */
     static boolean listed(String enabled, String pkg) {
@@ -501,8 +519,10 @@ final class NowPlaying {
     }
 
     /**
-     * A square of the cover's middle, {@code size} across, of Vesper's own (never the music app's picture itself): made
-     * smaller in halves first, so it stays smooth. Off the main thread. Null when Android can't copy it: the words.
+     * A square of the cover's middle, {@code size} across, of Vesper's own (never the music app's picture itself), without
+     * the empty edges it may have come with: made smaller in halves first, so it stays smooth, down to less than twice the
+     * size (thin lines went missing at four times), and never larger than it came (1.9.4: Ambient asks for a large one).
+     * Off the main thread. Null when Android can't copy it: the words.
      */
     private static Bitmap small(Bitmap b, int size) {
         if (b == null || size <= 0) return null;
@@ -515,12 +535,26 @@ final class NowPlaying {
                 if (at == null) return null;
                 made.add(at);
             }
-            int[] q = square(at.getWidth(), at.getHeight());
+            int w = at.getWidth(), h = at.getHeight();
+            int[] in = {0, 0, w - 1, h - 1};
+            if (at.hasAlpha()) {
+                in = nothing(w);
+                int[] row = new int[w]; // a row at a time: a very large cover isn't in memory twice (Codex)
+                for (int y = 0; y < h; y++) {
+                    at.getPixels(row, 0, w, 0, y, w, 1);
+                    filled(in, row, y);
+                }
+                if (in[1] < 0) return null;
+            }
+            int[] q = square(in[2] - in[0] + 1, in[3] - in[1] + 1);
+            q[0] += in[0];
+            q[1] += in[1];
+            size = Math.min(size, q[2]);
             if (q[2] != at.getWidth() || q[2] != at.getHeight()) {
                 at = Bitmap.createBitmap(at, q[0], q[1], q[2], q[2]);
                 made.add(at);
             }
-            while (at.getWidth() >= 4 * size) {
+            while (at.getWidth() >= 2 * size) {
                 at = Bitmap.createScaledBitmap(at, at.getWidth() / 2, at.getWidth() / 2, true);
                 made.add(at);
             }

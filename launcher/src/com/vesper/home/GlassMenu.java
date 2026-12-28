@@ -45,7 +45,7 @@ final class GlassMenu {
 
     /**
      * The screens whose menus open next to what you hold (1.9.2: Home, All apps, the service page). Without one, and
-     * for questions, text fields and menus that come by themselves, a menu is in the middle of a dark screen.
+     * for questions and text fields, a menu is in the middle of a dark screen.
      */
     interface Near {
         /** Whether it may now: not over a playing picture, which would compete with the menu. */
@@ -106,7 +106,7 @@ final class GlassMenu {
         show(title, options, 0, pick);
     }
 
-    /** A menu you open yourself: a film still being looked up doesn't come up over it (1.9.2). Not so for {@link #offer}. */
+    /** A menu you open yourself: a film still being looked up doesn't come up over it (1.9.2). */
     void show(String title, String[] options, int initialFocus, final Pick pick) {
         Streaming.dropOpening();
         showInternal(title, null, options, initialFocus, -1, pick);
@@ -125,73 +125,65 @@ final class GlassMenu {
 
     /** A menu whose options each start with a colour dot ({@code colors[i]}, or 0 for none). */
     void showSwatches(String title, String[] options, int[] colors, int initialFocus, final Pick pick) {
-        showInternal(title, null, options, initialFocus, -1, colors, pick);
+        Drawable[] dots = new Drawable[colors.length];
+        for (int i = 0; i < colors.length; i++) {
+            if (colors[i] == 0) continue;
+            GradientDrawable dot = new GradientDrawable();
+            dot.setShape(GradientDrawable.OVAL);
+            dot.setColor(colors[i]);
+            dot.setStroke(Math.max(1, V.dp(1)), 0x40FFFFFF);
+            dot.setBounds(0, 0, V.dp(14), V.dp(14));
+            dots[i] = dot;
+        }
+        showInternal(title, null, options, initialFocus, -1, dots, pick);
     }
 
     /**
-     * A menu that comes up by itself, not from a press (Home's update notice): the focus starts on
-     * {@code initialFocus}, and OK picks nothing until the menu is there to see. A press that began before then
-     * (while it faded in, or a button already held) does nothing, so an OK meant for what was behind it never lands
-     * on an option (Codex's review of RC4). "There to see" is when its fade-in has really reached the screen, not a
-     * fixed time: on a TV slow to draw it, OK waits longer (Codex, RC5). {@code onSeen} runs then, once; not if the
-     * menu goes first.
+     * A menu whose options each start with a small picture, with its bounds set (null: none): the apps you used last
+     * (1.9.4). {@code middle}: in the middle of the screen, for one that isn't about what has the highlight.
      */
-    void offer(String title, String message, String[] options, int initialFocus, final Runnable onSeen, final Pick pick) {
-        showInternal(title, message, options, initialFocus, -1, pick);
-        if (!(overlay instanceof Overlay)) return;
-        final Overlay ov = (Overlay) overlay;
-        final long openedAt = android.os.SystemClock.uptimeMillis();
-        armedAt = Long.MAX_VALUE; // no OK counts yet
-        ov.postOnAnimation(new Runnable() {
-            @Override public void run() {
-                if (overlay != ov) return; // closed or replaced before it was seen
-                long at = seenAt(ov.isShown() && ov.getWindowVisibility() == View.VISIBLE, openedAt,
-                        android.os.SystemClock.uptimeMillis(), ov.getAlpha());
-                if (at == AWAY) {
-                    // Home went away while it faded in: no frame-by-frame wait while it's gone (Android 14 pauses the
-                    // fade there, RC5-RC6 review), and not seen; the check goes on when Home is back
-                    ov.whenShown = this;
-                    return;
-                }
-                if (at == Long.MAX_VALUE) {
-                    ov.postOnAnimation(this); // next frame
-                    return;
-                }
-                armedAt = at;
-                if (onSeen != null) onSeen.run();
-            }
-        });
+    void showIcons(String title, String[] options, Drawable[] icons, int initialFocus, boolean middle, final Pick pick) {
+        Streaming.dropOpening();
+        where = middle ? MIDDLE : AS_USUAL;
+        showInternal(title, null, options, initialFocus, -1, icons, pick);
+        where = AS_USUAL;
     }
 
-    /** The least time after an offered menu opens before OK works in it: its fade-in (160 ms) and grow (190 ms), and a little. */
+    /**
+     * A menu with a line under its title that still opens next to the button you pressed (1.9.4: the update's on Home).
+     */
+    void showBeside(String title, String message, String[] options, final Pick pick) {
+        Streaming.dropOpening(); // you open this one yourself too
+        where = BESIDE;
+        showInternal(title, message, options, 0, -1, pick);
+        where = AS_USUAL;
+    }
+
+    /** Where the next menu goes: next to its item when it has no line under its title, next to it all the same, or in the middle. */
+    private static final int AS_USUAL = 0, BESIDE = 1, MIDDLE = 2;
+    private int where;
+
+    // For a card that comes up by itself (What's new): from when an OK in it counts (Codex's reviews of 1.6.0).
+
+    /** The least time after it opens before OK works in it: its fade-in (160 ms) and grow (190 ms), and a little. */
     static final long ARM_MS = 300;
-    /** How far an offered menu has faded in when it counts as seen. */
+    /** How far it has faded in when it counts as seen. */
     static final float SEEN_ALPHA = 0.98f;
-    /** {@link #seenAt}: the menu isn't on the screen (Home has gone away), so it can't count as seen yet. */
+    /** {@link #seenAt}: it isn't on the screen (Home has gone away), so it can't count as seen yet. */
     static final long AWAY = Long.MIN_VALUE;
 
-    /** {@link #armAt}, for a menu that's on the screen ({@code onScreen}); {@link #AWAY} for one that isn't. */
+    /** {@link #armAt}, for one that's on the screen ({@code onScreen}); {@link #AWAY} for one that isn't. */
     static long seenAt(boolean onScreen, long openedAt, long now, float alpha) {
         return onScreen ? armAt(openedAt, now, alpha) : AWAY;
     }
 
-    /** Presses that began before this (uptime) pick nothing; 0 for a menu opened by a press (no press began before 0). */
-    private long armedAt;
-
     /**
-     * From when OK counts in an offered menu opened at {@code openedAt}, checked on a frame at {@code now} with the
-     * menu faded in to {@code alpha}: once it's fully there, and never sooner than {@link #ARM_MS} after it opened.
+     * From when OK counts in a card opened at {@code openedAt}, checked on a frame at {@code now} with the
+     * card faded in to {@code alpha}: once it's fully there, and never sooner than {@link #ARM_MS} after it opened.
      * {@code Long.MAX_VALUE}: not yet (check again next frame).
      */
     static long armAt(long openedAt, long now, float alpha) {
         return alpha >= SEEN_ALPHA ? Math.max(openedAt + ARM_MS, now) : Long.MAX_VALUE;
-    }
-
-    /** Whether a key is an OK that began too early to count ({@code downTime} before {@code armedAt}). */
-    static boolean early(int code, long downTime, long armedAt) {
-        boolean ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
-                || code == KeyEvent.KEYCODE_SPACE || code == KeyEvent.KEYCODE_BUTTON_A;
-        return ok && downTime < armedAt;
     }
 
     /** A menu with a short status line under its title; {@code danger} (or -1) is the option shown in red. */
@@ -219,12 +211,11 @@ final class GlassMenu {
     }
 
     private void showInternal(String title, String message, String[] options, int initialFocus, final int danger,
-                              final int[] swatches, final Pick pick) {
+                              final Drawable[] marks, final Pick pick) {
         dismissImmediate(false);
-        armedAt = 0; // offer() arms its own after this
         stay = null; // and showStaying() sets its own
         returnFocus = act.getCurrentFocus();
-        final View item = near != null && near.now() && !itemGone && TextUtils.isEmpty(message) && danger < 0 ? returnFocus : null;
+        final View item = near != null && near.now() && !itemGone && where != MIDDLE && (where == BESIDE || TextUtils.isEmpty(message)) && danger < 0 ? returnFocus : null;
         blockSiblings();
         final FrameLayout ov = newOverlay();
         final LinearLayout card = newCard();
@@ -261,19 +252,12 @@ final class GlassMenu {
             final TextView row = optionRow("", i == danger);
             say(row, options[i], item != null);
             rows[i] = row;
-            if (swatches != null && i < swatches.length && swatches[i] != 0) {
-                GradientDrawable dot = new GradientDrawable();
-                dot.setShape(GradientDrawable.OVAL);
-                dot.setColor(swatches[i]);
-                dot.setStroke(Math.max(1, V.dp(1)), 0x40FFFFFF);
-                dot.setSize(V.dp(14), V.dp(14));
-                row.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null);
+            if (marks != null && i < marks.length && marks[i] != null) {
+                row.setCompoundDrawablesRelative(marks[i], null, null, null);
                 row.setCompoundDrawablePadding(V.dp(10));
             }
             row.setOnKeyListener((v, code, ev) ->
-                    (ev.getAction() == KeyEvent.ACTION_DOWN
-                            && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT))
-                            || early(code, ev.getDownTime(), armedAt)); // its press and its release: no pick
+                    ev.getAction() == KeyEvent.ACTION_DOWN && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT));
             row.setOnClickListener(v -> {
                 if (overlay != ov) return; // fading out (Back, or a quick second OK): no second pick (sweep, 21 Dec)
                 String[] now = stay == null ? null : stay.after(idx);
@@ -743,23 +727,8 @@ final class GlassMenu {
     }
 
     /** The dark layer behind a menu. An offered menu's seen-check waits here while Home is off the screen. */
-    static final class Overlay extends FrameLayout {
-        /** The seen-check, parked while the menu isn't on the screen: it goes on at the next frame once it is again. */
-        Runnable whenShown;
-
-        Overlay(Context c) { super(c); }
-
-        @Override public void onVisibilityAggregated(boolean isVisible) {
-            super.onVisibilityAggregated(isVisible);
-            if (!isVisible || whenShown == null) return;
-            Runnable check = whenShown;
-            whenShown = null;
-            postOnAnimation(check);
-        }
-    }
-
     private FrameLayout newOverlay() {
-        final FrameLayout ov = new Overlay(act);
+        final FrameLayout ov = new FrameLayout(act);
         ov.setBackgroundColor(0xD605070C); // dark enough that video, subtitles and rows behind don't compete
         ov.setClickable(true);
         ov.setClipChildren(false); // the card's shadow (Crystal, Basalt)

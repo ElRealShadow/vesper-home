@@ -5,9 +5,12 @@ service's home country, a second country, a picked language. Then the poster pag
 comes short, titles that shift between pages, no internet, a row that is gone. The methods are the app's own (Streaming,
 ServiceActivity) with the real SeeAll; Android, TMDB's answers and the views are small stand-ins. What it can't tell:
 what the real TMDB sends, and how it looks.
+
+First: the pictures the app loads from this repository (art/prism-wallpapers) are really in it, under the names it asks for.
 """
 from pathlib import Path
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -29,6 +32,13 @@ def block(text, start):
 
 
 streaming = (src / "Streaming.java").read_text(encoding="utf-8")
+ours = root / re.search(r'String P = "https://raw\.githubusercontent\.com/KC900/vesper-home/main/([^"]+/)";', streaming)[1]
+back = re.search(r'String BD = "([^"]+)";', streaming)[1]
+asked = {name + (back if bd else "") for name, bd in re.findall(r'\bP \+ "([^"]+)"( \+ BD)?', streaming)}
+there = {p.relative_to(ours).as_posix() for p in ours.rglob("*") if p.is_file() and p.name != ".DS_Store"}
+if len(asked) != 24 or asked != there:
+    sys.exit("FAILED: pictures the app asks for and the ones in " + str(ours.relative_to(root)) + " differ: " + ", ".join(sorted(asked ^ there)))
+print("PASS: the app's 24 streaming pictures are in the repository")
 service = (src / "ServiceActivity.java").read_text(encoding="utf-8")
 own = "\n".join(block(streaming, s) for s in (
     "static final class Row {", "private static List<Row> tmdbRows(", "private static List<Row> fetchRegionRows(",

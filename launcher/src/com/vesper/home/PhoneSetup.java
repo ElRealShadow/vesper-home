@@ -2,6 +2,7 @@ package com.vesper.home;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.text.TextUtils;
 
 import org.json.JSONArray;
@@ -604,7 +605,7 @@ final class PhoneSetup {
                     updated.add(use.isEmpty() ? Tr.s(R.string.ps_f_addon, a.name) : Tr.s(R.string.ps_f_addon_use, a.name, use));
                     // the lists are picked on the TV, in another place than where add-ons are: say where
                     if (Addons.homeCount(m) > 0) {
-                        notes.add(Tr.s(R.string.ps_addon_lists_note, path(R.string.search_rail_page, R.string.page_spotlight, R.string.set_spotlight_shelf_lists)));
+                        notes.add(Tr.s(R.string.ps_addon_lists_note, path(SettingsIndex.SHELF_LISTS)));
                     }
                 } catch (Stremio.Failure f) {
                     errors.add(Tr.s(R.string.ps_addon_failed, f.getMessage())); // never contains the link
@@ -949,7 +950,48 @@ final class PhoneSetup {
             guides[pl.n - 1] = !pl.guideUrl(app).isEmpty();
         }
         return page(token, tmdbHint, liveTv, nextId, weatherCity, pls, guides, addonListHtml(), HomeUnlock.card(app),
-                Folders.state(Folders.load(app)));
+                Folders.state(Folders.load(app)), tvDetails());
+    }
+
+    /**
+     * What this TV is and how Vesper is set up, for a bug report (1.9.4). It stands on the page to copy; nothing is sent.
+     * In English in every language: the report is. Never a key, a link, the TV's address, or the name of a profile, a playlist or an add-on.
+     */
+    private String tvDetails() {
+        SharedPreferences p = U.prefs(app);
+        android.app.ActivityManager.MemoryInfo m = new android.app.ActivityManager.MemoryInfo();
+        try {
+            ((android.app.ActivityManager) app.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(m);
+        } catch (Throwable ignored) {}
+        String player = U.playerPkg(app), version = "not installed";
+        try {
+            version = app.getPackageManager().getPackageInfo(player, 0).versionName;
+        } catch (Throwable ignored) {}
+        int size = p.getInt(V.P_SIZE, V.NORMAL);
+        return details("Vesper Home", Updater.currentVersion(app), "TV", Build.MANUFACTURER + " " + Build.MODEL,
+                "Android", Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + "), " + Build.DISPLAY,
+                "Memory", Math.round(m.totalMem / 1e8) / 10f + " GB",
+                "Layout", !p.getBoolean(U.P_CINEMA_DOCK, true) ? "Classic" : "Cinema Dock, " + (p.getBoolean(U.P_ONE_SHELF, true) ? "one row at a time" : "all rows"),
+                "Size", size == V.NORMAL ? "Normal" : size < V.NORMAL ? "Compact" : "Large",
+                "Player", player + " " + version, "Continue watching", watching(), "Vesper Home button", HomeUnlock.serviceOn(app) ? "on" : "off",
+                "Last stop of Home", CrashGuard.lastNote(app));
+    }
+
+    /** What the TV shares for Continue watching: numbers and the names of Nuvio apps, never a title. */
+    private String watching() {
+        if (!Opened.grantable(app.getPackageManager())) return "not on this TV"; // a Fire TV can have it (Fire OS 8, beta 5)
+        if (!Opened.allowed(app)) return "not allowed";
+        return Nuvio.told(U.nuvioPkg(app), Nuvio.counts(app), new java.util.HashSet<>(U.installedNuvioPkgs(app)));
+    }
+
+    /** A name and its value on each line, in pairs; one without a value is left out. Plain signs only, and never a link, whatever a maker calls its TV. */
+    static String details(String... pairs) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i + 1 < pairs.length; i += 2) {
+            String v = pairs[i + 1] == null ? "" : pairs[i + 1].replaceAll("[^\\p{L}\\p{N} .,:()_+$<>-]", " ").replaceAll(" +", " ").trim();
+            if (!v.isEmpty()) b.append(b.length() == 0 ? "" : "\n").append(pairs[i]).append(": ").append(v.length() > 300 ? v.substring(0, 300) : v);
+        }
+        return b.toString();
     }
 
     /**
@@ -983,10 +1025,10 @@ final class PhoneSetup {
      * T; links and bold names go in where a text has a placeholder for them, so no translation carries markup.
      * {@code pls}: each playlist's size ("" when it isn't loaded yet), null for one that isn't set; {@code guides}:
      * whether it has a guide link. {@code liveTv}, {@code nextId} and {@code weatherCity} come escaped; {@code addonsHtml} and {@code homeCard} are
-     * markup; {@code collections} is plain text ("" without any). Plain Java, so the checks build it.
+     * markup; {@code collections} ("" without any) and {@code details} are plain text. Plain Java, so the checks build it.
      */
     static String page(String token, String tmdbHint, String liveTv, String nextId, String weatherCity, String[] pls,
-            boolean[] guides, String addonsHtml, String homeCard, String collections) {
+            boolean[] guides, String addonsHtml, String homeCard, String collections, String details) {
         boolean advOpen = !liveTv.isEmpty() || !nextId.isEmpty();
         StringBuilder plFields = new StringBuilder(), plState = new StringBuilder();
         boolean[] set = new boolean[pls.length];
@@ -1009,6 +1051,8 @@ final class PhoneSetup {
                 + "label{display:block;font-size:13px;color:#c9d1e0;margin:12px 0 4px}"
                 + ".hint{font-size:12px;color:#8e98ad;margin:4px 0 0;line-height:1.45}"
                 + "input[type=text],input[type=password]{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:#121826;color:#fff;font-size:15px}"
+                + "textarea{width:100%;box-sizing:border-box;padding:11px 12px;margin:0 0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.18);"
+                + "background:#121826;color:#e5e7eb;font:13px/1.5 ui-monospace,Menlo,monospace;resize:none}"
                 + "a{color:#ffb36b;text-decoration:none}"
                 + "details{margin-top:10px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);padding:8px 12px}"
                 + "summary{font-size:12.5px;color:#c9d1e0;cursor:pointer;font-weight:600;list-style:none}"
@@ -1063,7 +1107,7 @@ final class PhoneSetup {
                 + "<input id=ndid type=text autocomplete=off autocapitalize=none autocorrect=off spellcheck=false value='" + nextId + "' placeholder='"
                 + html(Tr.s(R.string.ps_nextdns_example)) + "'>"
                 + "<div class=hint>" + html(Tr.s(R.string.ps_nextdns_hint, MARK1, MARK2, MARK3), link("https://my.nextdns.io", "my.nextdns.io"),
-                        bold(Tr.s(R.string.set_device_dns)), bold(path(R.string.search_rail_page, R.string.page_device, R.string.fold_tv))) + "</div>"
+                        bold(Tr.s(R.string.set_device_dns)), bold(path(R.string.search_rail_page, R.string.page_device, R.string.topic_tv_changes))) + "</div>"
                 + "</details>"
                 + "<div style='margin-top:14px'><button id=savebtn onclick='saveCfg()'>" + html(Tr.s(R.string.ps_save)) + "</button></div>"
                 + "<div id=cmsg class=msg></div></div>"
@@ -1071,19 +1115,19 @@ final class PhoneSetup {
                 + "<div class=card><h2>" + html(Tr.s(R.string.set_sources_addons)) + "</h2>"
                 + "<p class=sub style='margin-bottom:10px'>" + html(Tr.s(R.string.ps_addons_p1, MARK1, MARK2), bold("manifest.json"), bold("Copy link"))
                 + " " + html(Tr.s(R.string.ps_addons_p2))
-                + " " + html(Tr.s(R.string.ps_addons_p3, MARK1), bold(path(R.string.search_rail_page, R.string.page_spotlight, R.string.set_spotlight_shelf_lists)))
+                + " " + html(Tr.s(R.string.ps_addons_p3, MARK1), bold(path(SettingsIndex.SHELF_LISTS)))
                 + " " + html(Tr.s(R.string.ps_addons_p4)) + "</p>"
                 + "<div id=aol class=hint style='margin:0 0 4px'>" + addonsHtml + "</div>"
                 + "<label>" + html(Tr.s(R.string.ps_addon_label)) + "</label>"
                 + "<input id=ao type=text autocomplete=off autocapitalize=none autocorrect=off spellcheck=false placeholder='https://\u2026/manifest.json'>"
                 + "<div style='margin-top:12px'><button id=aobtn type=button onclick='addAddon()'>" + html(Tr.s(R.string.ps_addon_add)) + "</button></div>"
                 + "<div class=hint>" + html(Tr.s(R.string.ps_addon_remove_hint,
-                        path(R.string.search_rail_page, R.string.page_spotlight, R.string.set_sources_addons))) + "</div>"
+                        path(SettingsIndex.ADDONS))) + "</div>"
                 + "<div id=aomsg class=msg></div></div>"
                 // your Nuvio collections (1.9.2, {@link Folders})
                 + "<div class=card><h2>" + html(Tr.s(R.string.ps_col_title)) + "</h2>"
                 + "<p class=sub style='margin-bottom:10px'>" + html(Tr.s(R.string.ps_col_intro))
-                + " " + html(Tr.s(R.string.ps_col_needs, MARK1), bold(path(R.string.search_rail_page, R.string.page_layout, R.string.set_layout_dock))) + "</p>"
+                + " " + html(Tr.s(R.string.ps_col_needs, MARK1), bold(path(SettingsIndex.COLLECTIONS))) + "</p>"
                 + "<div id=colst class=hint style='margin:0 0 12px" + (collections.isEmpty() ? ";display:none" : "") + "'>" + escHtml(collections) + "</div>"
                 + "<div style='display:flex;gap:10px;flex-wrap:wrap'>"
                 + "<label class=filebtn>" + html(Tr.s(R.string.ps_col_pick))
@@ -1093,7 +1137,7 @@ final class PhoneSetup {
                 + "<div id=colmsg class=msg></div></div>"
                 + "<div class=card><h2>" + html(Tr.s(R.string.ps_card_wallpapers)) + "</h2>"
                 + "<p class=sub style='margin-bottom:10px'>" + html(Tr.s(R.string.ps_wp_intro, Wallpapers.MAX, MARK1),
-                        bold(path(R.string.search_rail_page, R.string.page_look, R.string.set_look_backdrop))) + "</p>"
+                        bold(path(SettingsIndex.BACKDROP))) + "</p>"
                 + "<div id=wps class=wpgrid></div>"
                 + "<label class=filebtn>" + html(Tr.s(R.string.ps_wp_add))
                 + "<input type=file accept='image/png,image/jpeg,image/webp' multiple "
@@ -1125,6 +1169,11 @@ final class PhoneSetup {
                 + "<div class=card><h2>" + html(Tr.s(R.string.ps_card_icons)) + "</h2>"
                 + "<p class=sub style='margin-bottom:10px'>" + html(Tr.s(R.string.ps_icons_intro)) + "</p>"
                 + "<div id=apps>" + html(Tr.s(R.string.ps_loading_apps)) + "</div></div>"
+                + "<div class=card><h2>" + html(Tr.s(R.string.ps_card_details)) + "</h2>"
+                + "<p class=sub style='margin-bottom:10px'>" + html(Tr.s(R.string.ps_details_intro)) + "</p>"
+                + "<textarea id=tvd readonly rows=9>" + escHtml(details) + "</textarea>"
+                + "<button type=button onclick='copyDetails()'>" + html(Tr.s(R.string.ps_details_copy)) + "</button>"
+                + "<div id=tvdmsg class=msg></div></div>"
                 + "</div><script>"
                 + "const B='" + base + "';"
                 + "const T=" + scriptTexts() + ";"
@@ -1143,6 +1192,10 @@ final class PhoneSetup {
                 + "ao.value='';m.textContent=d.note||T.addedDone;}catch(e){m.className='msg err';m.textContent=T.noTv;}"
                 + "finally{btn.disabled=false;btn.style.opacity='';}}"
                 + "function E(n,i){return document.getElementById(n+i);}"
+                // the page has no https, and there phones refuse the newer way to copy; when the older one fails too, the text is selected
+                + "function copyDetails(){const t=document.getElementById('tvd'),m=document.getElementById('tvdmsg');let ok=false;"
+                + "t.focus();t.setSelectionRange(0,t.value.length);try{ok=document.execCommand('copy');}catch(e){}"
+                + "m.className=ok?'msg':'msg warn';m.textContent=ok?T.copied:T.copyHold;}"
                 + "function plState(d){aoState(d);if(!d.pls)return;P=d.pls;let free=1;P.forEach((p,k)=>{const i=k+1;"
                 + "E('plw',i).style.display=p.set||free?'':'none';if(!p.set)free=0;"
                 + "if(p.saved)E('pl',i).value='';if(p.gsaved)E('xmltv',i).value='';"
@@ -1350,6 +1403,13 @@ final class PhoneSetup {
         return b.toString();
     }
 
+    /** The same for a setting, with the short page it's on (1.9.4). */
+    static String path(SettingsIndex.Def d) {
+        SettingsIndex.Topic t = SettingsIndex.topicOf(d);
+        int cat = SettingsActivity.findCategory(d.cat).labelId;
+        return t == null ? path(R.string.search_rail_page, cat, d.titleId) : path(R.string.search_rail_page, cat, t.titleId, d.titleId);
+    }
+
     /** A text as a JavaScript string, safe anywhere in the page's script (no closing tag can come out of it). */
     static String js(String s) {
         StringBuilder b = new StringBuilder("\"");
@@ -1366,6 +1426,7 @@ final class PhoneSetup {
     /** The words the page's script shows, as a JavaScript object; wpAdded[n - 1] says that n wallpapers were added. */
     static String scriptTexts() {
         String[] t = {
+                "copied", Tr.s(R.string.ps_details_copied), "copyHold", Tr.s(R.string.ps_details_hold),
                 "noAddons", Tr.s(R.string.ps_no_addons), "pasteAddon", Tr.s(R.string.ps_paste_addon),
                 "checkingAddon", Tr.s(R.string.ps_checking_addon), "failed", Tr.s(R.string.ps_failed),
                 "addedDone", Tr.s(R.string.ps_added_done), "noTv", Tr.s(R.string.ps_no_tv), "saved", Tr.s(R.string.ps_saved),
@@ -1394,7 +1455,7 @@ final class PhoneSetup {
                 "restoreUnreachable", Tr.s(R.string.ps_restore_unreachable), "noWps", Tr.s(R.string.ps_no_wps),
                 "wpsFailed", Tr.s(R.string.ps_wps_failed), "adding", Tr.s(R.string.ps_adding, "%1$s", "%2$s"),
                 "tooSmall", Tr.s(R.string.ps_too_small),
-                "wpTurnOn", Tr.s(R.string.ps_wp_turn_on, path(R.string.search_rail_page, R.string.page_look, R.string.set_look_backdrop))};
+                "wpTurnOn", Tr.s(R.string.ps_wp_turn_on, path(SettingsIndex.BACKDROP))};
         StringBuilder b = new StringBuilder("{");
         for (int i = 0; i < t.length; i += 2) b.append(t[i]).append(':').append(js(t[i + 1])).append(',');
         b.append("wpAdded:[");

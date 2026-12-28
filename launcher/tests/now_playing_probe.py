@@ -57,14 +57,28 @@ public class Bitmap {
     public final String name;
     final int w, h;
     boolean recycled;
-    public Bitmap(String name, int w, int h) { this.name = name; this.w = w; this.h = h; }
+    /** The rows from the top that have a picture in them; the rest is empty (see-through). */
+    public int rows;
+    /** Android's flag: it can stay on for a picture with nothing see-through in it (Codex). */
+    public boolean alpha;
+    /** The most pixels asked for at once. */
+    public static int most;
+    /** What was made of a picture, in order: "cut x,y,w,h" and "size w". */
+    public static final java.util.List<String> made = new java.util.ArrayList<>();
+    public Bitmap(String name, int w, int h) { this.name = name; this.w = w; this.h = h; this.rows = h; }
+    public boolean hasAlpha() { return alpha || rows < h; }
+    public void getPixels(int[] px, int offset, int stride, int x, int y, int w, int h) {
+        most = Math.max(most, px.length);
+        for (int i = 0; i < w * h; i++) px[offset + i / w * stride + i % w] = y + i / w < rows ? 0xFFCC2211 : 0;
+    }
     public boolean isRecycled() { return recycled; }
     public int getWidth() { return w; }
     public int getHeight() { return h; }
     public Config getConfig() { return Config.ARGB_8888; }
     public Bitmap copy(Config c, boolean mutable) { return new Bitmap(name, w, h); }
-    public static Bitmap createBitmap(Bitmap b, int x, int y, int w, int h) { return new Bitmap(b.name, w, h); }
-    public static Bitmap createScaledBitmap(Bitmap b, int w, int h, boolean filter) { return new Bitmap(b.name, w, h); }
+    public static Bitmap createBitmap(Bitmap b, int x, int y, int w, int h) { made.add("cut " + x + "," + y + "," + w + "," + h); return part(b, w, h, Math.min(h, b.rows - y)); }
+    private static Bitmap part(Bitmap b, int w, int h, int rows) { Bitmap o = new Bitmap(b.name, w, h); o.rows = Math.max(0, rows); o.alpha = b.hasAlpha(); return o; }
+    public static Bitmap createScaledBitmap(Bitmap b, int w, int h, boolean filter) { made.add("size " + w); return part(b, w, h, b.rows * h / b.h); }
     public boolean sameAs(Bitmap o) { return o != null && o.name.equals(name) && o.w == w && o.h == h; }
     public void recycle() { recycled = true; }
 }""",
@@ -84,7 +98,7 @@ public class MediaMetadata {
         MediaMetadata c = new MediaMetadata();
         for (Map.Entry<String, Object> e : m.entrySet()) {
             Object v = e.getValue();
-            if (v instanceof android.graphics.Bitmap) { android.graphics.Bitmap b = (android.graphics.Bitmap) v; v = new android.graphics.Bitmap(b.name, b.getWidth(), b.getHeight()); }
+            if (v instanceof android.graphics.Bitmap) { android.graphics.Bitmap b = (android.graphics.Bitmap) v; int rows = b.rows; boolean alpha = b.alpha; b = new android.graphics.Bitmap(b.name, b.getWidth(), b.getHeight()); b.rows = rows; b.alpha = alpha; v = b; }
             c.m.put(e.getKey(), v);
         }
         return c;
@@ -300,6 +314,38 @@ public class Probe {
         truth(U.IMG.queue.size() == 1, "off and on a second time: the cover is read and made again, not left at the words");
         covers();
         truth(shownCover != null, "and it's back");
+
+        // 5b. A music video's still at the top of an empty square (TIDAL, Kristof's Shield, 27 Dec): the still's middle, no
+        //     empty part, and smaller in steps of at most two, so thin lines stay; one with nothing in it: the words
+        fresh();
+        music = session("music.app", "Runway", PLAYING, 0, false);
+        Bitmap still = new Bitmap("still", 512, 512);
+        still.rows = 288;
+        music.meta.m.put(MediaMetadata.METADATA_KEY_ALBUM_ART, still);
+        android.active.add(music);
+        Bitmap.made.clear();
+        np.covers(SIZE);
+        np.start();
+        covers();
+        truth(shownCover != null && shownCover.getWidth() == SIZE && shownCover.getHeight() == SIZE && shownCover.rows == SIZE, "a wide still in an empty square: a full square in the pill");
+        truth(Bitmap.made.toString().equals("[cut 112,0,288,288, size 144, size 72, size 48]"), "the still's middle, in steps of at most two: " + Bitmap.made);
+        truth(Bitmap.most == 512, "a row at a time, never the whole picture again (Codex): " + Bitmap.most);
+        Bitmap whole = new Bitmap("whole", 512, 512);
+        whole.alpha = true;
+        music.meta.m.put(MediaMetadata.METADATA_KEY_ALBUM_ART, whole);
+        music.meta.m.put(MediaMetadata.METADATA_KEY_TITLE, "Whole");
+        Bitmap.made.clear();
+        newSong(music);
+        covers();
+        truth("Whole".equals(shown) && shownCover != null && shownCover.rows == SIZE && Bitmap.made.toString().equals("[size 256, size 128, size 64, size 48]"),
+                "a picture Android calls see-through with nothing empty in it: all of it, nothing cut off: " + Bitmap.made);
+        Bitmap none = new Bitmap("nothing", 512, 512);
+        none.rows = 0;
+        music.meta.m.put(MediaMetadata.METADATA_KEY_ALBUM_ART, none);
+        music.meta.m.put(MediaMetadata.METADATA_KEY_TITLE, "Quiet");
+        newSong(music);
+        covers();
+        truth("Quiet".equals(shown) && shownCover == null, "nothing in the picture: the words");
 
         // 6. The access taken back and given again quickly: Android let go of Vesper's listener at once and says so later
         fresh();

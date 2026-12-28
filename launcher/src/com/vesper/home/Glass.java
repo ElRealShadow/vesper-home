@@ -172,7 +172,7 @@ final class Glass {
     }
 
     /** Separable box blur on ARGB pixels, in place. */
-    private static void boxBlur(int[] p, int[] t, int w, int h, int r) {
+    static void boxBlur(int[] p, int[] t, int w, int h, int r) {
         int div = r * 2 + 1;
         for (int y = 0; y < h; y++) {
             int off = y * w;

@@ -35,3 +35,4 @@ python3 launcher/tests/games_probe.py
 python3 launcher/tests/setup_card_probe.py
 python3 launcher/tests/clean_picture_probe.py
 python3 launcher/tests/playlists_probe.py
+python3 launcher/tests/stripped_tv_probe.py

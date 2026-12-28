@@ -51,9 +51,9 @@ public class SettingsActivity extends Activity {
     static final String EXTRA_PHONE_SETUP = "open_phone_setup";
     static final String EXTRA_SETUP_CHECKLIST = "open_setup_checklist";
     static final String EXTRA_PAGE = "open_page";
-    /** With EXTRA_PAGE "layout" (1.9.1, Home's pill at the top left): the highlight on this row (its title). */
+    /** With EXTRA_PAGE "layout" (1.9.1, Home's pill at the top left): opens on this setting (its SettingsIndex id since 1.9.4). */
     static final String EXTRA_ROW = "open_row";
-    /** From Home's update notice (1.6.0): open on About &amp; updates and start the one-click update. */
+    /** From Home's update pill (1.6.0, a card then): open on About &amp; updates and start the one-click update. */
     static final String EXTRA_INSTALL_UPDATE = "install_update";
     private SharedPreferences prefs;
 
@@ -204,11 +204,13 @@ public class SettingsActivity extends Activity {
     private int accent = 0xFFFFB36B;
     private Icon brandMark;
     private String page = "look";
+    /** The short page open in it (1.9.4, a SettingsIndex.Topic's id); null on the category's own page. */
+    private String topic;
     private boolean showSetupCat;
     private boolean peekActive;
     // True while the rail or the detail pane is being rebuilt: focus that lands on a rail row then is only parked.
     private boolean rebuilding;
-    private TextView drawerTitle, detailSubtitle, peekBadge, helpText, paneHint, connectionLabel, statusValue, railSleepVal;
+    private TextView drawerTitle, detailSubtitle, crumb, peekBadge, helpText, paneHint, connectionLabel, statusValue, railSleepVal;
     private View closeButton;
     private Glass.Panel drawerGlass;
     private final Map<View, String> rowHelp = new HashMap<>();
@@ -326,6 +328,10 @@ public class SettingsActivity extends Activity {
         detailHeader.setGravity(Gravity.CENTER_VERTICAL);
         detailHeader.setPadding(V.dp(24), V.dp(16), V.dp(18), V.dp(12));
         LinearLayout titleStack = U.col(this);
+        crumb = V.text(this, "", 9.2f, 500, accent); // a short page: "Settings / Home & ambient" (1.9.4)
+        crumb.setSingleLine(true);
+        crumb.setEllipsize(TextUtils.TruncateAt.END);
+        titleStack.addView(crumb, U.llp(U.MATCH, U.WRAP, 0, 0, 0, 2));
         LinearLayout titleLine = U.row(this);
         titleLine.setGravity(Gravity.CENTER_VERTICAL);
         drawerTitle = V.text(this, Tr.s(R.string.page_look), 15.5f, 700, V.TEXT);
@@ -404,31 +410,29 @@ public class SettingsActivity extends Activity {
         String ep = getIntent() != null ? getIntent().getStringExtra(EXTRA_PAGE) : null;
         boolean autoAddProfile = "add_profile".equals(ep);
         boolean focusDetailOnEntry = openSetupExtra || "profiles".equals(ep) || autoAddProfile;
-        final String row = "layout".equals(ep) && getIntent() != null ? getIntent().getStringExtra(EXTRA_ROW) : null;
+        final SettingsIndex.Def asked = "layout".equals(ep) ? SettingsIndex.byId(getIntent().getStringExtra(EXTRA_ROW)) : null;
         boolean setupHidden = prefs.getBoolean(P_HIDE_SETUP, false);
         showSetupCat = setupInRail(openSetupExtra, setupDoneCount(), setupHidden);
-        final String back = reopenOn;
-        reopenOn = null;
+        final String back = reopenOn, backPage = reopenPage, backTopic = reopenTopic;
+        reopenOn = reopenPage = reopenTopic = null;
         if (reopenPlaces != null) places.putAll(reopenPlaces);
-        if (reopenFolds != null) openFolds.addAll(reopenFolds);
         reopenPlaces = null;
-        reopenFolds = null;
         root.getViewTreeObserver().addOnGlobalFocusChangeListener((was, now) -> {
-            if (!rebuilding && now != null && now.getTag() instanceof String && isDescendantOf(now, list)) places.put(page, (String) now.getTag());
+            if (!rebuilding && now != null && now.getTag() instanceof String && isDescendantOf(now, list)) places.put(place(), (String) now.getTag());
         });
         page = initialCategory(openSetupExtra, ep, setupDoneCount(), prefs.getString(P_LAST_PAGE, null), setupHidden);
-        if (back != null) page = prefs.getString(P_LAST_PAGE, FIRST_PAGE); // built again at another size: the same page
+        if (backPage != null) page = backPage; // built again at another size: the same page
 
         buildRail();
-        selectCategory(page, false);
+        open(page, backTopic);
         V.unclip(sheet);
         // Now, not only in the next frame: Android gives a new screen's first focus to its topmost button. That's the
         // Profiles card, so Settings opened on Profiles every time and forgot the page you left (1.8.0).
-        focusRailCategory(page);
-        if (back != null) {
-            postFocus(list, () -> focusRow(back));
-        } else if (row != null && "layout".equals(page)) {
-            postFocus(list, () -> focusRow(row)); // the row Home's pill asked for (1.9.1)
+        if (backPage == null) focusRailCategory(page);
+        if (backPage != null) {
+            focusRow(back);
+        } else if (asked != null) {
+            jumpTo(asked); // the row Home's pill asked for (1.9.1)
         } else if (focusDetailOnEntry) {
             postFocus(list, () -> focusRow(null));
         } else {
@@ -527,7 +531,8 @@ public class SettingsActivity extends Activity {
         if (phoneOverlay != null) { closePhoneSetup(); return; }
         if (glassMenu != null && glassMenu.handleBack()) return;
         if (isInDetail(getCurrentFocus())) {
-            focusRailCategory(page);
+            if (topic != null) closeTopic();
+            else focusRailCategory(page);
             return;
         }
         super.onBackPressed();
@@ -559,7 +564,7 @@ public class SettingsActivity extends Activity {
         songTopBack(); // back from Android's Notification access page (1.9.0)
         if (remeasureOnResume) {
             remeasureOnResume = false;
-            if ("device".equals(page)) remeasure();
+            if ("storage".equals(topic)) remeasure();
         }
         if (pendingInstallAfterPerm) {
             pendingInstallAfterPerm = false;
@@ -603,25 +608,29 @@ public class SettingsActivity extends Activity {
 
     /** The interface size and finish this screen was built with (1.8.0), and the row to come back to once it's built again. */
     private int builtSize, builtFinish;
-    private static String reopenOn;
+    private static String reopenOn, reopenPage, reopenTopic;
     /**
-     * The row you were last on, per page, for as long as Settings is open (1.9.1): Right from the page list goes back
-     * to it. And the folds you opened. Built again at another size, Settings hands both on; a fresh visit starts anew.
+     * The row you were last on, per page (a category's own or a short one), for as long as Settings is open (1.9.1):
+     * going in again goes back to it. Built again at another size, Settings hands them on; a fresh visit starts anew.
      */
     private final Map<String, String> places = new HashMap<>();
-    private final Set<String> openFolds = new HashSet<>();
     private static Map<String, String> reopenPlaces;
-    private static Set<String> reopenFolds;
+
+    /** The page on screen, for {@link #places}. */
+    private String place() { return topic != null ? topic : page; }
 
     /** Builds Settings again when it's no longer at the chosen size or finish; true when it does. Not under the phone setup card. */
     private boolean rebuilt() {
         if ((builtSize == V.size(this) && builtFinish == Finish.of(this)) || phoneOverlay != null || isFinishing() || isDestroyed()) return false;
         builtSize = V.size(this);
         builtFinish = Finish.of(this);
-        View f = getCurrentFocus();
-        if (isInDetail(f) && f.getTag() instanceof String) reopenOn = (String) f.getTag();
+        View f = phoneReturnFocus != null ? phoneReturnFocus : getCurrentFocus(); // the phone's card had the highlight
+        if (topic != null || isInDetail(f)) { // not from the page list; a short page has none of its own to go back to
+            reopenOn = isInDetail(f) && f.getTag() instanceof String ? (String) f.getTag() : places.get(place());
+            reopenPage = page;
+            reopenTopic = topic;
+        }
         reopenPlaces = new HashMap<>(places);
-        reopenFolds = new HashSet<>(openFolds);
         Intent i = getIntent();
         if (i != null) { // asked for once, when Settings first opened
             i.removeExtra(EXTRA_PAGE);
@@ -649,7 +658,7 @@ public class SettingsActivity extends Activity {
         final boolean wasRail = isInRail(cur);
         final Object tag = cur == null ? null : cur.getTag();
         buildRail();
-        selectCategory(page, false);
+        open(page, topic);
         if (resetFocus) {
             scroll.scrollTo(0, 0);
             postFocus(railList, () -> focusRailCategory(page));
@@ -916,6 +925,7 @@ public class SettingsActivity extends Activity {
         List<SettingsIndex.Def> all = new ArrayList<>(SettingsIndex.defs());
         if (!withRecommendations(googleHomeHere(), installed(TVREC))) all.remove(SettingsIndex.TV_RECS); // no row for it on this TV (Google TV)
         for (Cat c : categories(showSetupCat)) all.add(SettingsIndex.page(c.id, c.labelId, c.subtitleId));
+        for (SettingsIndex.Topic t : SettingsIndex.TOPICS) all.add(SettingsIndex.page(t));
         Cat prof = profilesCategory();
         all.add(SettingsIndex.page(prof.id, prof.labelId, prof.subtitleId));
         return all;
@@ -946,13 +956,20 @@ public class SettingsActivity extends Activity {
         if (voice) startVoice();
     }
 
+    /** The page a setting is on: its category, with the short page it's on (1.9.4). */
+    static String where(SettingsIndex.Def d) {
+        SettingsIndex.Topic t = SettingsIndex.topicOf(d);
+        String cat = findCategory(d.cat).label;
+        return t == null ? cat : cat + " / " + topicTitle(t);
+    }
+
     /** A result: its title, and under it (smaller) its page and help line. */
     private CharSequence resultText(SettingsIndex.Def d) {
         String detail;
-        if (d.id.startsWith("page.")) detail = dot(Tr.s(R.string.search_page), d.help());
+        if (d.id.startsWith("page.")) detail = dot(Tr.s(R.string.search_page), d.help() != null ? d.help() : findCategory(d.cat).label);
         else if (d == SettingsIndex.SYSTEM) detail = dot(Tr.s(R.string.search_rail_page), systemSettingsHelp()); // pinned in rail footer
-        else if (deviceHelp(d) != null) detail = dot(findCategory(d.cat).label, deviceHelp(d)); // a Fire TV's own, as on screen
-        else detail = d.detail("rail".equals(d.cat) ? Tr.s(R.string.search_rail_page) : findCategory(d.cat).label);
+        else if (deviceHelp(d) != null) detail = dot(where(d), deviceHelp(d)); // a Fire TV's own, as on screen
+        else detail = d.detail("rail".equals(d.cat) ? Tr.s(R.string.search_rail_page) : where(d));
         android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(SettingsIndex.shownTitle(d, device()));
         int from = sb.length();
         sb.append('\n').append(detail);
@@ -995,12 +1012,12 @@ public class SettingsActivity extends Activity {
             if (target != null) target.requestFocus();
             return;
         }
-        if (!d.cat.equals(page)) selectCategory(d.cat, false); // builds the page now: its rows can be looked up
+        openFor(d);
         View row = findRow(d);
         String note = null;
         // hidden until another setting is on: to that one, or to what that one waits for in turn
         for (SettingsIndex.Def of = d, p; row == null && of.parent != null && (p = SettingsIndex.byId(of.parent)) != null; of = p) {
-            if (!p.cat.equals(page)) selectCategory(p.cat, false);
+            openFor(p);
             row = findRow(p);
             if (row != null) note = of.needs();
         }
@@ -1014,16 +1031,19 @@ public class SettingsActivity extends Activity {
         });
     }
 
-    /** The row for {@code d} on the page on screen; a definition without a tag is the page's first row. */
+    /** Goes to the page {@code d} is on, unless it's there; it's built at once, so its rows can be looked up. */
+    private void openFor(SettingsIndex.Def d) {
+        SettingsIndex.Topic t = SettingsIndex.topicOf(d);
+        String id = t == null ? null : t.id;
+        if (!d.cat.equals(page) || !java.util.Objects.equals(id, topic)) open(d.cat, id);
+    }
+
+    /** The row for {@code d} on the page on screen; a page itself is where the highlight starts on it. */
     private View findRow(SettingsIndex.Def d) {
+        if (d == SettingsIndex.THEME) return findFocusable(list, "Theme:" + prefs.getString("theme", "ember")); // the tile of the theme you have
         List<String> tags = SettingsIndex.tags(d);
-        if (tags.isEmpty()) {
-            // Theme (and the Look page itself): the tile of the theme you have
-            View v = SettingsIndex.THEME.cat.equals(page) ? findFocusable(list, "Theme:" + prefs.getString("theme", "ember")) : null;
-            return v != null ? v : findFocusable(list, null);
-        }
+        if (tags.isEmpty()) return first();
         for (String t : tags) {
-            unfold(t);
             View v = t.endsWith(":") ? findByTagPrefix(list, t) : findFocusable(list, t);
             if (v != null) return v;
         }
@@ -1110,8 +1130,8 @@ public class SettingsActivity extends Activity {
                 return;
             }
             if (has) {
-                if (!c.id.equals(page)) {
-                    selectCategory(c.id, false);
+                if (!c.id.equals(page) || topic != null) {
+                    selectCategory(c.id, false); // from a short page too: the page list goes with the categories' own pages
                 } else {
                     updateRailSelectionStyle();
                 }
@@ -1121,16 +1141,17 @@ public class SettingsActivity extends Activity {
                 updateRailSelectionStyle();
             }
         });
-        row.setOnClickListener(v -> {
-            if (!c.id.equals(page)) selectCategory(c.id, false);
+        final Runnable in = () -> {
+            // a screen reader or a tap can press it while a short page is open, without the highlight on it first
+            if (!c.id.equals(page) || topic != null) selectCategory(c.id, false);
             enterPage();
-        });
+        };
+        row.setOnClickListener(v -> in.run());
         row.setOnKeyListener((v, code, e) -> {
             if (e.getAction() != KeyEvent.ACTION_DOWN) return false;
             if (code == KeyEvent.KEYCODE_DPAD_LEFT) return true;
             if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                if (!c.id.equals(page)) selectCategory(c.id, false);
-                enterPage();
+                in.run();
                 return true;
             }
             if (code == KeyEvent.KEYCODE_DPAD_UP) return stepRailFocus(row, -1);
@@ -1178,9 +1199,20 @@ public class SettingsActivity extends Activity {
     // ------------------------------------------------------------------ Right Detail Pane
 
     private void selectCategory(String catId, boolean focusDetail) {
+        open(catId, null);
+        if (focusDetail) {
+            postFocus(list, () -> focusRow(null));
+        }
+    }
+
+    /** Shows a category's own page, or the short page {@code topicId} of it (1.9.4); the highlight is up to the caller. */
+    private void open(String catId, String topicId) {
         cancelPendingFocus(); // focus waiting for the page shown until now mustn't land on this one
         if (!catId.equals(prefs.getString(P_LAST_PAGE, null))) prefs.edit().putString(P_LAST_PAGE, catId).apply();
         page = catId;
+        topic = topicId;
+        SettingsIndex.Topic t = SettingsIndex.topic(topicId);
+        if (t != null) places.put(catId, t.tag()); // from its category's page, in again goes to its row
         if ("setup".equals(catId) && !showSetupCat) {
             showSetupCat = true;
             buildRail();
@@ -1189,13 +1221,30 @@ public class SettingsActivity extends Activity {
         updatePeekMode();
 
         Cat cat = findCategory(catId);
-        drawerTitle.setText(cat.label);
+        drawerTitle.setText(t == null ? cat.label : topicTitle(t));
         detailSubtitle.setText(cat.subtitle);
+        crumb.setText(Tr.s(R.string.search_rail_page) + " / " + cat.label);
+        crumb.setVisibility(t == null ? View.GONE : View.VISIBLE); // one or the other: the header keeps its height
+        detailSubtitle.setVisibility(t == null ? View.VISIBLE : View.GONE);
 
         buildDetail();
-        if (focusDetail) {
-            postFocus(list, () -> focusRow(null));
-        }
+    }
+
+    /** OK (or Right) on a short page's row: opens it, on the row you left there (1.9.4). */
+    private void openTopic(SettingsIndex.Topic t) {
+        open(t.cat, t.id);
+        enterPage();
+    }
+
+    /** Back from a short page: its category's own page again, the highlight on its row. */
+    private void closeTopic() {
+        open(page, null);
+        enterPage();
+    }
+
+    /** A short page's name on this TV: a projector has its own word for one. */
+    private static String topicTitle(SettingsIndex.Topic t) {
+        return "tweaks".equals(t.id) && U.isXgimi() ? Tr.s(R.string.sec_projector_changes) : t.title();
     }
 
     private void updatePeekMode() {
@@ -1231,43 +1280,135 @@ public class SettingsActivity extends Activity {
         refreshers.clear();
         sectionHeaders.clear();
         rowHelp.clear();
-        foldOf.clear();
-        applies.clear();
         statusValue = null;
         statusRow = null;
 
-        if ("setup".equals(page)) {
+        if (topic != null) {
+            buildTopic(topic);
+        } else if ("setup".equals(page)) {
             buildSetupChecklist();
-        } else if ("look".equals(page)) {
-            buildLook();
-        } else if ("spotlight".equals(page)) {
-            buildSpotlight();
         } else if ("profiles".equals(page)) {
             buildProfiles();
-        } else if ("layout".equals(page)) {
-            buildLayoutWeather();
-        } else if ("sources".equals(page)) {
-            buildSources();
         } else if ("device".equals(page)) {
             buildDevice();
-        } else {
+        } else if ("backup".equals(page)) {
             buildBackupUpdates();
+        } else {
+            buildTopicRows();
         }
         refreshAll();
         V.unclip(list);
         scroll.scrollTo(0, 0);
     }
 
-    /** Look & feel: visual 4x2 Theme swatch grid + visual 4x2 Atmosphere pill grid (100% per-profile). */
+    // ------------------------------------------------------------------ short pages (1.9.4)
+
+    /** The settings of one short page; which ones, and their names: SettingsIndex.TOPICS. */
+    private void buildTopic(String id) {
+        switch (id) {
+            case "glass": buildLook(); break;
+            case "backdrop": buildBackdrop(); break;
+            case "size": buildSizeMotion(); break;
+            case "dock": buildDock(); break;
+            case "shelves": buildShelfRows(); break;
+            case "clock": buildClockWeather(); break;
+            case "music": buildMusic(); break;
+            case "ambient": buildAmbient(); break;
+            case "titles": buildSpotlight(); break;
+            case "foryou": buildForYou(); break;
+            case "region": buildLanguageRegion(); break;
+            case "addons": buildAddons(); break;
+            case "player": buildSources(); break;
+            case "livetv": buildLiveTv(); break;
+            case "storage": buildStorageRows(); break;
+            default: buildTweaks(); break;
+        }
+    }
+
+    /** In short what's set on a short page, under its name on its category's page. */
+    private CharSequence topicValue(String id) {
+        final boolean dock = prefs.getBoolean(U.P_CINEMA_DOCK, true);
+        switch (id) {
+            case "glass": return dot(is(SettingsIndex.FINISH, Finish.NAMES[Finish.of(prefs.getInt(Finish.P_KIND, Finish.FROST))]), is(SettingsIndex.THEME, themeName()));
+            case "backdrop": return dot(is(SettingsIndex.ATMOSPHERE, atmoNames()[indexOf(ATMOSPHERES, prefs.getInt(U.P_ATMOSPHERE, AtmosphereView.MODE_OFF))]),
+                    is(SettingsIndex.BACKDROP, backdropLabel()));
+            case "size": return dot(is(SettingsIndex.UI_SIZE, sizeNames()[indexOf(V.SIZES, prefs.getInt(V.P_SIZE, V.NORMAL), V.NORMAL)]),
+                    is(SettingsIndex.POSTER_LABELS, posterLabelNames()[indexOf(POSTER_LABELS, prefs.getInt(U.P_POSTER_LABELS, 1), 1)]));
+            case "dock": return dot(is(SettingsIndex.DOCK, onOff(U.P_CINEMA_DOCK, true)),
+                    dock ? is(SettingsIndex.DOCK_SHAPE, dockShapeNames()[indexOf(DOCK_SHAPES, prefs.getInt(U.P_DOCK_SHAPE, Dock.SQUARE), Dock.SQUARE)])
+                         : is(SettingsIndex.APPS_FIRST, onOff(U.P_APPS_FIRST, true)));
+            case "shelves": return shelfOrderNames();
+            case "clock": return dot(is(SettingsIndex.WEATHER, onOff("weather", true)), is(SettingsIndex.CLOCK_24H, onOff(U.P_CLOCK_24H, true)));
+            case "music": return dot(is(SettingsIndex.NOW_PLAYING, songTopLabels()[songTop()]), is(SettingsIndex.AMBIENT_MUSIC, ambientMusicNames()[ambientMusic()]));
+            case "ambient": return dot(is(SettingsIndex.AMBIENT, ambientNames()[indexOf(AMBIENT_AFTER, prefs.getInt(U.P_AMBIENT_MIN, 0), 0)]),
+                    is(SettingsIndex.SCREENSAVER, screensaverValue()));
+            case "titles": {
+                String speed = spotSpeedNames()[indexOf(SPOT_SPEEDS, prefs.getInt(U.P_HERO_SECS, 12), 12)];
+                if (SpotSource.own(this)) return dot(SpotSource.name(this), speed); // the rest shapes Vesper's picks
+                return dot(SpotSource.name(this), spotTypeNames()[indexOf(SPOT_TYPES, prefs.getInt(U.P_SPOT_TYPE, 0), 0)],
+                        spotRatingNames()[indexOf(SPOT_RATINGS, prefs.getInt(U.P_SPOT_MIN_RATING, 65), 65)], speed);
+            }
+            case "foryou": return is(SettingsIndex.FOR_YOU, onOff(U.P_FY_ON, true));
+            case "region": return dot(contentLangLabel(), contentRegionLabel());
+            case "addons": return dot(is(SettingsIndex.ADDONS, addonsLabel()), is(SettingsIndex.SHELF_LISTS, shelfListsLabel()));
+            case "player": return dot(is(SettingsIndex.PLAYER, playerChoiceLabel()), is(SettingsIndex.HIDDEN_ITEMS, hiddenItemsLabel()));
+            case "livetv": return dot(is(SettingsIndex.LIVE_HOME, onOff(U.P_LIVE_HOME, true)), Apps.liveTvApp(this) == null
+                    ? Tr.s(R.string.set_livetv_opens_vesper) : Apps.labelOf(this, Apps.liveTvApp(this)));
+            case "storage": return Tr.s(R.string.storage_free_of,
+                    Formatter.formatShortFileSize(this, freeBytes()), Formatter.formatShortFileSize(this, Math.max(1L, totalBytes())));
+            default: return dot(is(SettingsIndex.DNS, dnsOn() ? Tr.s(R.string.dns_on) : Tr.s(R.string.off)),
+                    is(SettingsIndex.ANIMATION, fastAnim() ? Tr.s(R.string.anim_fast) : Tr.s(R.string.anim_normal)));
+        }
+    }
+
+    /** "Weather: On". */
+    private static String is(SettingsIndex.Def d, CharSequence value) { return Tr.s(R.string.remote_set_to, d.title(), value.toString()); }
+
+    private String onOff(String key, boolean def) { return prefs.getBoolean(key, def) ? Tr.s(R.string.on) : Tr.s(R.string.off); }
+
+    /** The category's short pages, a row each. */
+    private void buildTopicRows() {
+        for (SettingsIndex.Topic t : SettingsIndex.TOPICS) if (t.cat.equals(page)) topicRow(t);
+    }
+
+    /** A short page's row: its name, under it what's set there, and an arrow; at the bottom of the screen what's on it. */
+    private void topicRow(final SettingsIndex.Topic t) {
+        final LinearLayout row = rowBox(t.tag(), SettingsIndex.inside(t, device()), TOPIC_ROW);
+        LinearLayout texts = U.col(this);
+        TextView name = V.text(this, topicTitle(t), 12f, 500, V.TEXT);
+        V.ellipsize(name);
+        texts.addView(name, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
+        final TextView val = V.text(this, "", 9.2f, 400, U.alpha(V.TEXT, 0.62f));
+        V.ellipsize(val);
+        texts.addView(val, U.llp(U.MATCH, U.WRAP, 0, 1, 0, 0));
+        row.addView(texts, new LinearLayout.LayoutParams(0, U.WRAP, 1));
+        final TextView arrow = arrow();
+        row.addView(arrow, U.llp(U.WRAP, U.WRAP, 12, 0, 2, 0));
+        row.setOnFocusChangeListener((v, has) -> {
+            v.setBackground(has ? V.cinemaSurface(true, 10) : V.shape(0, 10, 0));
+            val.setTextColor(U.alpha(V.TEXT, has ? 0.85f : 0.62f));
+            arrow.setTextColor(has ? 0xFFFFFFFF : 0xB3FFFFFF);
+            if (has) {
+                helpText.setText(rowHelp.get(row));
+                paneHint.setText(dot(Tr.s(R.string.hint_ok_open), wayOut()));
+            }
+        });
+        row.setOnClickListener(v -> openTopic(t));
+        wireDetailRowKeys(row, null, () -> openTopic(t));
+        refreshers.add(() -> val.setText(topicValue(t.id)));
+    }
+
+    /** How to leave the page on screen, for the hint at the bottom right. */
+    private String wayOut() { return topic == null ? Tr.s(R.string.hint_left_categories) : Tr.s(R.string.hint_back_overview); }
+
+    /** Theme & icons: Finish pills, the 4x2 Theme swatch grid (100% per-profile), and the two that go with them. */
     private void buildLook() {
         Profiles.Profile me = Profiles.active(this);
         final boolean several = Profiles.list(this).size() > 1 && me != null;
         final String who = several ? me.name : Tr.s(R.string.look_who_tv);
 
-        final View[] themeTiles = new View[V.THEMES.length];
-        final View[] atmoTiles = new View[8];
-        final int[] gridCol = {0}; // the theme column Up last left for Finish; Down from that pill goes back to it
-        final int[] atmoDownFrom = {-1}; // the bottom-row tile Down last left for Backdrop; Up goes back to it
+        final View[] themeTiles = new View[V.THEMES.length], artRow = new View[1];
+        final int[] gridCol = {0}; // the theme column last left, for Finish or the row below; Down or Up from there goes back to it
         final int cols = 4;
         for (int i = 0; i < V.THEMES.length; i++) if (V.THEMES[i][0].equals(prefs.getString("theme", "ember"))) gridCol[0] = i % cols;
 
@@ -1298,7 +1439,7 @@ public class SettingsActivity extends Activity {
                 if (has) {
                     helpText.setText(SettingsIndex.FINISH.help());
                     paneHint.setText(dot(Tr.s(R.string.hint_ok_select),
-                            at == 0 ? Tr.s(R.string.hint_left_categories) : Tr.s(R.string.hint_back_categories)));
+                            wayOut()));
                 }
             });
             pill.setOnClickListener(v -> {
@@ -1385,7 +1526,7 @@ public class SettingsActivity extends Activity {
                     if (has) {
                         helpText.setText(Tr.s(R.string.look_theme_help, th[1], who));
                         paneHint.setText(dot(Tr.s(R.string.hint_ok_apply),
-                                col == 0 ? Tr.s(R.string.hint_left_categories) : Tr.s(R.string.hint_back_categories)));
+                                wayOut()));
                     }
                 });
                 tile.setOnClickListener(v -> {
@@ -1410,7 +1551,7 @@ public class SettingsActivity extends Activity {
                     }
                     if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
                         if (rowIdx == 0) themeTiles[idx + cols].requestFocus();
-                        else atmoTiles[col].requestFocus();
+                        else { gridCol[0] = col; artRow[0].requestFocus(); }
                         return true;
                     }
                     return false;
@@ -1428,12 +1569,41 @@ public class SettingsActivity extends Activity {
         list.addView(themeGrid, U.llp(U.MATCH, U.WRAP, 0, 0, 0, 6));
         refreshers.add(() -> { themeVal.setText(themeName()); themeVal.setTextColor(accent); });
 
-        // Atmosphere 4x2 pill grid
-        final int[] atmoVals = {AtmosphereView.MODE_OFF, AtmosphereView.MODE_LIVE_WEATHER, AtmosphereView.MODE_SPECIAL_DAYS,
-                AtmosphereView.MODE_CHRISTMAS, AtmosphereView.MODE_STORM, AtmosphereView.MODE_COSY,
-                AtmosphereView.MODE_CINEMA, AtmosphereView.MODE_AUTUMN};
-        final String[] atmoLabels = {Tr.s(R.string.off), Tr.s(R.string.atmo_live_weather), Tr.s(R.string.atmo_special_days), Tr.s(R.string.atmo_christmas),
+        artRow[0] = toggle(SettingsIndex.ART_COLOURS, "art_colours", true);
+        upTo(artRow[0], () -> themeTiles[cols + gridCol[0]]);
+        action(SettingsIndex.ICON_PACK, this::iconPackLabel, this::pickIconPack);
+    }
+
+    /**
+     * Up from the row under a grid goes to {@code tile}, the one you came down from: left to Android, it picked the row's
+     * far end. The other keys as on every row.
+     */
+    private void upTo(final View row, final Tile tile) {
+        wireDetailRowKeys(row, () -> tile.get().requestFocus(), null);
+    }
+
+    private interface Tile { View get(); }
+
+    private static final int[] ATMOSPHERES = {AtmosphereView.MODE_OFF, AtmosphereView.MODE_LIVE_WEATHER, AtmosphereView.MODE_SPECIAL_DAYS,
+            AtmosphereView.MODE_CHRISTMAS, AtmosphereView.MODE_STORM, AtmosphereView.MODE_COSY,
+            AtmosphereView.MODE_CINEMA, AtmosphereView.MODE_AUTUMN};
+
+    private static String[] atmoNames() {
+        return new String[] {Tr.s(R.string.off), Tr.s(R.string.atmo_live_weather), Tr.s(R.string.atmo_special_days), Tr.s(R.string.atmo_christmas),
                 Tr.s(R.string.atmo_storm), Tr.s(R.string.atmo_cosy), Tr.s(R.string.atmo_cinema), Tr.s(R.string.atmo_autumn)};
+    }
+
+    /** Backdrop & atmosphere: the 4x2 Atmosphere pill grid (100% per-profile), the backdrop and what changes it. */
+    private void buildBackdrop() {
+        Profiles.Profile me = Profiles.active(this);
+        final boolean several = Profiles.list(this).size() > 1 && me != null;
+        final String who = several ? me.name : Tr.s(R.string.look_who_tv);
+        final int cols = 4;
+        final int[] atmoVals = ATMOSPHERES;
+        final String[] atmoLabels = atmoNames();
+        final View[] atmoTiles = new View[atmoVals.length], below = new View[1];
+        // the bottom-row tile Down last left for Backdrop, Up goes back to it; before any, the one under the atmosphere in use
+        final int[] gridCol = {indexOf(atmoVals, prefs.getInt(U.P_ATMOSPHERE, AtmosphereView.MODE_OFF)) % cols};
         final TextView atmoVal = sectionWithValue(several ? dot(Tr.s(R.string.sec_atmosphere), me.name) : Tr.s(R.string.sec_atmosphere), "");
 
         LinearLayout atmoGrid = U.col(this);
@@ -1469,7 +1639,7 @@ public class SettingsActivity extends Activity {
                                 : Tr.s(R.string.atmo_help);
                         helpText.setText(h);
                         paneHint.setText(dot(Tr.s(R.string.hint_ok_select),
-                                col == 0 ? Tr.s(R.string.hint_left_categories) : Tr.s(R.string.hint_back_categories)));
+                                wayOut()));
                     }
                 });
                 pill.setOnClickListener(v -> {
@@ -1488,18 +1658,12 @@ public class SettingsActivity extends Activity {
                         return true;
                     }
                     if (code == KeyEvent.KEYCODE_DPAD_UP) {
-                        if (rowIdx == 0) themeTiles[cols + col].requestFocus();
-                        else atmoTiles[idx - cols].requestFocus();
-                        return true;
+                        if (rowIdx == 1) atmoTiles[idx - cols].requestFocus();
+                        return true; // the top of the page
                     }
                     if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
-                        if (rowIdx == 0) {
-                            atmoTiles[idx + cols].requestFocus();
-                        } else {
-                            // the page goes on below the grid (Backdrop, Your wallpapers): the next row down, if any
-                            View below = android.view.FocusFinder.getInstance().findNextFocus(list, v, View.FOCUS_DOWN);
-                            if (below != null && below.requestFocus()) atmoDownFrom[0] = col;
-                        }
+                        if (rowIdx == 0) atmoTiles[idx + cols].requestFocus();
+                        else { gridCol[0] = col; below[0].requestFocus(); }
                         return true;
                     }
                     return false;
@@ -1514,7 +1678,7 @@ public class SettingsActivity extends Activity {
             if (r > 0) rp.topMargin = V.dp(7);
             atmoGrid.addView(row, rp);
         }
-        list.addView(atmoGrid, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
+        list.addView(atmoGrid, U.llp(U.MATCH, U.WRAP, 0, 0, 0, 6));
         refreshers.add(() -> {
             int cur = prefs.getInt(U.P_ATMOSPHERE, AtmosphereView.MODE_OFF);
             int idx = indexOf(atmoVals, cur);
@@ -1523,37 +1687,28 @@ public class SettingsActivity extends Activity {
             atmoVal.setTextColor(accent);
         });
 
-        section(Tr.s(R.string.sec_backdrop_mood));
-        LinearLayout backdropRow = action(SettingsIndex.BACKDROP.title(), Tr.s(R.string.look_backdrop_help_for, who),
+        below[0] = action(SettingsIndex.BACKDROP.title(), Tr.s(R.string.look_backdrop_help_for, who),
                 this::backdropLabel, this::pickBackdrop, true);
-        // Up goes back to the tile you came down from (left to Android, it picked the row's far end); before any,
-        // to the one under the atmosphere in use. Left still returns cleanly to the rail.
-        backdropRow.setOnKeyListener((v, code, e) -> {
-            if (e.getAction() != KeyEvent.ACTION_DOWN) return false;
-            if (code == KeyEvent.KEYCODE_DPAD_UP) {
-                int col = atmoDownFrom[0] >= 0 ? atmoDownFrom[0]
-                        : indexOf(atmoVals, prefs.getInt(U.P_ATMOSPHERE, AtmosphereView.MODE_OFF)) % cols;
-                View tile = atmoTiles[atmoTiles.length - cols + col];
-                return tile != null && tile.requestFocus();
-            }
-            if (code == KeyEvent.KEYCODE_DPAD_LEFT) { focusRailCategory(page); return true; }
-            if (code == KeyEvent.KEYCODE_DPAD_RIGHT) return true;
-            if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
-                List<View> all = new ArrayList<>();
-                collectFocusables(list, all);
-                int idx = all.indexOf(backdropRow);
-                if (idx >= 0 && idx + 1 < all.size()) { all.get(idx + 1).requestFocus(); return true; }
-            }
-            return false;
-        });
+        upTo(below[0], () -> atmoTiles[cols + gridCol[0]]);
         final View wallpapersRow = action(SettingsIndex.WALLPAPERS.title(), Tr.s(R.string.wall_help, Wallpapers.MAX),
                 this::wallpapersLabel, this::wallpapersMenu);
         refreshers.add(() -> show(wallpapersRow, photosBackdrop())); // they do nothing behind films and series (1.9.1)
-        toggle(SettingsIndex.ART_COLOURS, "art_colours", true);
         toggle(SettingsIndex.EVENING, "evening", true);
         toggle(SettingsIndex.BRIGHT, U.P_BRIGHT_SVC, false);
-        section(Tr.s(R.string.sec_icons_motion));
-        action(SettingsIndex.ICON_PACK, this::iconPackLabel, this::pickIconPack);
+    }
+
+    private static String[] sizeNames() { return new String[] {Tr.s(R.string.size_compact), Tr.s(R.string.size_normal), Tr.s(R.string.size_large)}; }
+
+    private static final int[] POSTER_LABELS = {0, 1, 2};
+
+    private static String[] posterLabelNames() { return new String[] {Tr.s(R.string.off), Tr.s(R.string.labels_focused), Tr.s(R.string.labels_always)}; }
+
+    /** Size & motion: how big things are, and what moves. */
+    private void buildSizeMotion() {
+        choice(SettingsIndex.UI_SIZE, V.P_SIZE, V.NORMAL, V.SIZES, sizeNames());
+        choice(SettingsIndex.POSTER_LABELS, U.P_POSTER_LABELS, 1, POSTER_LABELS, posterLabelNames());
+        choice(SettingsIndex.EDGE, "edge", 64, new int[] {48, 64, 80, 96},
+                new String[] {Tr.s(R.string.size_small), Tr.s(R.string.size_medium), Tr.s(R.string.size_large), Tr.s(R.string.size_extra_large)});
         toggle(SettingsIndex.REDUCED_MOTION, U.P_REDUCED_MOTION, false);
         toggle(SettingsIndex.INTRO, U.P_INTRO, true);
     }
@@ -1645,45 +1800,46 @@ public class SettingsActivity extends Activity {
         return val;
     }
 
-    /** The folds, by name (never shown). */
-    private static final String FOLD_SPOT = "spotlight", FOLD_TV = "tv";
+    private static final int[] SPOT_TYPES = {0, 1, 2}, SPOT_RATINGS = {0, 60, 65, 70, 75}, SPOT_SPEEDS = {8, 12, 20, 30, 60};
 
-    /** Spotlight & feeds: Spotlight, For you, language & region side by side, and add-ons (1.8.0). */
-    private void buildSpotlight() {
-        section(Tr.s(R.string.sec_spotlight_fy));
-        action(SettingsIndex.SPOT_SOURCE, () -> SpotSource.name(this), this::pickSpotSource);
-        final int[] types = {0, 1, 2}, ratings = {0, 60, 65, 70, 75}, speeds = {8, 12, 20, 30, 60};
-        final String[] typeNames = {Tr.s(R.string.films_series), Tr.s(R.string.films), Tr.s(R.string.series)};
-        final String[] ratingNames = {Tr.s(R.string.rating_any), "6.0+ \u2605", "6.5+ \u2605", "7.0+ \u2605", "7.5+ \u2605"};
-        final String[] speedNames = {Tr.s(R.string.unit_seconds, 8), Tr.s(R.string.unit_seconds, 12),
+    private static String[] spotTypeNames() { return new String[] {Tr.s(R.string.films_series), Tr.s(R.string.films), Tr.s(R.string.series)}; }
+
+    private static String[] spotRatingNames() { return new String[] {Tr.s(R.string.rating_any), "6.0+ \u2605", "6.5+ \u2605", "7.0+ \u2605", "7.5+ \u2605"}; }
+
+    private static String[] spotSpeedNames() {
+        return new String[] {Tr.s(R.string.unit_seconds, 8), Tr.s(R.string.unit_seconds, 12),
                 Tr.s(R.string.unit_seconds, 20), Tr.s(R.string.unit_seconds, 30), Tr.s(R.string.unit_minutes, 1)};
-        final View[] picks = new View[4], speed = new View[1];
-        final View filters = fold(FOLD_SPOT, Tr.s(R.string.fold_spotlight), Tr.s(R.string.fold_spotlight_help),
-                () -> dot(dot(typeNames[indexOf(types, prefs.getInt(U.P_SPOT_TYPE, 0), 0)],
-                        ratingNames[indexOf(ratings, prefs.getInt(U.P_SPOT_MIN_RATING, 65), 65)]),
-                        speedNames[indexOf(speeds, prefs.getInt(U.P_HERO_SECS, 12), 12)]), () -> {
-            picks[0] = choice(SettingsIndex.SPOT_TYPE, U.P_SPOT_TYPE, 0, types, typeNames);
-            picks[1] = choice(SettingsIndex.SPOT_RATING, U.P_SPOT_MIN_RATING, 65, ratings, ratingNames);
-            speed[0] = choice(SettingsIndex.SPOT_SPEED, U.P_HERO_SECS, 12, speeds, speedNames);
-            picks[2] = choice(SettingsIndex.SPOT_REFRESH, U.P_SPOT_REFRESH, 360,
-                    new int[] {60, 180, 360, 720, 1440}, new String[] {Tr.n(R.plurals.hours, 1), Tr.n(R.plurals.hours, 3), Tr.n(R.plurals.hours, 6),
-                            Tr.n(R.plurals.hours, 12), Tr.n(R.plurals.hours, 24)});
-            picks[3] = toggle(SettingsIndex.MIX_FY, U.P_SPOT_MIX_FY, true);
-        });
-        refreshers.add(() -> { // these shape Vesper's picks; a list of your own shows as it is
+    }
+
+    /** Spotlight: where its titles come from, and what shapes Vesper's own picks. */
+    private void buildSpotlight() {
+        action(SettingsIndex.SPOT_SOURCE, () -> SpotSource.name(this), this::pickSpotSource);
+        final View[] picks = new View[3];
+        picks[0] = choice(SettingsIndex.SPOT_TYPE, U.P_SPOT_TYPE, 0, SPOT_TYPES, spotTypeNames());
+        picks[1] = choice(SettingsIndex.SPOT_RATING, U.P_SPOT_MIN_RATING, 65, SPOT_RATINGS, spotRatingNames());
+        choice(SettingsIndex.SPOT_SPEED, U.P_HERO_SECS, 12, SPOT_SPEEDS, spotSpeedNames());
+        picks[2] = choice(SettingsIndex.SPOT_REFRESH, U.P_SPOT_REFRESH, 360,
+                new int[] {60, 180, 360, 720, 1440}, new String[] {Tr.n(R.plurals.hours, 1), Tr.n(R.plurals.hours, 3), Tr.n(R.plurals.hours, 6),
+                        Tr.n(R.plurals.hours, 12), Tr.n(R.plurals.hours, 24)});
+        refreshers.add(() -> { // a list of your own shows as it is: only its speed is left to choose
             boolean own = SpotSource.own(this);
             for (View v : picks) show(v, !own);
-            show(filters, !own);
-            // with a list of your own only its speed is left to choose: no fold for one row
-            if (own) foldOf.remove(speed[0]); else foldOf.put(speed[0], FOLD_SPOT);
-            show(speed[0], true);
         });
+    }
+
+    private void buildForYou() {
         toggle(SettingsIndex.FOR_YOU, U.P_FY_ON, true);
-        section(Tr.s(R.string.sec_lang_region));
+        final View mix = toggle(SettingsIndex.MIX_FY, U.P_SPOT_MIX_FY, true);
+        refreshers.add(() -> show(mix, !SpotSource.own(this)));
+    }
+
+    private void buildLanguageRegion() {
         action(SettingsIndex.LANGUAGE, this::contentLangLabel, this::pickContentLang);
         action(SettingsIndex.REGION, this::contentRegionLabel, this::pickContentRegion);
         action(SettingsIndex.REGION2, this::secondRegionLabel, this::pickSecondRegion);
-        section(Tr.s(R.string.sec_addons_shelf));
+    }
+
+    private void buildAddons() {
         // the same links Stremio and Nuvio use, read by Vesper itself: no Stremio app needed, so they aren't called
         // "Stremio add-ons" on screen
         action(SettingsIndex.ADDONS, this::addonsLabel, this::addonsMenu);
@@ -1694,93 +1850,165 @@ public class SettingsActivity extends Activity {
     /** VesperTV shares today's games with this TV; or they're switched on, so they can go off again. */
     private boolean gamesHere() { return Games.here || prefs.getBoolean(U.P_GAMES, false); }
 
-    /** Home & ambient: dock layout and its shelves, size, clock, weather and all four Ambient & screensaver settings (1.8.0). */
-    private void buildLayoutWeather() {
-        section(Tr.s(R.string.sec_layout));
+    private static final int[] DOCK_SHAPES = {Dock.SQUARE, Dock.ROUND, Dock.WIDE, Dock.PILL};
+
+    private static String[] dockShapeNames() {
+        return new String[] {Tr.s(R.string.dock_square), Tr.s(R.string.dock_round), Tr.s(R.string.dock_wide), Tr.s(R.string.dock_pill)};
+    }
+
+    /** Dock & apps: which of the two layouts, and its dock or its row of apps. */
+    private void buildDock() {
         final boolean dock = prefs.getBoolean(U.P_CINEMA_DOCK, true);
         toggle(SettingsIndex.DOCK, U.P_CINEMA_DOCK, true);
+        final View dockShape = choice(SettingsIndex.DOCK_SHAPE, U.P_DOCK_SHAPE, Dock.SQUARE, DOCK_SHAPES, dockShapeNames()); // 1.9.2
+        final View appsFirst = toggle(SettingsIndex.APPS_FIRST, U.P_APPS_FIRST, true);
+        if (HomeActivity.hasHdmiInput(this)) toggle(SettingsIndex.HDMI, U.P_HDMI_BUTTON, true); // 1.7.0
+        refreshers.add(() -> {
+            boolean dockNow = prefs.getBoolean(U.P_CINEMA_DOCK, true);
+            show(appsFirst, !dockNow);
+            show(dockShape, dockNow);
+            if (dockNow != dock) U.MAIN.post(this::rebuilt); // Large comes or goes: another size, while the switch still has the focus to come back to
+        });
+    }
+
+    /** Shelves & lists: the rows on Home. */
+    private void buildShelfRows() {
+        final boolean dock = prefs.getBoolean(U.P_CINEMA_DOCK, true);
         final View oneShelf = toggle(SettingsIndex.ONE_SHELF, U.P_ONE_SHELF, true); // 1.8.2: only with the dock, kept while it's off
         final View listShelves = toggle(SettingsIndex.LIST_SHELVES, U.P_LIST_SHELVES, false); // 1.9.2: only with one shelf at a time
         toggle(SettingsIndex.SERVICES, U.P_SERVICES, true); // 1.9.2: the whole shelf, GitHub #21
         shelfOrderRow(); // 1.9.3
-        final View collections = !Folders.any(this) ? null : action(SettingsIndex.COLLECTIONS, () -> { // 1.9.3
-            Folders.Kept k = Folders.load(this);
-            return Tr.s(R.string.count_of_max, k.shown.size(), k.shelves.size());
-        }, () -> pickCollections(0));
+        if (Folders.any(this)) { // 1.9.3; in Classic one of them, since 1.9.4
+            action(SettingsIndex.COLLECTIONS.title(), dock ? SettingsIndex.COLLECTIONS.help() : Tr.s(R.string.set_layout_collections_classic), () -> {
+                Folders.Kept k = Folders.load(this);
+                if (dock) return Tr.s(R.string.count_of_max, k.shown.size(), k.shelves.size());
+                return k.inClassic.isEmpty() ? Tr.s(R.string.hm_services) : k.inClassic.get(0).title;
+            }, () -> {
+                if (dock) pickCollections(0);
+                else pickClassicCollection();
+            });
+        }
         boolChoice(SettingsIndex.SEE_ALL, U.P_SEE_ALL_FIRST, false, Tr.s(R.string.see_all_end), Tr.s(R.string.see_all_start)); // 1.9.3
-        final View dockShape = choice(SettingsIndex.DOCK_SHAPE, U.P_DOCK_SHAPE, Dock.SQUARE, new int[] {Dock.SQUARE, Dock.ROUND, Dock.WIDE, Dock.PILL},
-                new String[] {Tr.s(R.string.dock_square), Tr.s(R.string.dock_round), Tr.s(R.string.dock_wide), Tr.s(R.string.dock_pill)}); // 1.9.2
-        final View appsFirst = toggle(SettingsIndex.APPS_FIRST, U.P_APPS_FIRST, true);
-        choice(SettingsIndex.UI_SIZE, V.P_SIZE, V.NORMAL, V.sizes(dock), dock
-                ? new String[] {Tr.s(R.string.size_compact), Tr.s(R.string.size_normal), Tr.s(R.string.size_large)}
-                : new String[] {Tr.s(R.string.size_compact), Tr.s(R.string.size_normal)});
-        choice(SettingsIndex.POSTER_LABELS, U.P_POSTER_LABELS, 1,
-                new int[] {0, 1, 2}, new String[] {Tr.s(R.string.off), Tr.s(R.string.labels_focused), Tr.s(R.string.labels_always)});
-        choice(SettingsIndex.EDGE, "edge", 64, new int[] {48, 64, 80, 96},
-                new String[] {Tr.s(R.string.size_small), Tr.s(R.string.size_medium), Tr.s(R.string.size_large), Tr.s(R.string.size_extra_large)});
-        if (HomeActivity.hasHdmiInput(this)) toggle(SettingsIndex.HDMI, U.P_HDMI_BUTTON, true); // 1.7.0
-        section(Tr.s(R.string.sec_clock_weather));
-        toggle(SettingsIndex.CLOCK_24H, U.P_CLOCK_24H, true);
-        toggle(SettingsIndex.CLOCK_DATE, U.P_CLOCK_DATE, false); // 1.9.1
+        refreshers.add(() -> {
+            show(oneShelf, dock);
+            show(listShelves, dock && prefs.getBoolean(U.P_ONE_SHELF, true));
+        });
+    }
+
+    private void buildClockWeather() {
         toggle(SettingsIndex.WEATHER, "weather", true);
         final View tempUnit = boolChoice(SettingsIndex.TEMP_UNIT, U.P_TEMP_F, false, "\u00b0C", "\u00b0F");
         final View weatherLoc = action(SettingsIndex.WEATHER_PLACE, () -> Weather.locationValue(prefs), this::chooseWeatherLocation);
+        toggle(SettingsIndex.CLOCK_24H, U.P_CLOCK_24H, true);
+        toggle(SettingsIndex.CLOCK_DATE, U.P_CLOCK_DATE, false); // 1.9.1
+        refreshers.add(() -> {
+            boolean wxOn = prefs.getBoolean("weather", true);
+            show(tempUnit, wxOn);
+            show(weatherLoc, wxOn);
+        });
+    }
+
+    private void buildMusic() {
         songTopRow(SettingsIndex.NOW_PLAYING); // 1.9.0
-        section(Tr.s(R.string.sec_ambient_saver));
-        choice(SettingsIndex.AMBIENT, U.P_AMBIENT_MIN, 0,
-                new int[] {0, 5, 10, 20, 30}, new String[] {Tr.s(R.string.never), Tr.s(R.string.unit_minutes, 5), Tr.s(R.string.unit_minutes, 10),
-                        Tr.s(R.string.unit_minutes, 20), Tr.s(R.string.unit_minutes, 30)});
+        ambientMusicRow(SettingsIndex.AMBIENT_MUSIC); // 1.9.4
+    }
+
+    private static final int[] AMBIENT_AFTER = {0, 5, 10, 20, 30};
+
+    private static String[] ambientNames() {
+        return new String[] {Tr.s(R.string.never), Tr.s(R.string.unit_minutes, 5), Tr.s(R.string.unit_minutes, 10),
+                Tr.s(R.string.unit_minutes, 20), Tr.s(R.string.unit_minutes, 30)};
+    }
+
+    /** Ambient shows at times: after a while on Home, or as the TV's screensaver. */
+    private boolean ambientOn() { return prefs.getInt(U.P_AMBIENT_MIN, 0) > 0 || ambientIsScreensaver(); }
+
+    private void buildAmbient() {
+        choice(SettingsIndex.AMBIENT, U.P_AMBIENT_MIN, 0, AMBIENT_AFTER, ambientNames());
         // 1.7.0: a Fire TV's own answers (seen 13 Dec): Amazon's screensaver always shows, and Amazon's home always stays
         action(SettingsIndex.SCREENSAVER.title(), rowHelp(SettingsIndex.SCREENSAVER), this::screensaverValue, this::tvScreensaver);
         final View ambientArt = toggle(SettingsIndex.AMBIENT_ART, U.P_AMBIENT_ART, true);
         final View ambientClock = toggle(SettingsIndex.AMBIENT_CLOCK, U.P_AMBIENT_CLOCK, true);
-        refreshers.add(() -> {
-            boolean dockNow = prefs.getBoolean(U.P_CINEMA_DOCK, true);
-            appsFirst.setVisibility(dockNow ? View.GONE : View.VISIBLE);
-            oneShelf.setVisibility(dockNow ? View.VISIBLE : View.GONE);
-            dockShape.setVisibility(dockNow ? View.VISIBLE : View.GONE);
-            if (collections != null) collections.setVisibility(dockNow ? View.VISIBLE : View.GONE);
-            listShelves.setVisibility(dockNow && prefs.getBoolean(U.P_ONE_SHELF, true) ? View.VISIBLE : View.GONE);
-            if (dockNow != dock) U.MAIN.post(() -> { // Large comes or goes
-                // another size first, while the switch still has the focus to come back to
-                if (page.equals("layout") && !isFinishing() && !isDestroyed() && !rebuilt()) build(false);
-            });
-            // the TV's screensaver follows these two as well, also with Ambient mode after at Never
-            boolean ambient = prefs.getInt(U.P_AMBIENT_MIN, 0) > 0 || ambientIsScreensaver();
-            ambientArt.setVisibility(ambient ? View.VISIBLE : View.GONE);
-            ambientClock.setVisibility(ambient ? View.VISIBLE : View.GONE);
-            boolean wxOn = prefs.getBoolean("weather", true);
-            tempUnit.setVisibility(wxOn ? View.VISIBLE : View.GONE);
-            weatherLoc.setVisibility(wxOn ? View.VISIBLE : View.GONE);
+        refreshers.add(() -> { // the TV's screensaver follows these too, also with Ambient mode after at Never
+            show(ambientArt, ambientOn());
+            show(ambientClock, ambientOn());
         });
     }
 
-    /** Order of the rows (1.9.3): {@link ShelfStage#ORDERS} written out, by the names the rows have on Home. */
+    /** Order of the rows (1.9.3): the names the rows have on Home, top to bottom; OK opens {@link #pickShelfOrder}. */
     private void shelfOrderRow() {
-        int n = ShelfStage.ORDERS.length;
-        int[] values = new int[n];
-        String[] labels = new String[n];
-        for (int i = 0; i < n; i++) {
-            values[i] = i;
-            List<String> names = new ArrayList<>();
-            for (int shelf : ShelfStage.ORDERS[i]) {
-                names.add(shelf == ShelfStage.CONTINUE ? Tr.s(R.string.hm_cw) : shelf == ShelfStage.WATCHLIST ? Tr.s(R.string.hm_watchlist) : Tr.s(R.string.hm_services_short));
-            }
-            labels[i] = TextUtils.join("  \u00b7  ", names);
-        }
-        LinearLayout row = choice(SettingsIndex.SHELF_ORDER, U.P_SHELF_ORDER, 0, values, labels);
-        ((TextView) row.getChildAt(row.getChildCount() - 1)).setMaxWidth(U.s(320)); // all three names: other values stop at 220
+        LinearLayout row = action(SettingsIndex.SHELF_ORDER, this::shelfOrderNames, this::pickShelfOrder);
+        ((TextView) row.getChildAt(row.getChildCount() - 2)).setMaxWidth(U.s(440)); // all four names, in every language: other values stop at 220
     }
 
-    /** Apps & Live TV: player, Continue watching, Live TV and one collapsed Hidden items row (1.8.0). */
+    private String shelfOrderNames() {
+        List<String> names = new ArrayList<>();
+        for (int shelf : shelfOrder()) names.add(shelfName(shelf));
+        return TextUtils.join("  \u00b7  ", names);
+    }
+
+    /** The rows there are to put in order, as they are now: your collections are one only over the Cinema Dock (1.9.4). */
+    private List<Integer> shelfOrder() {
+        boolean collections = prefs.getBoolean(U.P_CINEMA_DOCK, true) && !Folders.load(this).shelves.isEmpty();
+        List<Integer> out = new ArrayList<>();
+        for (int shelf : ShelfStage.orderAt(prefs.getInt(U.P_SHELF_ORDER, 0))) if (collections || shelf != ShelfStage.COLLECTIONS) out.add(shelf);
+        return out;
+    }
+
+    private String shelfName(int shelf) {
+        if (shelf == ShelfStage.CONTINUE) return Tr.s(R.string.hm_cw);
+        if (shelf == ShelfStage.WATCHLIST) return Tr.s(R.string.hm_watchlist);
+        if (shelf == ShelfStage.COLLECTIONS) return Tr.s(R.string.set_layout_collections);
+        List<Folders.Shelf> instead = Folders.load(this).inClassic; // in their place, in Classic
+        return prefs.getBoolean(U.P_CINEMA_DOCK, true) || instead.isEmpty() ? Tr.s(R.string.hm_services_short) : instead.get(0).title;
+    }
+
+    /**
+     * Order of the rows (1.9.4, GitHub #26): press them in the order you want, and each gets its number. One pressed again
+     * gives its number back. With one left, that one comes last and it's saved, and the menu stays, so you see all the
+     * numbers: closing by itself then looked as if the last two couldn't be chosen (Kristof on the Fire TV, 28 Dec). A row
+     * pressed after that goes last. Back before all have a number changes nothing.
+     */
+    private void pickShelfOrder() {
+        final List<Integer> rows = shelfOrder(), pressed = new ArrayList<>();
+        glassMenu.showStaying(Tr.s(R.string.set_layout_shelf_order_press), shelfOrderOptions(rows, pressed), 0, which -> {
+            press(rows, pressed, rows.get(which));
+            final int order = pressed.size() == rows.size() ? ShelfStage.orderOf(pressed) : -1;
+            if (order >= 0) U.MAIN.postDelayed(() -> { // the numbers first: Home is built again behind this
+                prefs.edit().putInt(U.P_SHELF_ORDER, order).apply();
+                refreshAll();
+            }, 60);
+            return shelfOrderOptions(rows, pressed);
+        }, null);
+    }
+
+    /** One row pressed: it's next; or it had its number already, and those after it move up. The only one left takes the last place. */
+    static void press(List<Integer> rows, List<Integer> pressed, Integer row) {
+        if (!pressed.remove(row)) pressed.add(row);
+        if (pressed.size() == rows.size() - 1) for (Integer left : rows) if (!pressed.contains(left)) pressed.add(left);
+    }
+
+    private String[] shelfOrderOptions(List<Integer> rows, List<Integer> pressed) {
+        String[] out = new String[rows.size()];
+        for (int i = 0; i < out.length; i++) {
+            int at = pressed.indexOf(rows.get(i));
+            out[i] = (at < 0 ? "" : "\u2713 " + (at + 1) + "   ") + shelfName(rows.get(i)); // as the ticks of the add-on lists
+        }
+        return out;
+    }
+
+    /** Player & Continue watching, with one Hidden items row for everything put away (1.8.0). */
     private void buildSources() {
-        section(Tr.s(R.string.sec_players));
         action(SettingsIndex.PLAYER, () -> Glyphs.with(Glyphs.appIcon(this, U.playerPkg(this), U.s(15)), playerChoiceLabel()), this::pickPlayerChoice);
         toggle(SettingsIndex.FILL, U.P_HERO_FILL, true);
         final View fillApps = action(SettingsIndex.FILL_APPS, this::fillAppsLabel, this::pickFillApps); // 1.7.0
         toggle(SettingsIndex.OPENED, U.P_OPENED, true); // 1.9.2
         buildNuvioStatus();
-        section(Tr.s(R.string.sec_livetv));
+        action(SettingsIndex.HIDDEN_ITEMS, this::hiddenItemsLabel, this::openHiddenItemsMenu);
+        refreshers.add(() -> show(fillApps, prefs.getBoolean(U.P_HERO_FILL, true)));
+    }
+
+    private void buildLiveTv() {
         toggle(SettingsIndex.LIVE_HOME, U.P_LIVE_HOME, true);
         final View liveOpens = action(SettingsIndex.LIVE_OPENS, this::liveOpensLabel, this::pickLiveOpens); // 1.7.0
         action(SettingsIndex.GUIDE, null, () -> startActivity(new Intent(this, GuideActivity.class)));
@@ -1788,10 +2016,7 @@ public class SettingsActivity extends Activity {
         final LinearLayout[] plRows = new LinearLayout[Playlist.ALL.length];
         for (final Playlist p : Playlist.ALL) plRows[p.n - 1] = action(p.name(), playlistHelp(p), () -> playlistValue(p), () -> playlistMenu(p));
         final View nuvioLive = action(SettingsIndex.NUVIO_LIVE, null, this::installLiveTv);
-        section(Tr.s(R.string.sec_hidden));
-        action(SettingsIndex.HIDDEN_ITEMS, this::hiddenItemsLabel, this::openHiddenItemsMenu);
         refreshers.add(() -> {
-            show(fillApps, prefs.getBoolean(U.P_HERO_FILL, true));
             show(liveOpens, prefs.getBoolean(U.P_LIVE_HOME, true));
             // both are for Vesper's own guide (1.9.1); a playlist that's set up keeps its row, the only place to take it off
             boolean ownGuide = Apps.liveTvApp(this) == null;
@@ -2025,6 +2250,25 @@ public class SettingsActivity extends Activity {
         });
     }
 
+    /** Classic shows all its rows at once, so there one collection can take the services' place (1.9.4, GitHub #21), or none does. */
+    private void pickClassicCollection() {
+        final Folders.Kept all = Folders.load(this);
+        if (all.shelves.isEmpty()) return; // taken away on the phone page meanwhile
+        int now = all.inClassic.isEmpty() ? 0 : all.shelves.indexOf(all.inClassic.get(0)) + 1;
+        String[] opts = new String[all.shelves.size() + 1];
+        for (int i = 0; i < opts.length; i++) {
+            Folders.Shelf s = i == 0 ? null : all.shelves.get(i - 1);
+            opts[i] = (i == now ? "\u2713   " : "") + (s == null ? Tr.s(R.string.hm_services) : s.title + "  \u00b7  " + Tr.n(R.plurals.ps_col_folders, s.folders.size()));
+        }
+        glassMenu.show(SettingsIndex.COLLECTIONS.title(), opts, now, which -> {
+            if (!Folders.inClassic(this, all, which - 1)) { // another file came in meanwhile: the list opens on that one
+                pickClassicCollection();
+                return;
+            }
+            refreshAll();
+        });
+    }
+
     private void pickShelfLists() {
         pickShelfLists(null, null);
     }
@@ -2082,25 +2326,20 @@ public class SettingsActivity extends Activity {
         });
     }
 
-    /** Device & remote: Home screen & button, Remote buttons, Storage, and TV tweaks (1.8.0). */
+    /** Device & remote: what people come for right here, storage and what Vesper can change on the TV on their own pages. */
     private void buildDevice() {
         final boolean fireTv = fireTv();
-        section(Tr.s(R.string.sec_home_remote));
         action(SettingsIndex.HOME_SCREEN.title(), rowHelp(SettingsIndex.HOME_SCREEN),
                 () -> homeScreenLabel(vesperIsHome(), vesperA11yOn(), fireTv), this::homeScreenMenu);
         action(SettingsIndex.REMOTE.title(), rowHelp(SettingsIndex.REMOTE), this::remoteButtonsValue, this::remoteButtons);
-
-        section(U.isXgimi() ? Tr.s(R.string.sec_projector_changes) : Tr.s(R.string.sec_tv_tweaks));
         action(SettingsIndex.BEDTIME, this::bedtimeValue, this::pickBedtime);
-        fold(FOLD_TV, Tr.s(R.string.fold_tv), Tr.s(R.string.fold_tv_help), () -> Tr.s(R.string.storage_free_of,
-                Formatter.formatShortFileSize(this, freeBytes()), Formatter.formatShortFileSize(this, Math.max(1L, totalBytes()))), this::buildTweaks);
+        buildTopicRows();
         action(SettingsIndex.UNINSTALL.title(), rowHelp(SettingsIndex.UNINSTALL),
                 null, fireTv ? this::uninstallOnFireTv : this::uninstallVesperSafely);
     }
 
-    /** In the fold: storage, and what Vesper can change on the TV itself. */
+    /** What Vesper can change on the TV itself. */
     private void buildTweaks() {
-        buildStorageRows();
         action(SettingsIndex.DNS, () -> dnsOn() ? Tr.s(R.string.dns_on) : Tr.s(R.string.off), () -> {
             final boolean on = dnsOn();
             final String prof = U.prefs(this).getString("nextdns_id", "");
@@ -2255,7 +2494,6 @@ public class SettingsActivity extends Activity {
     }
 
     private void buildBackupUpdates() {
-        section(Tr.s(R.string.sec_phone_backup));
         // Highlighted QR setup & backup card
         final LinearLayout card = U.row(this);
         card.setGravity(Gravity.CENTER_VERTICAL);
@@ -2294,19 +2532,17 @@ public class SettingsActivity extends Activity {
             v.setBackground(has ? V.cinemaSurface(true, 14) : V.shape(0x14FFFFFF, 14, 0x22FFFFFF));
             if (has) {
                 helpText.setText(rowHelp.get(card));
-                paneHint.setText(dot(Tr.s(R.string.hint_ok_open_qr), Tr.s(R.string.hint_left_categories)));
+                paneHint.setText(dot(Tr.s(R.string.hint_ok_open_qr), wayOut()));
             }
         });
         card.setOnClickListener(v -> showPhoneSetup());
-        wireDetailRowKeys(card, false);
+        wireDetailRowKeys(card, null, null);
         list.addView(card, U.llp(U.MATCH, U.WRAP, 0, 0, 0, 6));
         action(SettingsIndex.TMDB_KEY, () -> {
                     String m = PhoneSetup.maskSecret(prefs.getString("tmdb_key", ""));
                     return m.isEmpty() ? Tr.s(R.string.value_not_set) : m;
                 }, this::editTmdbOnTv);
         action(SettingsIndex.CHECKLIST, () -> Tr.s(R.string.check_done, setupDoneCount(), 4), () -> selectCategory("setup", true));
-
-        section(Tr.s(R.string.sec_updates_about));
         toggle(SettingsIndex.AUTO_UPDATE, U.P_AUTO_UPD_CHECK, true);
         action(SettingsIndex.WHATS_NEW.title(), Tr.s(R.string.whats_new_help, WhatsNew.RELEASE),
                 () -> "v" + WhatsNew.RELEASE, this::showWhatsNew);
@@ -2340,7 +2576,6 @@ public class SettingsActivity extends Activity {
     }
 
     private void buildSetupChecklist() {
-        section(Tr.s(R.string.sec_four_steps));
         action(Tr.s(R.string.check_1), Tr.s(R.string.check_1_help),
                 () -> !TextUtils.isEmpty(prefs.getString("tmdb_key", "")) ? Tr.s(R.string.check_saved) : Tr.s(R.string.check_scan_qr), this::showPhoneSetup);
         action(Tr.s(R.string.check_2), Tr.s(R.string.check_2_help),
@@ -2358,7 +2593,6 @@ public class SettingsActivity extends Activity {
         }
         // GitHub #5 (1.6.1): done with it, or don't need every step? Off by default; the rail entry stays while you're
         // here, and the steps keep their real count.
-        section(Tr.s(R.string.sec_when_done));
         toggle(Tr.s(R.string.check_hide),
                 Tr.s(R.string.check_hide_help),
                 P_HIDE_SETUP, false);
@@ -3072,7 +3306,7 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    /** Home's update notice, Install now: About &amp; updates with the focus, and the same update its OK starts. */
+    /** Home's update pill, Install now: About &amp; updates with the focus, and the same update its OK starts. */
     private void installFromHome() {
         if (isFinishing() || isDestroyed()) return;
         jumpTo(SettingsIndex.ABOUT);
@@ -3165,16 +3399,20 @@ public class SettingsActivity extends Activity {
     /** True when {@code latest} is strictly higher than {@code current} (major.minor.patch). */
     static boolean isNewerVersion(String current, String latest) { return Updater.Meta.isNewerVersion(current, latest); }
 
-    /** From the page list into the page: the row you left there on this visit to Settings, else its first (1.9.1). */
-    private void enterPage() { focusRow(places.get(page)); }
+    /** Into the page on screen: the row you left there on this visit to Settings, else its first (1.9.1). */
+    private void enterPage() { focusRow(places.get(place())); }
 
     private void focusRow(String title) {
-        if (title != null) unfold(title);
-        // Look & feel opens on its first row, the finish in use (1.8.0; before, on the theme in use further down)
-        if (title == null && "look".equals(page)) title = SettingsIndex.FINISH.tag() + Finish.NAMES[Finish.of(prefs.getInt(Finish.P_KIND, Finish.FROST))];
-        View target = findFocusable(list, title);
-        if (target == null) target = findFocusable(list, null);
+        View target = title == null ? null : findFocusable(list, title);
+        if (target == null) target = first();
         if (target != null) target.requestFocus();
+    }
+
+    /** Where the highlight starts on the page on screen: a short page's first setting (the finish, the atmosphere: the one in use). */
+    private View first() {
+        SettingsIndex.Topic t = SettingsIndex.topic(topic);
+        View v = t == null ? null : findRow(t.holds.get(0));
+        return v != null ? v : findFocusable(list, null);
     }
 
     private View findFocusable(ViewGroup root, String title) {
@@ -3203,16 +3441,24 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    /** Keeps D-pad vertical navigation inside the detail pane and lets Left return cleanly to the left rail. */
-    private void wireDetailRowKeys(final View row, final boolean consumesLeftRight) {
+    /**
+     * Keeps D-pad vertical navigation inside the detail pane and lets Left return cleanly to the left rail. {@code up}
+     * and {@code right}: what those do on this row; null for the row above, and for nothing.
+     */
+    private void wireDetailRowKeys(final View row, final Runnable up, final Runnable right) {
         row.setOnKeyListener((v, code, e) -> {
             if (e.getAction() != KeyEvent.ACTION_DOWN) return false;
-            if (!consumesLeftRight) {
-                if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
-                    focusRailCategory(page);
-                    return true;
-                }
-                if (code == KeyEvent.KEYCODE_DPAD_RIGHT) return true;
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
+                focusRailCategory(page);
+                return true;
+            }
+            if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                if (right != null && e.getRepeatCount() == 0) right.run();
+                return true;
+            }
+            if (code == KeyEvent.KEYCODE_DPAD_UP && up != null) {
+                up.run();
+                return true;
             }
             if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) {
                 List<View> all = new ArrayList<>();
@@ -3353,9 +3599,8 @@ public class SettingsActivity extends Activity {
     }
 
     private String playerChoiceLabel() {
-        String p = prefs.getString(U.P_PLAYER_PKG, "");
-        if (TextUtils.isEmpty(p)) p = prefs.getString(U.P_NUVIO_PKG, "");
-        if (!TextUtils.isEmpty(p)) return U.playerLabel(this, p);
+        String p = U.chosenPlayer(this); // one that's gone from the TV: Vesper picks, and says so (1.9.4)
+        if (!p.isEmpty()) return U.playerLabel(this, p);
         return Tr.s(R.string.auto_value, U.playerLabel(this, U.playerPkg(this)));
     }
 
@@ -3373,8 +3618,7 @@ public class SettingsActivity extends Activity {
             choices.add(U.VESPERTV);
         }
         String autoPkg = installed.isEmpty() ? U.NUVIO_ARC : installed.get(0);
-        String cur = prefs.getString(U.P_PLAYER_PKG, "");
-        if (TextUtils.isEmpty(cur)) cur = prefs.getString(U.P_NUVIO_PKG, "");
+        String cur = U.chosenPlayer(this);
         int curIdx = Math.max(0, choices.indexOf(cur));
         String[] labels = new String[choices.size()];
         for (int i = 0; i < choices.size(); i++) {
@@ -3673,7 +3917,7 @@ public class SettingsActivity extends Activity {
             final Object tag = rf == null ? null : rf.getTag();
             phoneReturnFocus = null;
             buildRail();
-            selectCategory(page, false);
+            open(page, topic);
             if (wasRail) postFocus(railList, () -> focusRailCategory(page));
             else postFocus(list, () -> focusRow(tag instanceof String ? (String) tag : null));
             return;
@@ -3820,18 +4064,8 @@ public class SettingsActivity extends Activity {
         list.addView(t, U.llp(U.WRAP, U.WRAP, 10, list.getChildCount() == 0 ? 0 : 14, 0, 8));
     }
 
-    /** The fold a row is in (1.9.1), and whether the row applies by itself; of the page on screen. */
-    private final Map<View, String> foldOf = new HashMap<>();
-    private final Map<View, Boolean> applies = new HashMap<>();
-
-    /**
-     * The one place that shows or hides a row: it has to apply (its own condition), and the fold it's in, if any, has to
-     * be open. So a page that refreshes can't bring a row back into a closed fold.
-     */
-    private void show(View row, boolean applies) {
-        this.applies.put(row, applies);
-        String fold = foldOf.get(row);
-        boolean on = shown(applies, fold != null, openFolds.contains(fold));
+    /** The one place that shows or hides a row that only applies at times (1.9.1). */
+    private void show(View row, boolean on) {
         if (!on && row.hasFocus()) { // say your playlist, just removed: to the row above, or Android picks one in the page list
             List<View> all = new ArrayList<>();
             collectFocusables(list, all);
@@ -3839,77 +4073,32 @@ public class SettingsActivity extends Activity {
             if (at >= 0 && all.size() > 1) all.get(at > 0 ? at - 1 : 1).requestFocus();
         }
         row.setVisibility(on ? View.VISIBLE : View.GONE);
-        LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) row.getLayoutParams();
-        int left = fold == null ? 0 : V.dp(10); // a little in, under its fold
-        if (p.leftMargin != left) {
-            p.leftMargin = left;
-            row.setLayoutParams(p);
-        }
     }
 
-    static boolean shown(boolean applies, boolean folded, boolean open) { return applies && (!folded || open); }
-
-    /**
-     * Rows people rarely change, folded under one row (1.9.1): its name, in short what's set in there, and an arrow. OK
-     * opens or closes it and the highlight stays. Closed on every visit; Search opens it for a row inside.
-     */
-    private View fold(final String id, String title, String help, final Text sum, Runnable rows) {
-        final LinearLayout head = rowBase(title, help);
-        final TextView val = settingsText(this, "", 13.5f, 0xCCFFFFFF, U.MED);
-        val.setSingleLine(true);
-        val.setEllipsize(TextUtils.TruncateAt.END);
-        val.setGravity(Gravity.END);
-        val.setPadding(U.s(6), 0, 0, 0);
-        val.setMaxWidth(U.s(300));
-        head.addView(val, U.llp(U.WRAP, U.WRAP, 14, 0, 0, 0));
-        final TextView arrow = settingsText(this, "\u203a", 13.5f, 0xCCFFFFFF, U.MED);
-        head.addView(arrow, U.llp(U.WRAP, U.WRAP, 8, 0, 2, 0));
-        focusStyle(head, val);
-        head.setOnClickListener(v -> setFold(id, !openFolds.contains(id)));
-        refreshers.add(() -> {
-            val.setText(sum.get());
-            arrow.setRotation(openFolds.contains(id) ? -90f : 90f); // up: it closes; down: there's more
-        });
-        int from = list.getChildCount();
-        rows.run();
-        for (int i = from; i < list.getChildCount(); i++) {
-            View row = list.getChildAt(i);
-            foldOf.put(row, id);
-            show(row, true);
-        }
-        return head;
-    }
-
-    private void setFold(String id, boolean open) {
-        if (open) openFolds.add(id); else openFolds.remove(id);
-        for (Map.Entry<View, String> e : new ArrayList<>(foldOf.entrySet())) {
-            if (id.equals(e.getValue())) show(e.getKey(), !Boolean.FALSE.equals(applies.get(e.getKey())));
-        }
-        for (Runnable r : refreshers) r.run();
-        if (open && FOLD_TV.equals(id)) measureIfSeen();
-    }
-
-    /** The row with this tag is in a closed fold and applies: opens the fold (Search, the row to come back to). */
-    private void unfold(String tag) {
-        for (Map.Entry<View, String> e : foldOf.entrySet()) {
-            if (!tag.equals(e.getKey().getTag()) || openFolds.contains(e.getValue()) || Boolean.FALSE.equals(applies.get(e.getKey()))) continue;
-            setFold(e.getValue(), true);
-            return;
-        }
-    }
+    /** How high a setting's row is, and a short page's row on its category's page (1.9.4: fewer rows, so each can be bigger). */
+    private static final int ROW = 40, TOPIC_ROW = 50;
 
     private LinearLayout rowBase(String title, String subtitle) {
         return rowBase(title, subtitle, false);
     }
 
-    private LinearLayout rowBase(String title, String subtitle, boolean personal) {
+    /** An empty row on the page: found by its tag, with its help line and the usual keys. */
+    private LinearLayout rowBox(String tag, String help, int high) {
         final LinearLayout row = U.row(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(V.dp(10), 0, V.dp(10), 0);
         row.setFocusable(true);
         row.setFocusableInTouchMode(true);
-        row.setTag(title);
+        row.setTag(tag);
         row.setBackground(V.shape(0, 10, 0));
+        rowHelp.put(row, help == null ? "" : help);
+        wireDetailRowKeys(row, null, null);
+        list.addView(row, U.llp(U.MATCH, V.dp(V.still(high)), 0, 1, 0, 1)); // at Large as high as at Normal, like the page list: a page fits
+        return row;
+    }
+
+    private LinearLayout rowBase(String title, String subtitle, boolean personal) {
+        final LinearLayout row = rowBox(title, subtitle, ROW);
         LinearLayout texts = U.row(this);
         texts.setGravity(Gravity.CENTER_VERTICAL);
         TextView tt = V.text(this, title, 11.5f, 500, V.TEXT);
@@ -3930,10 +4119,7 @@ public class SettingsActivity extends Activity {
                 texts.addView(pill, U.llp(U.WRAP, U.WRAP, 7, 0, 0, 0));
             }
         }
-        rowHelp.put(row, subtitle == null ? "" : subtitle);
         row.addView(texts, new LinearLayout.LayoutParams(0, U.WRAP, 1f));
-        wireDetailRowKeys(row, false);
-        list.addView(row, U.llp(U.MATCH, V.dp(33), 0, 1, 0, 1));
         return row;
     }
 
@@ -3955,7 +4141,7 @@ public class SettingsActivity extends Activity {
             if (arrow != null) arrow.setTextColor(has ? 0xFFFFFFFF : 0xB3FFFFFF);
             if (has) {
                 helpText.setText(rowHelp.get(row));
-                paneHint.setText(dot(Tr.s(R.string.hint_ok_select), Tr.s(R.string.hint_left_categories)));
+                paneHint.setText(dot(Tr.s(R.string.hint_ok_select), wayOut()));
             }
         });
     }
@@ -4085,7 +4271,9 @@ public class SettingsActivity extends Activity {
             if (!on) t.setStroke(Math.max(1, U.s(1.5f)), 0x73FFFFFF);
             sw.setBackground(t);
             knob.setBackground(U.round(on ? V.INK : 0xA6FFFFFF, 9));
-            knob.animate().translationX(on ? U.f(20) : 0).setDuration(150).start();
+            float x = on ? U.f(20) : 0;
+            if (knob.isLaidOut()) knob.animate().translationX(x).setDuration(150).start();
+            else knob.setTranslationX(x); // a page that opens: there at once, no switch sliding by itself (1.9.4)
         };
         refreshers.add(refresh);
         focusStyle(row, null);
@@ -4652,6 +4840,7 @@ public class SettingsActivity extends Activity {
         final boolean fillOthers = prefs.getBoolean(U.P_HERO_FILL, true);
         U.IO.execute(() -> {
             final Nuvio.Result result = Nuvio.load(getApplicationContext(), fillOthers);
+            final boolean listHere = Opened.grantable(getPackageManager()); // also on a Fire TV that has it
             for (Nuvio.Item it : result.continueWatching) {
                 if (it.minutesKnown() && it.durationMs > 60_000L && it.positionMs > 0 && it.durationMs > it.positionMs) {
                     afterRemaining = it.durationMs - it.positionMs;
@@ -4663,7 +4852,7 @@ public class SettingsActivity extends Activity {
                 connectionLoading = false;
                 if (isFinishing() || isDestroyed()) return;
                 if (!pkg.equals(U.nuvioPkg(this))) { updateConnectionStatus(); return; }
-                String app = U.nuvioLabel(this, pkg);
+                String app = U.nuvioLabel(this, result.from);
                 boolean permOk = hasTvListingsPerm() && result.error == null;
                 int nuvioCount = Math.max(result.nuvioPicks, result.nuvioContinue);
                 int otherCw = Math.max(0, result.continueWatching.size() - result.nuvioContinue);
@@ -4677,7 +4866,7 @@ public class SettingsActivity extends Activity {
                     connectionDetail = Tr.s(R.string.cw_select_allow);
                     connectionLabel.setText(dot(Tr.s(R.string.cw_continue_watching), Tr.s(R.string.cw_permission_needed)));
                 } else if (total == 0) {
-                    connectionDetail = Tr.s(R.string.cw_allowed_nothing);
+                    connectionDetail = listHere ? Tr.s(R.string.cw_allowed_nothing) : Tr.s(R.string.cw_not_here); // allowed once, the list gone since (1.9.4)
                 } else if (nuvioCount > 0 && otherCw > 0) {
                     connectionDetail = Tr.s(R.string.cw_detail_both, nuvioCount, app, otherCw);
                 } else if (nuvioCount > 0) {
@@ -4847,6 +5036,7 @@ public class SettingsActivity extends Activity {
         accent = V.cinemaAccent();
         drawerGlass.setGlassTint(glassTint(peekActive));
         for (TextView sh : sectionHeaders) sh.setTextColor(accent);
+        crumb.setTextColor(accent);
         if (brandMark != null) brandMark.setColor(accent);
         updateRailSelectionStyle();
         refreshAll();
@@ -4926,11 +5116,11 @@ public class SettingsActivity extends Activity {
             v.setBackground(has ? V.cinemaSurface(true, 14) : V.shape(0x14FFFFFF, 14, 0x22FFFFFF));
             if (has) {
                 helpText.setText(rowHelp.get(card));
-                paneHint.setText(dot(Tr.s(R.string.hint_ok_clear_caches), Tr.s(R.string.hint_left_categories)));
+                paneHint.setText(dot(Tr.s(R.string.hint_ok_clear_caches), wayOut()));
             }
         });
         card.setOnClickListener(v -> clearCaches());
-        wireDetailRowKeys(card, false);
+        wireDetailRowKeys(card, null, null);
         list.addView(card, U.llp(U.MATCH, U.WRAP, 0, 5, 0, 8));
 
         if (!usageAccess()) {
@@ -4943,16 +5133,11 @@ public class SettingsActivity extends Activity {
         }
         if (bigApps == null) {
             action(SettingsIndex.BIGGEST.title(), Tr.s(R.string.biggest_measuring_help), () -> Tr.s(R.string.biggest_measuring), null);
-            measureIfSeen();
+            if (measuringTicket != measureTicket) measureStorage(); // once, also when the page is drawn again while it reads
             return;
         }
-        // 1.8.0: one compact row opens a Liquid Glass list instead of pushing six inline app rows down Device & remote
+        // 1.8.0: one compact row opens a Liquid Glass list instead of six inline app rows
         action(SettingsIndex.BIGGEST, this::biggestAppsSummary, this::openBiggestAppsMenu);
-    }
-
-    /** Reads every app's size: once (also when the page is redrawn while it reads), and only for an open fold (1.9.1). */
-    private void measureIfSeen() {
-        if (openFolds.contains(FOLD_TV) && bigApps == null && measuringTicket != measureTicket && usageAccess()) measureStorage();
     }
 
     private CharSequence biggestAppsSummary() {
@@ -5008,26 +5193,46 @@ public class SettingsActivity extends Activity {
                 isPersonalRow(d.id), this::songTopPick);
     }
 
+    private static String[] ambientMusicNames() { return new String[] {Tr.s(R.string.ambient_music_pictures), Tr.s(R.string.ambient_music_cover)}; }
+
+    /** 1: the album cover, while notification access is allowed (taken back: the pictures here too). */
+    private int ambientMusic() { return prefs.getBoolean(U.P_AMBIENT_COVER, false) && NowPlaying.allowed(this) ? 1 : 0; }
+
+    /** While music plays (1.9.4): the pictures, or the album cover. Here also while Ambient never shows; a pick then says what's missing. */
+    private View ambientMusicRow(final SettingsIndex.Def d) {
+        return choice(d.title(), d.help(), U.P_AMBIENT_COVER, 0, this::ambientMusic, new int[] {0, 1}, ambientMusicNames(), isPersonalRow(d.id),
+                which -> withSong(which == 1, () -> {
+                    prefs.edit().putBoolean(U.P_AMBIENT_COVER, which == 1).apply();
+                    refreshAll();
+                    if (which == 1 && !ambientOn()) U.MAIN.post(() -> say(Tr.s(R.string.set_needs_device_ambient), Toast.LENGTH_LONG)); // after "Done"
+                }));
+    }
+
     /**
-     * Counts the picks of Song at the top, across every Settings screen (main thread only): an earlier pick's access,
+     * Counts the picks of Song at the top and While music plays, across every Settings screen (main thread only): an earlier pick's access,
      * still on its way, never overrules a later one (Off too), not even one made on a Settings screen opened since.
      */
     private static int songAsk;
-    /** A choice waiting on Android's Notification access page (0: none), made when Settings is back if the access is on. */
-    private int songAfterPage, songAfterPageAsk;
+    /** A choice waiting on Android's Notification access page (null: none), made when Settings is back if the access is on. */
+    private Runnable songAfterPage;
+    private int songAfterPageAsk;
+
+    private void songTopPick(int which) {
+        final int choice = NowPlaying.choice(which);
+        withSong(choice != NowPlaying.OFF, () -> songTopSave(choice));
+    }
 
     /**
-     * Off, or a choice once notification access is allowed. Without it: a Fire TV says at once that it can't; elsewhere
+     * Stores a choice ({@code save}): at once when it doesn't need the song, else once notification access is allowed. Without it: a Fire TV says at once that it can't; elsewhere
      * Vesper asks, switches it on over the TV's own debugging, and where that doesn't answer opens Android's own
      * Notification access page. The choice is stored only once the access is really on, and only if it's still the
      * newest pick.
      */
-    private void songTopPick(int which) {
-        final int choice = NowPlaying.choice(which);
+    private void withSong(boolean needed, final Runnable save) {
         final int ask = ++songAsk;
-        songAfterPage = NowPlaying.OFF;
-        if (choice == NowPlaying.OFF || NowPlaying.allowed(this)) {
-            songTopSave(choice);
+        songAfterPage = null;
+        if (!needed || NowPlaying.allowed(this)) {
+            save.run();
             return;
         }
         if (fireTv()) {
@@ -5041,9 +5246,9 @@ public class SettingsActivity extends Activity {
                 () -> {
                     // chosen again meanwhile (Off, say, here or on another Settings screen), or this screen is closed
                     if (!songAskCurrent(ask) || !NowPlaying.allowed(this)) return;
-                    songTopSave(choice);
+                    save.run();
                     say(Tr.s(R.string.done), Toast.LENGTH_SHORT);
-                }, null, () -> songTopPage(ask, choice), true);
+                }, null, () -> songPage(ask, save), true);
     }
 
     /** This pick is still the newest, and its Settings screen still open: only then may its access store it. */
@@ -5062,7 +5267,7 @@ public class SettingsActivity extends Activity {
      * allowed, or Android didn't take the change: Android's own Notification access page, where the TV has one. Without
      * it: allow the prompt, say it didn't take, or how to switch debugging on, as for the other changes.
      */
-    private void songTopPage(final int ask, final int choice) {
+    private void songPage(final int ask, final Runnable save) {
         if (!songAskCurrent(ask)) return;
         final Intent page = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
         if (page.resolveActivity(getPackageManager()) == null) {
@@ -5076,10 +5281,10 @@ public class SettingsActivity extends Activity {
         }
         glassMenu.confirm(Tr.s(R.string.now_playing_page_title), Tr.s(R.string.now_playing_page), Tr.s(R.string.now_playing_page_open), () -> {
             if (!songAskCurrent(ask)) return;
-            songAfterPage = choice;
+            songAfterPage = save;
             songAfterPageAsk = ask;
             if (!Apps.start(SettingsActivity.this, page)) {
-                songAfterPage = NowPlaying.OFF;
+                songAfterPage = null;
                 say(Tr.s(R.string.apply_failed), Toast.LENGTH_LONG);
             }
         });
@@ -5087,11 +5292,11 @@ public class SettingsActivity extends Activity {
 
     /** Back from Android's Notification access page: the choice, if the access is on now and nothing was picked since. */
     private void songTopBack() {
-        int choice = songAfterPage;
-        songAfterPage = NowPlaying.OFF;
-        if (choice == NowPlaying.OFF || !songAskCurrent(songAfterPageAsk)) return;
+        Runnable save = songAfterPage;
+        songAfterPage = null;
+        if (save == null || !songAskCurrent(songAfterPageAsk)) return;
         if (NowPlaying.allowed(this)) {
-            songTopSave(choice);
+            save.run();
             say(Tr.s(R.string.done), Toast.LENGTH_SHORT);
         }
     }
@@ -5107,7 +5312,7 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    /** Sizes every installed app in the background, then redraws Device & remote if it's still open. */
+    /** Sizes every installed app in the background, then draws the Storage page again if it's still open. */
     private void measureStorage() {
         final int ticket = ++measureTicket;
         measuringTicket = ticket;
@@ -5160,9 +5365,9 @@ public class SettingsActivity extends Activity {
         measureStorage();
     }
 
-    /** Rebuilds the Device & remote pane without jumping scroll or stealing rail focus; waits while a dialog is open. */
+    /** Draws the Storage page again without jumping scroll or stealing rail focus; waits while a dialog is open. */
     private void redrawStorage() {
-        if (isFinishing() || isDestroyed() || !"device".equals(page)) return;
+        if (isFinishing() || isDestroyed() || !"storage".equals(topic)) return;
         if (overlayOpen()) { U.MAIN.postDelayed(this::redrawStorage, 400); return; } // the phone's card too: it has the highlight
         final View f = getCurrentFocus();
         final boolean wasRail = isInRail(f);

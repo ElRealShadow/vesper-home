@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -27,7 +28,7 @@ final class WhatsNew {
     private WhatsNew() {}
 
     /** The release the walkthrough is about: Home offers it once per TV for this name. */
-    static final String RELEASE = "1.9.3";
+    static final String RELEASE = "1.9.4";
 
     // ------------------------------------------------------------------ when Home offers it
 
@@ -72,9 +73,9 @@ final class WhatsNew {
 
     /** The steps for this TV, in the profile in use. */
     static int[] stepsHere(Context c) {
-        SharedPreferences p = U.prefs(c);
-        return Tour.steps(p.getBoolean(U.P_CINEMA_DOCK, true) && Folders.any(c), !Streaming.tmdbKey(c).isEmpty() || Addons.any(c),
-                p.getBoolean(U.P_LIVE_HOME, true) && Apps.liveTvApp(c) == null, Games.here || p.getBoolean(U.P_GAMES, false));
+        return Tour.steps(!U.prefs(c).getBoolean(U.P_CINEMA_DOCK, true) && Folders.any(c),
+                !SettingsActivity.isFireTv(Build.MANUFACTURER, c.getPackageManager().hasSystemFeature("amazon.hardware.fire_tv")),
+                !HomeButtonService.hasRecents(c));
     }
 
     // ------------------------------------------------------------------ the card
@@ -196,7 +197,7 @@ final class WhatsNew {
 
         /**
          * The offer's buttons work, and the Home button answers it, once its fade-in has really reached the screen (the
-         * rule of the update notice, {@link GlassMenu#seenAt}).
+         * rule, {@link GlassMenu#seenAt}).
          */
         private void waitSeen(final FrameLayout s, final long openedAt) {
             s.postOnAnimation(new Runnable() {

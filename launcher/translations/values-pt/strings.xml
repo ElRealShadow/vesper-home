@@ -355,17 +355,23 @@
     <!-- en: Order of the rows -->
     <string name="set_layout_shelf_order">Ordem das fileiras</string>
 
-    <!-- en: For you, add-on lists and Nuvio collections stay with the Watchlist -->
-    <string name="set_layout_shelf_order_help">Para você, as listas de complementos e as coleções do Nuvio ficam com a Minha lista</string>
+    <!-- en: For you and add-on lists stay with the Watchlist -->
+    <string name="set_layout_shelf_order_help">Para você e as listas de complementos ficam com a Minha lista</string>
 
-    <!-- en: order sort move first top up above below rows shelves continue watching watchlist streaming services home -->
-    <string name="set_layout_shelf_order_words">ordem ordenar mover primeiro topo acima abaixo fileiras continuar assistindo minha lista serviços de streaming tela inicial</string>
+    <!-- en: Press the rows in the order you want -->
+    <string name="set_layout_shelf_order_press">Aperte as fileiras na ordem que você quer</string>
+
+    <!-- en: order sort move first top up above below rows shelves press number continue watching watchlist streaming services collections nuvio home -->
+    <string name="set_layout_shelf_order_words">ordem ordenar mover primeiro topo acima abaixo fileiras apertar número continuar assistindo minha lista serviços de streaming coleções nuvio tela inicial</string>
 
     <!-- en: Nuvio collections -->
     <string name="set_layout_collections">Coleções do Nuvio</string>
 
     <!-- en: Choose which of your collections show on Home -->
     <string name="set_layout_collections_help">Escolha quais coleções aparecem na tela inicial</string>
+
+    <!-- en: One of them can take the place of the streaming services -->
+    <string name="set_layout_collections_classic">Uma delas pode ficar no lugar dos serviços de streaming</string>
 
     <!-- en: hide show choose pick which collection folders shelves rows nuvio home -->
     <string name="set_layout_collections_words">ocultar mostrar escolher coleção pastas fileiras nuvio tela inicial</string>
@@ -418,8 +424,8 @@
     <!-- en: Interface size -->
     <string name="set_layout_ui_size">Tamanho da interface</string>
 
-    <!-- en: How big text, cards and the dock are. Large needs the Cinema Dock -->
-    <string name="set_layout_ui_size_help">O tamanho do texto, dos cards e do dock. Grande precisa do layout Cinema Dock</string>
+    <!-- en: How big text, cards and the dock are. In Classic, Large makes only the clock, the weather and the text in Home’s rows bigger -->
+    <string name="set_layout_ui_size_help">O tamanho do texto, dos cards e do dock. No layout Clássico, Grande aumenta só o relógio, a previsão do tempo e o texto das fileiras da tela inicial</string>
 
     <!-- en: scale scaling zoom bigger smaller text font couch far away icons -->
     <string name="set_layout_ui_size_words">escala zoom maior menor texto fonte letra sofá longe ícones</string>
@@ -513,6 +519,21 @@
 
     <!-- en: idle time -->
     <string name="set_layout_ambient_clock_words">ocioso hora relógio</string>
+
+    <!-- en: While music plays -->
+    <string name="set_layout_ambient_music">Enquanto toca música</string>
+
+    <!-- en: In Ambient mode: the pictures go on, or the song’s cover, large in its own colours -->
+    <string name="set_layout_ambient_music_help">No modo Ambient: as imagens continuam, ou a capa da música, grande nas suas próprias cores</string>
+
+    <!-- en: music album cover song art ambient screensaver -->
+    <string name="set_layout_ambient_music_words">música álbum capa faixa ambient protetor de tela</string>
+
+    <!-- en: Film pictures -->
+    <string name="ambient_music_pictures">Imagens de filmes</string>
+
+    <!-- en: Album cover -->
+    <string name="ambient_music_cover">Capa do álbum</string>
 
     <!-- en: Content region -->
     <string name="set_layout_region">Região do conteúdo</string>
@@ -892,11 +913,11 @@
     <!-- en: Check for updates -->
     <string name="set_backup_auto_update">Procurar atualizações</string>
 
-    <!-- en: Quietly check GitHub once a day for new Vesper versions -->
-    <string name="set_backup_auto_update_help">Verifica discretamente no GitHub, uma vez por dia, se há novas versões do Vesper</string>
+    <!-- en: Quietly check GitHub every 6 hours. A new version shows at the top of Home -->
+    <string name="set_backup_auto_update_help">Verifica discretamente no GitHub a cada 6 horas. Uma nova versão aparece no topo da tela inicial</string>
 
-    <!-- en: update version daily -->
-    <string name="set_backup_auto_update_words">atualização atualizar versão diário</string>
+    <!-- en: update version pill banner -->
+    <string name="set_backup_auto_update_words">atualização atualizar versão aviso</string>
 
     <!-- en: What’s new -->
     <string name="set_backup_whats_new">Novidades</string>
@@ -1102,8 +1123,8 @@
     <!-- en: Look & feel -->
     <string name="page_look">Aparência</string>
 
-    <!-- en: Theme colours, atmosphere, backdrop, icons and motion. -->
-    <string name="page_look_about">Cores do tema, atmosfera, plano de fundo, ícones e movimento.</string>
+    <!-- en: Theme, atmosphere, backdrop, icons, size and motion. -->
+    <string name="page_look_about">Tema, atmosfera, plano de fundo, ícones, tamanho e movimento.</string>
 
     <!-- en: Spotlight & feeds -->
     <string name="page_spotlight">Destaques e listas</string>
@@ -1120,8 +1141,8 @@
     <!-- en: Home & ambient -->
     <string name="page_layout">Tela inicial e Ambient</string>
 
-    <!-- en: Dock, size, posters, clock, weather and Ambient screensaver. -->
-    <string name="page_layout_about">Dock, tamanho, pôsteres, relógio, clima e protetor de tela Ambient.</string>
+    <!-- en: Dock, shelves, clock, weather, music and Ambient. -->
+    <string name="page_layout_about">Dock, fileiras, relógio, clima, música e Ambient.</string>
 
     <!-- en: Apps & Live TV -->
     <string name="page_sources">Apps e TV ao vivo</string>
@@ -1147,23 +1168,41 @@
     <!-- en: Atmosphere -->
     <string name="sec_atmosphere">Atmosfera</string>
 
-    <!-- en: Backdrop & mood -->
-    <string name="sec_backdrop_mood">Plano de fundo e atmosfera</string>
+    <!-- en: Theme & icons -->
+    <string name="topic_theme_icons">Tema e ícones</string>
 
-    <!-- en: Icons & motion -->
-    <string name="sec_icons_motion">Ícones e movimento</string>
+    <!-- en: Backdrop & atmosphere -->
+    <string name="topic_backdrop">Plano de fundo e atmosfera</string>
 
-    <!-- en: Spotlight & For you -->
-    <string name="sec_spotlight_fy">Destaques e Para você</string>
+    <!-- en: Size & motion -->
+    <string name="topic_size_motion">Tamanho e movimento</string>
+
+    <!-- en: Dock & apps -->
+    <string name="topic_dock_apps">Dock e apps</string>
+
+    <!-- en: Shelves & lists -->
+    <string name="topic_shelves">Fileiras e listas</string>
+
+    <!-- en: Music -->
+    <string name="topic_music">Música</string>
+
+    <!-- en: Spotlight -->
+    <string name="topic_spotlight">Destaques</string>
+
+    <!-- en: Add-ons & lists -->
+    <string name="topic_addons">Complementos e listas</string>
+
+    <!-- en: Player & Continue watching -->
+    <string name="topic_player">Player e Continuar assistindo</string>
+
+    <!-- en: Storage -->
+    <string name="topic_storage">Armazenamento</string>
+
+    <!-- en: TV changes -->
+    <string name="topic_tv_changes">Ajustes da TV</string>
 
     <!-- en: Language & region -->
     <string name="sec_lang_region">Idioma e região</string>
-
-    <!-- en: Add-ons & Watchlist shelf -->
-    <string name="sec_addons_shelf">Complementos e Minha lista</string>
-
-    <!-- en: Layout -->
-    <string name="sec_layout">Layout</string>
 
     <!-- en: Clock & weather -->
     <string name="sec_clock_weather">Relógio e clima</string>
@@ -1171,32 +1210,8 @@
     <!-- en: Ambient & screensaver -->
     <string name="sec_ambient_saver">Ambient e protetor de tela</string>
 
-    <!-- en: Players & Watch Next -->
-    <string name="sec_players">Players e Watch Next</string>
-
     <!-- en: Live TV -->
     <string name="sec_livetv">TV ao vivo</string>
-
-    <!-- en: Hidden -->
-    <string name="sec_hidden">Ocultos</string>
-
-    <!-- en: Home & remote -->
-    <string name="sec_home_remote">Tela inicial e controle</string>
-
-    <!-- en: System -->
-    <string name="sec_tv_tweaks">Sistema</string>
-
-    <!-- en: Spotlight filters -->
-    <string name="fold_spotlight">Filtros dos destaques</string>
-
-    <!-- en: What the spotlight picks from: films or series, lowest rating, how often it changes, and For you -->
-    <string name="fold_spotlight_help">De onde vêm os destaques: filmes ou séries, nota mínima, frequência de troca e Para você</string>
-
-    <!-- en: TV tweaks & storage -->
-    <string name="fold_tv">Ajustes da TV e armazenamento</string>
-
-    <!-- en: Storage and caches, ad & tracker blocking, animation speed and network -->
-    <string name="fold_tv_help">Armazenamento e caches, bloqueio de anúncios e rastreadores, velocidade das animações e rede</string>
 
     <!-- en: Vesper settings -->
     <string name="rail_brand">Configurações do Vesper</string>
@@ -1237,8 +1252,8 @@
     <!-- en: ← Categories -->
     <string name="hint_left_categories">← Categorias</string>
 
-    <!-- en: Back Categories -->
-    <string name="hint_back_categories">Voltar Categorias</string>
+    <!-- en: Back Overview -->
+    <string name="hint_back_overview">Voltar Visão geral</string>
 
     <!-- en: OK Select -->
     <string name="hint_ok_select">OK Selecionar</string>
@@ -1511,20 +1526,8 @@
     <!-- en: Projector changes -->
     <string name="sec_projector_changes">Ajustes do projetor</string>
 
-    <!-- en: Phone setup & backup -->
-    <string name="sec_phone_backup">Configuração pelo celular e backup</string>
-
-    <!-- en: Updates & about -->
-    <string name="sec_updates_about">Atualizações e sobre</string>
-
-    <!-- en: Four quick steps -->
-    <string name="sec_four_steps">Quatro passos rápidos</string>
-
     <!-- en: Customize -->
     <string name="sec_customize">Personalizar</string>
-
-    <!-- en: When you’re done -->
-    <string name="sec_when_done">Quando terminar</string>
 
     <!-- en: People on this TV -->
     <string name="sec_people">Pessoas nesta TV</string>
@@ -2324,8 +2327,11 @@
     <!-- en: Vesper Home %s is here -->
     <string name="hm_update_title">O Vesper Home %s chegou</string>
 
-    <!-- en: Install it now, or later from Settings › Backup & updates. Your settings stay as they are. -->
-    <string name="hm_update_text">Instale agora ou depois em Configurações › Backup e atualizações. Suas configurações continuam como estão.</string>
+    <!-- en: %s is out -->
+    <string name="hm_update_pill">%s já saiu</string>
+
+    <!-- en: Your settings stay as they are. -->
+    <string name="hm_update_text">Suas configurações continuam como estão.</string>
 
     <!-- en: Continue watching -->
     <string name="hm_cw">Continuar assistindo</string>
@@ -3312,8 +3318,8 @@
     <!-- en: Export your collections in Nuvio and pick that file here. Each collection becomes a shelf on Home, with a tile for every folder. The add-ons they use must be in Vesper too: add those above. Folders without a list from an add-on can\'t be shown yet. -->
     <string name="ps_col_intro">Exporte suas coleções no Nuvio e escolha esse arquivo aqui. Cada coleção vira uma fileira na tela inicial, com um bloco para cada pasta. Os complementos que elas usam também precisam estar no Vesper: adicione-os acima. Pastas sem nenhuma lista de um complemento ainda não podem ser mostradas.</string>
 
-    <!-- en: They show on your TV while %s is on. -->
-    <string name="ps_col_needs">Na TV elas aparecem enquanto %s estiver ativado.</string>
+    <!-- en: Choose which ones show in %s. The Classic layout has room for one, in the place of the streaming services. -->
+    <string name="ps_col_needs">Escolha quais aparecem em %s. No layout clássico há espaço para uma, no lugar dos serviços de streaming.</string>
 
     <!-- en: Choose the file -->
     <string name="ps_col_pick">Escolher o arquivo</string>
@@ -3404,6 +3410,21 @@
 
     <!-- en: Pick any PNG, JPG, or WebP from your phone. Square images look best (max 5 MB). Your Cinema Dock apps are listed first. -->
     <string name="ps_icons_intro">Escolha qualquer PNG, JPG ou WebP do celular. Imagens quadradas ficam melhores (máx. 5 MB). Os apps do Cinema Dock aparecem primeiro.</string>
+
+    <!-- en: Details for a bug report -->
+    <string name="ps_card_details">Detalhes para relatar um bug</string>
+
+    <!-- en: Found a bug? Copy this and paste it into your report. No keys, links or names are in it, and nothing is sent from here. -->
+    <string name="ps_details_intro">Encontrou um bug? Copie isto e cole no seu relato. Não há chaves, links nem nomes, e nada é enviado daqui.</string>
+
+    <!-- en: Copy -->
+    <string name="ps_details_copy">Copiar</string>
+
+    <!-- en: Copied. Paste it into your report -->
+    <string name="ps_details_copied">Copiado. Cole no seu relato</string>
+
+    <!-- en: This browser won\'t copy it for you. Hold the text above and choose Copy -->
+    <string name="ps_details_hold">Este navegador não copia por você. Segure o texto acima e escolha Copiar</string>
 
     <!-- en: Loading apps… -->
     <string name="ps_loading_apps">Carregando apps…</string>
@@ -4182,17 +4203,20 @@
     <!-- en: Back closes -->
     <string name="wn_back_closes">Voltar fecha</string>
 
-    <!-- en: Choose which collections you see in Settings, under Home & ambient. The rows in a folder now have their own names. -->
-    <string name="wn_collections">Escolha quais coleções ver em Configurações, em Tela inicial e Ambient. As fileiras de uma pasta agora têm nome próprio.</string>
+    <!-- en: Put the rows in your own order: press them one after another in Settings, under Shelves & lists. -->
+    <string name="wn_order">Coloque as fileiras na sua ordem: aperte uma após a outra em Configurações, na página Fileiras e listas.</string>
 
-    <!-- en: The See all card can now come first in a row, instead of last. Switch it in Settings, under Home & ambient. -->
-    <string name="wn_see_all">O cartão Ver tudo agora pode ficar no começo da fileira, não no fim. Mude em Configurações, na página Tela inicial e Ambient.</string>
+    <!-- en: One of your collections can take the place of the streaming services. Choose it in Settings, under Shelves & lists. -->
+    <string name="wn_classic">Uma das suas coleções pode ficar no lugar dos serviços de streaming. Escolha em Configurações, na página Fileiras e listas.</string>
 
-    <!-- en: In the TV guide, open the second menu at the top and choose Find channel. Part of the name is enough. -->
-    <string name="wn_channel">No guia de TV, abra o segundo menu no topo e escolha Encontrar canal. Basta uma parte do nome.</string>
+    <!-- en: Ambient can show the album cover, large, instead of film pictures. Switch it in Settings, under Music. -->
+    <string name="wn_music">O Ambient pode mostrar a capa do álbum bem grande, em vez de filmes. Mude em Configurações, na página Música.</string>
 
-    <!-- en: The games VesperTV shares can have their own place on Home. Switch it on in Settings, under Spotlight & feeds. -->
-    <string name="wn_games">Os jogos que o VesperTV compartilha podem ficar na tela inicial. Ative em Configurações, na página Destaques e listas.</string>
+    <!-- en: Recent apps has the ones you used last, the latest first. Hold OK on the gear at the top of Home. -->
+    <string name="wn_recent">Em Apps recentes ficam os últimos que você usou. Segure OK na engrenagem no topo da tela inicial.</string>
+
+    <!-- en: Less scrolling: each page shows a few subjects, with what’s set. Press OK on one to open it, and Back to return. -->
+    <string name="wn_settings">Menos rolagem: cada página mostra poucos assuntos e o que está definido. Aperte OK para abrir um e Voltar para retornar.</string>
 
     <!-- en: OK to open -->
     <string name="aa_ok_open">OK para abrir</string>

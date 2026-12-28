@@ -400,6 +400,17 @@ final class Apps {
                 .putInt("count_" + pkg, p.getInt("count_" + pkg, 0) + 1).apply();
     }
 
+    /**
+     * Another app came to the front, however it was opened (a button of the remote, another app): only when, for the
+     * recent apps (1.9.4). It stays on the TV, like {@link #noteLaunch}'s.
+     */
+    static void noteFront(Context c, String pkg) {
+        if (HIDDEN.contains(pkg)) return;
+        PackageManager pm = c.getPackageManager();
+        if (pm.getLeanbackLaunchIntentForPackage(pkg) == null && pm.getLaunchIntentForPackage(pkg) == null) return; // not an app you open
+        U.prefs(c).edit().putLong("last_" + pkg, System.currentTimeMillis()).apply();
+    }
+
     static boolean launch(Context c, App a) {
         return launch(c, a, null, true);
     }

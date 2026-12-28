@@ -137,10 +137,12 @@
     <string name="set_layout_services_help">Turn off to hide the streaming services on Home</string>
     <string name="set_layout_services_words">hide remove streaming services row shelf off home</string>
     <string name="set_layout_shelf_order">Order of the rows</string>
-    <string name="set_layout_shelf_order_help">For you, add-on lists and Nuvio collections stay with the Watchlist</string>
-    <string name="set_layout_shelf_order_words">order sort move first top up above below rows shelves continue watching watchlist streaming services home</string>
+    <string name="set_layout_shelf_order_help">For you and add-on lists stay with the Watchlist</string>
+    <string name="set_layout_shelf_order_press">Press the rows in the order you want</string>
+    <string name="set_layout_shelf_order_words">order sort move first top up above below rows shelves press number continue watching watchlist streaming services collections nuvio home</string>
     <string name="set_layout_collections">Nuvio collections</string>
     <string name="set_layout_collections_help">Choose which of your collections show on Home</string>
+    <string name="set_layout_collections_classic">One of them can take the place of the streaming services</string>
     <string name="set_layout_collections_words">hide show choose pick which collection folders shelves rows nuvio home</string>
     <string name="set_layout_see_all">See all card</string>
     <string name="set_layout_see_all_help">Where a row has it, on Home and on the streaming pages</string>
@@ -158,7 +160,7 @@
     <string name="set_layout_poster_labels_help">Show title and year when a poster has focus</string>
     <string name="set_layout_poster_labels_words">titles year captions names</string>
     <string name="set_layout_ui_size">Interface size</string>
-    <string name="set_layout_ui_size_help">How big text, cards and the dock are. Large needs the Cinema Dock</string>
+    <string name="set_layout_ui_size_help">How big text, cards and the dock are. In Classic, Large makes only the clock, the weather and the text in Home’s rows bigger</string>
     <string name="set_layout_ui_size_words">scale scaling zoom bigger smaller text font couch far away icons</string>
     <string name="set_layout_edge">Screen edge margin</string>
     <string name="set_layout_edge_words">overscan safe area cropped border padding edges</string>
@@ -191,6 +193,11 @@
     <string name="set_layout_ambient_clock">Clock in Ambient mode</string>
     <string name="set_layout_ambient_clock_help">A dimmed, gently shifting clock and weather while idle</string>
     <string name="set_layout_ambient_clock_words">idle time</string>
+    <string name="set_layout_ambient_music">While music plays</string>
+    <string name="set_layout_ambient_music_help">In Ambient mode: the pictures go on, or the song’s cover, large in its own colours</string>
+    <string name="set_layout_ambient_music_words">music album cover song art ambient screensaver</string>
+    <string name="ambient_music_pictures">Film pictures</string>
+    <string name="ambient_music_cover">Album cover</string>
     <string name="set_layout_region">Content region</string>
     <string name="set_layout_region_help">Local releases, titles made there and what streams there, in the spotlight and service pages (needs a TMDB key)</string>
     <string name="set_layout_region_words">country streaming availability local</string>
@@ -319,8 +326,8 @@
     <string name="set_backup_phone_help">Scan a QR code on your phone over Wi-Fi to back up or restore all settings, profiles, watchlists and avatar photos</string>
     <string name="set_backup_phone_words">phone setup qr code export import restore passphrase upload</string>
     <string name="set_backup_auto_update">Check for updates</string>
-    <string name="set_backup_auto_update_help">Quietly check GitHub once a day for new Vesper versions</string>
-    <string name="set_backup_auto_update_words">update version daily</string>
+    <string name="set_backup_auto_update_help">Quietly check GitHub every 6 hours. A new version shows at the top of Home</string>
+    <string name="set_backup_auto_update_words">update version pill banner</string>
     <string name="set_backup_whats_new">What’s new</string>
     <string name="set_backup_whats_new_help">The highlights of this Vesper version</string>
     <string name="set_backup_whats_new_words">changelog release notes</string>
@@ -403,13 +410,13 @@
     <string name="page_setup">Setup checklist</string>
     <string name="page_setup_about">TMDB key, default home, Home button and Continue watching.</string>
     <string name="page_look">Look &amp; feel</string>
-    <string name="page_look_about">Theme colours, atmosphere, backdrop, icons and motion.</string>
+    <string name="page_look_about">Theme, atmosphere, backdrop, icons, size and motion.</string>
     <string name="page_spotlight">Spotlight &amp; feeds</string>
     <string name="page_spotlight_about">Spotlight, For you, content language &amp; region, and add-on lists.</string>
     <string name="page_profiles">Profiles</string>
     <string name="page_profiles_about">Separate Watchlists, For you, Continue watching, theme &amp; language.</string>
     <string name="page_layout">Home &amp; ambient</string>
-    <string name="page_layout_about">Dock, size, posters, clock, weather and Ambient screensaver.</string>
+    <string name="page_layout_about">Dock, shelves, clock, weather, music and Ambient.</string>
     <string name="page_sources">Apps &amp; Live TV</string>
     <string name="page_sources_about">Default player, Continue watching, Live TV and hidden items.</string>
     <string name="page_device">Device &amp; remote</string>
@@ -420,23 +427,22 @@
     <!-- Headings within a page (shown in capitals) -->
     <string name="sec_theme">Theme</string>
     <string name="sec_atmosphere">Atmosphere</string>
-    <string name="sec_backdrop_mood">Backdrop &amp; mood</string>
-    <string name="sec_icons_motion">Icons &amp; motion</string>
-    <string name="sec_spotlight_fy">Spotlight &amp; For you</string>
+    <!-- The short pages in Settings (1.9.4), each a row in its category -->
+    <string name="topic_theme_icons">Theme &amp; icons</string>
+    <string name="topic_backdrop">Backdrop &amp; atmosphere</string>
+    <string name="topic_size_motion">Size &amp; motion</string>
+    <string name="topic_dock_apps">Dock &amp; apps</string>
+    <string name="topic_shelves">Shelves &amp; lists</string>
+    <string name="topic_music">Music</string>
+    <string name="topic_spotlight">Spotlight</string>
+    <string name="topic_addons">Add-ons &amp; lists</string>
+    <string name="topic_player">Player &amp; Continue watching</string>
+    <string name="topic_storage">Storage</string>
+    <string name="topic_tv_changes">TV changes</string>
     <string name="sec_lang_region">Language &amp; region</string>
-    <string name="sec_addons_shelf">Add-ons &amp; Watchlist shelf</string>
-    <string name="sec_layout">Layout</string>
     <string name="sec_clock_weather">Clock &amp; weather</string>
     <string name="sec_ambient_saver">Ambient &amp; screensaver</string>
-    <string name="sec_players">Players &amp; Watch Next</string>
     <string name="sec_livetv">Live TV</string>
-    <string name="sec_hidden">Hidden</string>
-    <string name="sec_home_remote">Home &amp; remote</string>
-    <string name="sec_tv_tweaks">System</string>
-    <string name="fold_spotlight">Spotlight filters</string>
-    <string name="fold_spotlight_help">What the spotlight picks from: films or series, lowest rating, how often it changes, and For you</string>
-    <string name="fold_tv">TV tweaks &amp; storage</string>
-    <string name="fold_tv_help">Storage and caches, ad &amp; tracker blocking, animation speed and network</string>
     <!-- The rail on the left (its headings are shown in capitals). %s in rail_for is a profile's name -->
     <string name="rail_brand">Vesper settings</string>
     <string name="cw_checking">Checking Continue watching access…</string>
@@ -453,7 +459,8 @@
     <string name="hint_ok_search">OK Search</string>
     <string name="hint_ok_apply">OK Apply</string>
     <string name="hint_left_categories">← Categories</string>
-    <string name="hint_back_categories">Back Categories</string>
+    <!-- "Overview": the list of short pages you came from -->
+    <string name="hint_back_overview">Back Overview</string>
     <string name="hint_ok_select">OK Select</string>
     <string name="hint_ok_open_qr">OK Open QR</string>
     <string name="hint_ok_open">OK Open</string>
@@ -558,11 +565,7 @@
     <string name="today_at">today %s</string>
     <!-- Headings within a page (shown in capitals) -->
     <string name="sec_projector_changes">Projector changes</string>
-    <string name="sec_phone_backup">Phone setup &amp; backup</string>
-    <string name="sec_updates_about">Updates &amp; about</string>
-    <string name="sec_four_steps">Four quick steps</string>
     <string name="sec_customize">Customize</string>
-    <string name="sec_when_done">When you’re done</string>
     <string name="sec_people">People on this TV</string>
     <string name="sec_switching">Switching</string>
     <!-- What the remote's keys do here -->
@@ -870,7 +873,8 @@
     <string name="hm_voice_missing">Voice search isn\'t available — type in the search box</string>
     <!-- The update notice; %s is the new version, like 1.7.1 -->
     <string name="hm_update_title">Vesper Home %s is here</string>
-    <string name="hm_update_text">Install it now, or later from Settings › Backup &amp; updates. Your settings stay as they are.</string>
+    <string name="hm_update_pill">%s is out</string>
+    <string name="hm_update_text">Your settings stay as they are.</string>
     <!-- Shelves and the dock; shelf headings are shown in capitals -->
     <string name="hm_cw">Continue watching</string>
     <string name="hm_watchlist">Watchlist</string>
@@ -1292,7 +1296,7 @@
     <!-- The phone page: your collections from Nuvio, as shelves on Home. %s in ps_col_needs: a place on the TV; ps_col_state joins the two counts below it -->
     <string name="ps_col_title">Nuvio collections</string>
     <string name="ps_col_intro">Export your collections in Nuvio and pick that file here. Each collection becomes a shelf on Home, with a tile for every folder. The add-ons they use must be in Vesper too: add those above. Folders without a list from an add-on can\'t be shown yet.</string>
-    <string name="ps_col_needs">They show on your TV while %s is on.</string>
+    <string name="ps_col_needs">Choose which ones show in %s. The Classic layout has room for one, in the place of the streaming services.</string>
     <string name="ps_col_pick">Choose the file</string>
     <string name="ps_col_state">%1$s, %2$s.</string>
     <plurals name="ps_col_shelves">
@@ -1329,6 +1333,11 @@
     <string name="ps_unlock_restore">Unlock and restore</string>
     <string name="ps_card_icons">Custom App Icons</string>
     <string name="ps_icons_intro">Pick any PNG, JPG, or WebP from your phone. Square images look best (max 5 MB). Your Cinema Dock apps are listed first.</string>
+    <string name="ps_card_details">Details for a bug report</string>
+    <string name="ps_details_intro">Found a bug? Copy this and paste it into your report. No keys, links or names are in it, and nothing is sent from here.</string>
+    <string name="ps_details_copy">Copy</string>
+    <string name="ps_details_copied">Copied. Paste it into your report</string>
+    <string name="ps_details_hold">This browser won\'t copy it for you. Hold the text above and choose Copy</string>
     <string name="ps_loading_apps">Loading apps…</string>
     <!-- On the phone, while it works (the page's own messages) -->
     <string name="ps_paste_addon">Paste an add-on link first</string>
@@ -1660,7 +1669,7 @@
     <string name="upd_http">GitHub answered HTTP %d</string>
     <!-- Under Home for a moment after Later or Done. %s: where What's new is in Settings, like Settings › Backup & updates -->
     <string name="wn_find_again">Find this again under %s</string>
-    <!-- What's new, a walkthrough since 1.9.1 (WhatsNew, Tour): Home offers it once after an update. The offer's title, %s: the version; its line, %d: how many steps, 1 to 4; its first button (the second is Later) -->
+    <!-- What's new, a walkthrough since 1.9.1 (WhatsNew, Tour): Home offers it once after an update. The offer's title, %s: the version; its line, %d: how many steps, 2 to 5; its first button (the second is Later) -->
     <string name="wn_updated">Updated to %s</string>
     <plurals name="wn_things">
         <item quantity="one">%d new thing.</item>
@@ -1671,11 +1680,12 @@
     <string name="wn_next">Next</string>
     <string name="wn_previous">← Previous</string>
     <string name="wn_back_closes">Back closes</string>
-    <!-- The steps of 1.9.3: a title within 32 characters and a line within about 140, so the card fits a TV. A name in a line is the one on screen: See all, Find channel, and Settings' pages Home and ambient and Spotlight and feeds. A folder is one of a Nuvio collection -->
-    <string name="wn_collections">Choose which collections you see in Settings, under Home &amp; ambient. The rows in a folder now have their own names.</string>
-    <string name="wn_see_all">The See all card can now come first in a row, instead of last. Switch it in Settings, under Home &amp; ambient.</string>
-    <string name="wn_channel">In the TV guide, open the second menu at the top and choose Find channel. Part of the name is enough.</string>
-    <string name="wn_games">The games VesperTV shares can have their own place on Home. Switch it on in Settings, under Spotlight &amp; feeds.</string>
+    <string name="wn_order">Put the rows in your own order: press them one after another in Settings, under Shelves &amp; lists.</string>
+    <string name="wn_classic">One of your collections can take the place of the streaming services. Choose it in Settings, under Shelves &amp; lists.</string>
+    <string name="wn_music">Ambient can show the album cover, large, instead of film pictures. Switch it in Settings, under Music.</string>
+    <string name="wn_recent">Recent apps has the ones you used last, the latest first. Hold OK on the gear at the top of Home.</string>
+    <string name="wn_settings">Less scrolling: each page shows a few subjects, with what’s set. Press OK on one to open it, and Back to return.</string>
+    <!-- The steps of 1.9.4: a title within 32 characters and a line within about 140, so the card fits a TV. A name in a line is the one on screen: Recent apps, and Settings' short pages Shelves and lists, and Music. The rows are Home's; the gear is the Settings button at its top right -->
     <!-- All apps (AllAppsActivity), 1.7.0 -->
     <!-- Under the All apps title: two hints, shown side by side -->
     <string name="aa_ok_open">OK to open</string>

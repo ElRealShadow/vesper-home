@@ -160,12 +160,13 @@ final class V {
         int w = Math.max(c.getResources().getDisplayMetrics().widthPixels, c.getResources().getDisplayMetrics().heightPixels);
         base = w / 960f; // 960 dp across the screen, like Veil
         scale = base * size(c) / 100f;
+        rowText = rowText(U.prefs(c).getInt(P_SIZE, NORMAL), U.prefs(c).getBoolean(U.P_CINEMA_DOCK, true));
         loadTheme(c);
     }
 
     // ------------------------------------------------------------------ interface size (1.8.0)
 
-    /** Settings › Home & ambient › Interface size, in percent. Each step is one card more or less on a shelf (8, 7, 6). */
+    /** Settings › Look & feel › Size & motion › Interface size, in percent. Each step is one card more or less on a shelf (8, 7, 6). */
     static final String P_SIZE = "ui_size";
     static final int COMPACT = 87, NORMAL = 100, LARGE = 117;
 
@@ -174,15 +175,20 @@ final class V {
         return size(p.getInt(P_SIZE, NORMAL), p.getBoolean(U.P_CINEMA_DOCK, true));
     }
 
-    /** The size in use. Large needs the Cinema Dock: Classic's four rows would leave no room for the film's title. */
+    /** The size in use. Classic stays at Normal with Large: its four rows leave no room for larger cards and the film's title. */
     static int size(int saved, boolean dock) {
         return saved == COMPACT || (saved == LARGE && dock) ? saved : NORMAL;
     }
 
+    /** Large in Classic: only the words in Home's rows grow, and the clock, date and weather above them (1.9.4). How much, here and now; 1 everywhere else. */
+    static float rowText = 1f;
+    static float rowText(int saved, boolean dock) { return saved == LARGE && !dock ? LARGE / 100f : 1f; }
+
+    /** The size of a text in one of Home's rows. */
+    static float row(float sp) { return Math.max(SMALL, sp) * rowText; }
+
     /** The sizes on offer, small to large, as the picker lists them. */
-    static int[] sizes(boolean dock) {
-        return dock ? new int[] {COMPACT, NORMAL, LARGE} : new int[] {COMPACT, NORMAL};
-    }
+    static final int[] SIZES = {COMPACT, NORMAL, LARGE};
 
     /** Whole cards or tiles across: {@code normal} of them at Normal, one fewer at Large, one more at Compact. */
     static int across(int normal) {

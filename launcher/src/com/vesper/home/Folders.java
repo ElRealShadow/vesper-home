@@ -63,16 +63,20 @@ final class Folders {
         /** Nuvio's own id of the collection (1.9.3), by which another file finds it again; null: a file from before. */
         String id;
         String title;
-        /** Not on Home (1.9.3, GitHub #21): unticked in Settings. */
+        /** Not on Home over the Cinema Dock (1.9.3, GitHub #21): unticked in Settings. */
         boolean hidden;
+        /** The one that stands in for the streaming services in Classic (1.9.4, GitHub #21); at most one of them. */
+        boolean classic;
         final List<Folder> folders = new ArrayList<>();
     }
 
     /** What a file holds: the shelves to show, and how many folders can't be shown (yet). */
     static final class Kept {
         final List<Shelf> shelves = new ArrayList<>();
-        /** Those on Home: all but the hidden ones. Filled when read back ({@link #parse}). */
+        /** Those on Home over the Cinema Dock: all but the hidden ones. Filled when read back ({@link #parse}), as is the next. */
         final List<Shelf> shown = new ArrayList<>();
+        /** The one on Home in Classic, or none: hidden over the dock or not, the two are chosen apart. */
+        final List<Shelf> inClassic = new ArrayList<>();
         int left;
 
         int folders() {
@@ -225,7 +229,7 @@ final class Folders {
 
     // ------------------------------------------------------------------ keeping it
 
-    /** Reads the file and puts it in place of the one before; nothing changes when it's no good. What you hid stays hidden. */
+    /** Reads the file and puts it in place of the one before; nothing changes when it's no good. What you chose stays chosen. */
     static Kept save(Context c, String file) throws Bad {
         Kept s = read(file);
         synchronized (LOCK) { // never between show()'s look at the file and its change
@@ -237,8 +241,9 @@ final class Folders {
     }
 
     /**
-     * What was hidden is hidden in another file too: the same collection by Nuvio's id, and else by its name, for a file
-     * from before 1.9.3 or one made anew. Each counts once: two add-ons of one maker can have a collection of the same name.
+     * What was hidden is hidden in another file too, and the one for Classic is still that: the same collection by Nuvio's
+     * id, and else by its name, for a file from before 1.9.3 or one made anew. Each counts once: two add-ons of one maker
+     * can have a collection of the same name.
      */
     static void keepHidden(Kept old, Kept now) {
         List<Shelf> before = new ArrayList<>(old.shelves), after = new ArrayList<>(now.shelves);
@@ -248,6 +253,7 @@ final class Folders {
                 for (Shelf o : before) {
                     if (byId ? s.id == null || !s.id.equals(o.id) : !s.title.equals(o.title)) continue;
                     s.hidden = o.hidden;
+                    s.classic = o.classic;
                     before.remove(o);
                     it.remove();
                     break;
@@ -261,10 +267,21 @@ final class Folders {
      * file came in meanwhile (from the phone), and nothing changed.
      */
     static boolean show(Context c, Kept seen, int at, boolean on) {
+        return change(c, seen, k -> k.shelves.get(at).hidden = !on);
+    }
+
+    /** The collection at {@code at} stands in for the services in Classic (1.9.4); -1: none does. False: as with {@link #show}. */
+    static boolean inClassic(Context c, Kept seen, int at) {
+        return change(c, seen, k -> { for (int i = 0; i < k.shelves.size(); i++) k.shelves.get(i).classic = i == at; });
+    }
+
+    private interface Change { void to(Kept k); }
+
+    private static boolean change(Context c, Kept seen, Change what) {
         synchronized (LOCK) {
             if (load(c) != seen) return false;
             Kept k = parse(U.prefs(c).getString(P_FILE, "")); // one of its own: Home may be reading the other
-            k.shelves.get(at).hidden = !on;
+            what.to(k);
             U.prefs(c).edit().putString(P_FILE, write(k)).apply();
             return true;
         }
@@ -298,7 +315,8 @@ final class Folders {
                     }
                     folders.put(new JSONObject().put("t", f.title).put("c", f.cover).put("b", f.back).put("l", lists));
                 }
-                shelves.put(new JSONObject().put("d", s.id).put("t", s.title).put("h", s.hidden ? Boolean.TRUE : null).put("f", folders));
+                shelves.put(new JSONObject().put("d", s.id).put("t", s.title).put("h", s.hidden ? Boolean.TRUE : null)
+                        .put("k", s.classic ? Boolean.TRUE : null).put("f", folders));
             }
             return new JSONObject().put("x", set.left).put("s", shelves).toString();
         } catch (org.json.JSONException e) {
@@ -323,6 +341,7 @@ final class Folders {
                 s.id = id(so, "d");
                 s.title = keptTitle(so);
                 s.hidden = Boolean.TRUE.equals(so.opt("h"));
+                s.classic = Boolean.TRUE.equals(so.opt("k"));
                 for (int k = 0; k < fs.length() && s.folders.size() < MAX_FOLDERS; k++) {
                     JSONObject fo = fs.optJSONObject(k);
                     JSONArray ls = fo == null ? null : fo.optJSONArray("l");
@@ -351,7 +370,11 @@ final class Folders {
         } catch (Throwable e) { // damaged: no collections, rather than half of them
             return new Kept();
         }
-        for (Shelf s : out.shelves) if (!s.hidden) out.shown.add(s);
+        for (Shelf s : out.shelves) {
+            if (!s.hidden) out.shown.add(s);
+            if (s.classic && out.inClassic.isEmpty()) out.inClassic.add(s);
+            else s.classic = false; // a backup changed by hand: one of them
+        }
         return out;
     }
 

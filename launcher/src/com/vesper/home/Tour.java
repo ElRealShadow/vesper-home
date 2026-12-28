@@ -11,10 +11,10 @@ final class Tour {
     private Tour() {}
 
     /**
-     * The steps of 1.9.3: which of your collections show, See all first in a row, a channel by its name, today's games
-     * from VesperTV.
+     * The steps of 1.9.4: the rows in your own order, a collection in Classic in the place of the streaming services, the
+     * album cover in Ambient, the recent apps, and Settings with its short pages: what you knew has another place.
      */
-    static final int COLLECTIONS = 0, SEE_ALL = 1, CHANNEL = 2, GAMES = 3;
+    static final int ORDER = 0, COLLECTION = 1, MUSIC = 2, RECENT = 3, SETTINGS = 4;
 
     /** The longest a step's title and its line may be, in any language, so the card fits a TV at every size. */
     static final int MAX_TITLE = 32, MAX_TEXT = 140;
@@ -23,37 +23,39 @@ final class Tour {
     static final long FLIP_MS = 2600;
 
     /**
-     * The steps this TV gets, in order: only what it has. {@code collections}: Nuvio's are here and can show, on the
-     * Cinema Dock; {@code rows}: there are rows with See all, from the streaming services (they need the TMDB key) or an
-     * add-on; {@code guide}: Live TV is on Home and opens Vesper's own guide; {@code games}: VesperTV shares today's.
-     * Finding a channel is also the step where there'd be nothing else to show: the guide is always there to bring back.
+     * The steps this TV gets, in order: only what it has. {@code collection}: Nuvio's are here, in the Classic layout;
+     * {@code music}: Vesper may know what's playing (a Fire TV doesn't let it); {@code recent}: the TV has no recent apps
+     * screen of its own, so it gets Vesper's. The order of the rows and Settings are on every TV.
      */
-    static int[] steps(boolean collections, boolean rows, boolean guide, boolean games) {
-        int[] all = new int[4];
+    static int[] steps(boolean collection, boolean music, boolean recent) {
+        int[] all = new int[5];
         int n = 0;
-        if (collections) all[n++] = COLLECTIONS;
-        if (rows) all[n++] = SEE_ALL;
-        if (guide || n == 0 && !games) all[n++] = CHANNEL;
-        if (games) all[n++] = GAMES;
+        all[n++] = ORDER;
+        if (collection) all[n++] = COLLECTION;
+        if (music) all[n++] = MUSIC;
+        if (recent) all[n++] = RECENT;
+        all[n++] = SETTINGS;
         return java.util.Arrays.copyOf(all, n);
     }
 
     /** A step's title: the thing's own name, as it's on screen. */
     static int title(int step) {
         switch (step) {
-            case COLLECTIONS: return R.string.set_layout_collections;
-            case SEE_ALL: return R.string.hm_see_all;
-            case CHANNEL: return R.string.gd_find;
-            default: return R.string.hm_games;
+            case ORDER: return R.string.set_layout_shelf_order;
+            case COLLECTION: return R.string.set_layout_collections;
+            case MUSIC: return R.string.set_layout_ambient_music;
+            case RECENT: return R.string.hm_quick_recents;
+            default: return R.string.search_rail_page;
         }
     }
 
     static int line(int step) {
         switch (step) {
-            case COLLECTIONS: return R.string.wn_collections;
-            case SEE_ALL: return R.string.wn_see_all;
-            case CHANNEL: return R.string.wn_channel;
-            default: return R.string.wn_games;
+            case ORDER: return R.string.wn_order;
+            case COLLECTION: return R.string.wn_classic;
+            case MUSIC: return R.string.wn_music;
+            case RECENT: return R.string.wn_recent;
+            default: return R.string.wn_settings;
         }
     }
 
