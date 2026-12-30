@@ -57,6 +57,15 @@ final class Glide {
         return best;
     }
 
+    /**
+     * Only whole cards (1.10, GitHub #29): whether a card is shown, from {@code left} to {@code right} on screen between
+     * the margins {@code from} and {@code to}. {@code slack}: how far over a margin still counts as whole (the frame around
+     * a card's art, a pixel of rounding). One that starts on the left margin always is: it may be wider than there's room.
+     */
+    static boolean whole(int left, int right, int from, int to, int slack) {
+        return left >= from - slack && (right <= to + slack || left <= from + slack);
+    }
+
     /** Frames an Up/Down from a shelf card waits at most for its rows' layout; then it goes with what's there. */
     static final int LAYOUT_WAITS = 3;
 

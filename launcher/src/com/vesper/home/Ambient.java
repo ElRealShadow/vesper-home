@@ -151,6 +151,38 @@ final class Ambient {
         }
     }
 
+    /** What Home's Ambient showed, in that order, so Left goes back and Right forward again. Only things, no pictures: those load again. */
+    static final class Trail<T> {
+        static final int MOST = 30;
+        private final List<T> seen = new ArrayList<>();
+        private int at = -1;
+
+        /** {@code t} is up, a new one: after all the others, or before them with {@code by} -1 (Left, with nothing before it). */
+        void add(T t, int by) {
+            if (t == null) return;
+            if (seen.size() == MOST) seen.remove(by < 0 ? MOST - 1 : 0);
+            at = by < 0 ? 0 : seen.size();
+            seen.add(at, t);
+        }
+
+        /** The one before (-1) or after (1) the one that's up; null: there's none, so a new one comes. */
+        T go(int by) {
+            int to = at + by;
+            if (to < 0 || to >= seen.size()) return null;
+            return seen.get(at = to);
+        }
+
+        /** What Home doesn't have any more isn't gone back to. */
+        void keep(java.util.function.Predicate<? super T> there) {
+            for (int i = seen.size() - 1; i >= 0; i--) {
+                if (there.test(seen.get(i))) continue;
+                seen.remove(i);
+                if (i <= at) at--;
+            }
+            if (at < 0 && !seen.isEmpty()) at = 0;
+        }
+    }
+
     // ------------------------------------------------------------------ where the clock sits
 
     /**
@@ -215,12 +247,12 @@ final class Ambient {
         }
     }
 
-    /** What a button does in Home's Ambient: goes on to Android, opens the title on screen, brings Home back, or nothing. */
-    static final int GOES_ON = 0, OPENS = 1, WAKES = 2, EATEN = 3;
+    /** What a button does in Home's Ambient: goes on to Android, opens the title on screen, brings Home back, nothing, or another picture. */
+    static final int GOES_ON = 0, OPENS = 1, WAKES = 2, EATEN = 3, TURNS = 4;
 
     /**
      * What a button does in Home's Ambient. The music buttons go on, pressed, held and let go. Volume and mute go on
-     * when pressed. OK opens the title on screen; any other press brings Home back. The rest (a release, a repeat
+     * when pressed. OK opens the title on screen, Left and Right ask for another picture; any other press brings Home back. The rest (a release, a repeat
      * after the first press) does nothing here.
      */
     static int press(int action, int keyCode, int repeat) {
@@ -228,6 +260,7 @@ final class Ambient {
         if (action != android.view.KeyEvent.ACTION_DOWN) return EATEN;
         if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN
                 || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_MUTE) return GOES_ON;
+        if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT || keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) return repeat == 0 ? TURNS : EATEN;
         return opens(action, keyCode, repeat) ? OPENS : WAKES;
     }
 

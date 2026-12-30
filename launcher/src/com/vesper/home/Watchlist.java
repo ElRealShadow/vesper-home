@@ -15,8 +15,25 @@ final class Watchlist {
 
     private Watchlist() {}
 
-    static List<Nuvio.Item> load(Context c) {
-        return read(U.prefs(c).getString(PREF_KEY, ""));
+    /** All that's on it, the newest first: what was saved here, and with {@link OneList} what's in Nuvio (1.10). */
+    static List<Nuvio.Item> load(Context c) { return OneList.with(c, own(c)); }
+
+    /** What Home shows of it, and the Spotlight and Ambient when they take their titles from it: See all has the rest. */
+    static List<Nuvio.Item> newest(List<Nuvio.Item> all) { return all.size() > ON_HOME ? new ArrayList<>(all.subList(0, ON_HOME)) : all; }
+
+    /** What was saved here: the one that's changed, and that's in a backup. */
+    private static List<Nuvio.Item> own(Context c) { return read(U.prefs(c).getString(PREF_KEY, "")); }
+
+    /** What was read last. A long list is asked for with every title you hold and every time Home fills its row: it's only taken apart again once it changed. */
+    private static volatile Object[] lastRead;
+
+    /** {@code raw} taken apart. Only ever read from. */
+    private static JSONArray parsed(String raw) throws org.json.JSONException {
+        Object[] was = lastRead;
+        if (was != null && raw.equals(was[0])) return (JSONArray) was[1];
+        JSONArray a = new JSONArray(raw);
+        lastRead = new Object[] {raw, a};
+        return a;
     }
 
     /** The titles in what {@link #write} wrote (Recently opened keeps its own the same way). */
@@ -24,28 +41,35 @@ final class Watchlist {
         List<Nuvio.Item> out = new ArrayList<>();
         try {
             if (TextUtils.isEmpty(raw)) return out;
-            JSONArray a = new JSONArray(raw);
+            JSONArray a = parsed(raw);
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.optJSONObject(i);
                 if (o == null) continue;
-                Nuvio.Item it = new Nuvio.Item();
-                it.pkg = U.NUVIO;
-                it.tmdbId = o.optLong("id");
-                it.type = o.optString("type", "movie");
-                it.imdbId = storedImdb(o.optString("imdb", null), it.tmdbId);
-                it.title = o.optString("title", "");
-                it.year = o.optString("year", null);
-                it.rating = o.optString("rating", null);
-                it.genre = o.optString("genre", null);
-                it.desc = o.optString("desc", null);
-                it.poster = o.optString("poster", null);
-                it.thumb = o.optString("thumb", null);
-                it.posterTall = o.optString("tall", null);
-                it.logo = o.optString("logo", null);
+                Nuvio.Item it = item(o);
                 if (!TextUtils.isEmpty(it.title)) out.add(it);
             }
         } catch (Throwable ignored) {}
         return out;
+    }
+
+    /** One title of it. */
+    static Nuvio.Item item(JSONObject o) {
+        Nuvio.Item it = new Nuvio.Item();
+        it.pkg = U.NUVIO;
+        it.tmdbId = o.optLong("id");
+        it.byName = o.optInt("guess") == 1;
+        it.type = o.optString("type", "movie");
+        it.imdbId = storedImdb(o.optString("imdb", null), it.tmdbId);
+        it.title = o.optString("title", "");
+        it.year = o.optString("year", null);
+        it.rating = o.optString("rating", null);
+        it.genre = o.optString("genre", null);
+        it.desc = o.optString("desc", null);
+        it.poster = o.optString("poster", null);
+        it.thumb = o.optString("thumb", null);
+        it.posterTall = o.optString("tall", null);
+        it.logo = o.optString("logo", null);
+        return it;
     }
 
     /**
@@ -60,8 +84,8 @@ final class Watchlist {
     static boolean contains(Context c, Nuvio.Item it) {
         if (it == null) return false;
         Ident who = Ident.of(it);
-        for (Nuvio.Item x : load(c)) if (who.same(Ident.of(x))) return true;
-        return false;
+        for (Nuvio.Item x : own(c)) if (who.same(Ident.of(x))) return true;
+        return OneList.has(c, it);
     }
 
     /** The same title (see {@link Ident#same}). */
@@ -133,8 +157,12 @@ final class Watchlist {
         NOT_SAVED,
         /** Another profile is on now, or a backup was restored, since the press: nothing changed anywhere. */
         PROFILE_CHANGED,
+        /** There are {@link #MAX} already: nothing was saved, and nothing went for it (1.10; the oldest did before). */
+        FULL,
         /** Nothing to save (no title), or it couldn't be written. */
-        FAILED
+        FAILED,
+        /** It's in Nuvio too ({@link OneList}), and Nuvio didn't answer: it's still there, and here. */
+        NO_ANSWER
     }
 
     /** Told on the main thread how a change ended. */
@@ -231,6 +259,12 @@ final class Watchlist {
         List<Nuvio.Item> load();
 
         void save(List<Nuvio.Item> list);
+
+        /** Whether it may hold more than {@link #MAX}. */
+        default boolean more() { return false; }
+
+        /** Whether it's removed somewhere else first, off this thread: then {@code end} is told how that went. */
+        default boolean elsewhere(Nuvio.Item it, java.util.function.Consumer<Result> end) { return false; }
     }
 
     /** Fills in a copy from an add-on list before it's saved (its TMDB id and pictures); may take a while. */
@@ -317,12 +351,16 @@ final class Watchlist {
             }
             if (pending.join(false, it, asked, done)) return;
             final Ident who = Ident.of(it);
+            final Nuvio.Item pressed = forSave(it);
             final Pending.Op op = pending.begin(false, it, asked, done);
             try {
                 writer.execute(() -> {
                     Result r;
                     try {
-                        r = commitRemove(lock, store, who, asked.rev, asked.id);
+                        synchronized (lock) { // nothing is sent to Nuvio between the two
+                            if (ForYou.sameProfile(asked.rev, asked.id, store.profileRevision(), store.profileId()) && store.elsewhere(pressed, end -> tell(op, end))) return;
+                            r = commitRemove(lock, store, who, asked.rev, asked.id);
+                        }
                     } catch (Throwable e) {
                         r = Result.FAILED;
                     }
@@ -370,12 +408,19 @@ final class Watchlist {
      * be null) is told how it ended, on the main thread. "Saved" only once it's written: see {@link #state}.
      */
     static void add(Context c, Nuvio.Item it, Done done) {
-        changes(c).add(it, profileNow(c), done);
+        changes(c).add(it, profileNow(c), r -> {
+            if (r == Result.SAVED) OneList.look(c.getApplicationContext(), true);
+            if (r == Result.FULL) Say.show(c, Tr.s(R.string.wl_full, MAX), android.widget.Toast.LENGTH_LONG);
+            if (done != null) done.done(r);
+        });
     }
 
     /** Removes a title from the Watchlist of the profile on now (see {@link Changes#remove}); main thread. */
     static void remove(Context c, Nuvio.Item it, Done done) {
-        changes(c).remove(it, profileNow(c), done);
+        changes(c).remove(it, profileNow(c), r -> {
+            if (r == Result.NO_ANSWER) Say.show(c, NuvioConnect.status(c) == NuvioConnect.SIGN_IN ? Tr.s(R.string.nc_one_again) : Tr.s(R.string.nc_one_stays), android.widget.Toast.LENGTH_LONG);
+            if (done != null) done.done(r);
+        });
     }
 
     /**
@@ -409,13 +454,20 @@ final class Watchlist {
         return new Store() {
             @Override public int profileRevision() { return Profiles.revision(app); }
             @Override public String profileId() { return Profiles.activeId(app); }
-            @Override public List<Nuvio.Item> load() { return Watchlist.load(app); }
+            @Override public List<Nuvio.Item> load() { return own(app); }
             @Override public void save(List<Nuvio.Item> list) { Watchlist.save(app, list); }
+            @Override public boolean more() { return OneList.on(app, Profiles.activeId(app)); }
+            @Override public boolean elsewhere(Nuvio.Item it, java.util.function.Consumer<Result> end) { return OneList.remove(app, it, end); }
         };
     }
 
-    /** Most titles kept in a Watchlist. */
-    static final int MAX = 40;
+    /**
+     * Most titles in a Watchlist. No title ever goes for it: the next one isn't saved ({@link Result#FULL}). In one list with
+     * Nuvio ({@link OneList}) it's how many you see: what you save goes on, and stays yours when that ends.
+     */
+    static final int MAX = 300;
+    /** This many of them are on Home, the newest ones ({@link #newest}). */
+    static final int ON_HOME = 40;
 
     /**
      * The step that saves, in one go while holding {@code lock} (see {@link Changes}): still the profile it was
@@ -429,8 +481,8 @@ final class Watchlist {
             List<Nuvio.Item> list = s.load();
             Ident who = Ident.of(copy);
             for (Nuvio.Item x : list) if (who.same(Ident.of(x))) return Result.ALREADY_SAVED;
+            if (list.size() >= MAX && !s.more()) return Result.FULL;
             list.add(0, copy);
-            while (list.size() > MAX) list.remove(list.size() - 1);
             s.save(list);
             return Result.SAVED;
         }
@@ -495,6 +547,7 @@ final class Watchlist {
         x.matchId = it.matchId;
         x.matchType = it.matchType;
         x.guessed = it.guessed;
+        x.byName = it.byName;
         x.type = it.type;
         x.imdbId = it.imdbId;
         x.title = it.title;
@@ -517,7 +570,7 @@ final class Watchlist {
      * add-on user's own key or settings (rating posters, an add-on's own poster links), and the Watchlist goes
      * along in every backup.
      */
-    private static String keepArt(Nuvio.Item it, String url) {
+    static String keepArt(Nuvio.Item it, String url) {
         if (empty(url)) return null; // not TextUtils: the host checks save copies too
         return !it.addonArt || Addons.publicArt(url) ? url : null;
     }
@@ -531,28 +584,32 @@ final class Watchlist {
     static String write(List<Nuvio.Item> list) {
         try {
             JSONArray a = new JSONArray();
-            for (Nuvio.Item it : list) {
-                JSONObject o = new JSONObject();
-                o.put("id", it.doubtful() ? 0 : it.tmdbId > 0 ? it.tmdbId : it.matchId); // a saved id counts as sure later on
-                o.put("type", !TextUtils.isEmpty(it.type) ? it.type : ("tv".equals(it.matchType) ? "series" : "movie"));
-                if (!TextUtils.isEmpty(it.imdbId)) o.put("imdb", it.imdbId);
-                o.put("title", it.title);
-                if (!TextUtils.isEmpty(it.year)) o.put("year", it.year);
-                if (!TextUtils.isEmpty(it.rating)) o.put("rating", it.rating);
-                if (!TextUtils.isEmpty(it.genre)) o.put("genre", it.genre);
-                if (!TextUtils.isEmpty(it.desc)) o.put("desc", it.desc);
-                String poster = keepArt(it, it.poster), thumb = keepArt(it, it.thumb);
-                String tall = keepArt(it, it.posterTall), logo = keepArt(it, it.logo);
-                if (poster != null) o.put("poster", poster);
-                if (thumb != null) o.put("thumb", thumb);
-                if (tall != null) o.put("tall", tall);
-                if (logo != null) o.put("logo", logo);
-                a.put(o);
-            }
+            for (Nuvio.Item it : list) a.put(json(it));
             return a.toString();
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /** One title of it. */
+    static JSONObject json(Nuvio.Item it) throws org.json.JSONException {
+        JSONObject o = new JSONObject();
+        o.put("id", it.doubtful() ? 0 : it.tmdbId > 0 ? it.tmdbId : it.matchId); // a saved id counts as sure later on
+        if (it.byName || it.guess() && !it.doubtful()) o.put("guess", 1); // but it isn't sent to an account (1.10)
+        o.put("type", !TextUtils.isEmpty(it.type) ? it.type : ("tv".equals(it.matchType) ? "series" : "movie"));
+        if (!TextUtils.isEmpty(it.imdbId)) o.put("imdb", it.imdbId);
+        o.put("title", it.title);
+        if (!TextUtils.isEmpty(it.year)) o.put("year", it.year);
+        if (!TextUtils.isEmpty(it.rating)) o.put("rating", it.rating);
+        if (!TextUtils.isEmpty(it.genre)) o.put("genre", it.genre);
+        if (!TextUtils.isEmpty(it.desc)) o.put("desc", it.desc);
+        String poster = keepArt(it, it.poster), thumb = keepArt(it, it.thumb);
+        String tall = keepArt(it, it.posterTall), logo = keepArt(it, it.logo);
+        if (poster != null) o.put("poster", poster);
+        if (thumb != null) o.put("thumb", thumb);
+        if (tall != null) o.put("tall", tall);
+        if (logo != null) o.put("logo", logo);
+        return o;
     }
 
     /** TextUtils.isEmpty, also on the host JVM (the checks compare titles with {@link #same}). */

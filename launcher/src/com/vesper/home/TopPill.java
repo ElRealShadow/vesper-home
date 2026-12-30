@@ -66,4 +66,17 @@ final class TopPill {
     static boolean dateFits(int barInner, int leftWithout, int dateW, int right, int gap) {
         return dateW > 0 && leftWithout + dateW + right + gap <= barInner;
     }
+
+    /** dp: what a film's title gets at least beside the bar (Classic with four rows, 1.10), and its clear gap to the clock. */
+    static final float TITLE_MIN = 360, TITLE_GAP = 24;
+
+    /** Whether the title fits beside the bar: next to all that's in it but the song and the date ({@code bare}), which give way. */
+    static boolean titleFits(int barInner, int bare, int least, int gap) {
+        return bare + gap + least <= barInner;
+    }
+
+    /** px: the title's widest beside the bar as it is now ({@code bar}); the song and the date are about to give way for less than {@code least}. */
+    static int titleRoom(int barInner, int bar, int least, int gap) {
+        return Math.max(least, barInner - bar - gap);
+    }
 }

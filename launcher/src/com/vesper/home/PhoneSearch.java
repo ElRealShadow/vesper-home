@@ -13,7 +13,7 @@ import java.util.Map;
  * is up nothing of the setup answers: no keys, backup, photos or apps, whatever is asked. It has no Context, so it
  * couldn't. Runs while Search is open (SearchSheet). Plain Java, so the checks can ask it everything.
  */
-final class PhoneSearch {
+final class PhoneSearch implements PhoneSetup.Page {
     /** The TV's side. {@link #typed} and {@link #open} come in the order of asking, off the main thread. */
     interface Tv {
         /** The newest text, for the TV's own search field. */
@@ -30,7 +30,7 @@ final class PhoneSearch {
         boolean hasKey();
     }
 
-    private static final String HTML = "text/html; charset=utf-8";
+    static final String HTML = "text/html; charset=utf-8";
     static final int NOTHING = 0, PAGE = 1, FIND = 2, POSTER = 3, OPEN = 4;
     /** The longest text the TV takes, and the most a request may carry for it. */
     static final int MAX_TEXT = 100, MAX_BODY = 2048;
@@ -53,7 +53,7 @@ final class PhoneSearch {
     }
 
     /** Answers one request that had the right address. {@code body}: what came with it, null when it was too much. */
-    void answer(OutputStream out, String token, String method, String sub, String query, byte[] body) throws Exception {
+    @Override public void answer(OutputStream out, String token, String method, String sub, String query, byte[] body) throws Exception {
         int what = route(method, sub);
         if (what == NOTHING) {
             PhoneSetup.sendText(out, 404, HTML, expiredPage());
@@ -119,7 +119,7 @@ final class PhoneSearch {
         return b.append("]}").toString();
     }
 
-    private static final String LOOK = "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+    static final String LOOK = "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
             + "<title>Vesper Home</title><style>"
             + ":root{color-scheme:dark}body{margin:0;background:#0b0f18;color:#f3f5fa;font-family:-apple-system,BlinkMacSystemFont,sans-serif;padding:20px 16px 48px}"
             + ".wrap{max-width:520px;margin:0 auto}h1{font-size:22px;margin:0 0 4px}p{color:#9ca5b8;font-size:14px;line-height:1.5;margin:0 0 16px}"
@@ -156,6 +156,8 @@ final class PhoneSearch {
                 + "q.addEventListener('keydown',function(e){if(e.key==='Enter'){find();q.blur()}});"
                 + "</script></body></html>";
     }
+
+    @Override public String closed() { return expiredPage(); }
 
     /** Search has closed since, or the address is from another time. */
     static String expiredPage() {

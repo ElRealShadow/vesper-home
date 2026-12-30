@@ -15,6 +15,8 @@ import java.util.Map;
  * <p>And which normal pictures have text on them (1.9.3): TMDB gives those a language. Then its best picture without
  * one comes instead ({@link #clean}), the same in the Spotlight, Ambient, the screensaver and Details. The marks come
  * from TMDB's users, so a picture with text can still slip through.
+ *
+ * <p>And one of its other pictures when that leaves more room for the words ({@link Room}), from the next time it comes up.
  */
 final class FilmPictures {
     /** Pictures a film can have in Ambient: its normal one and one alternate. */
@@ -82,6 +84,52 @@ final class FilmPictures {
     static boolean hasText(List<Backdrop> all, String file, boolean still) {
         for (Backdrop b : all) if (b != null && file.equals(b.file)) return b.lang != null && !b.lang.isEmpty();
         return !still;
+    }
+
+    /** One at a time and behind everything else: on a slow line these small pictures would hold up Details and Search. */
+    static final java.util.concurrent.ExecutorService ROOM = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "vesper-room");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        return t;
+    });
+
+    /**
+     * After {@link #learn}: whether another picture leaves more room for the words. Small copies of three at most, so on a
+     * thread of its own; what's on the wall meanwhile stays, and the answer counts from the next time. An episode's own
+     * picture isn't in TMDB's list of the series, and stays.
+     */
+    static void room(Context c, String normal, List<Backdrop> all) {
+        String file = tmdbFile(normal), clean = file == null ? null : CLEAN.get(file);
+        if (clean == null) return; // nothing learned about it
+        String now = clean.isEmpty() ? file : clean;
+        if (!listed(all, now)) return;
+        List<String> files = Room.files(all, now);
+        if (files.size() < 2) return;
+        List<Room.Look> looks = new java.util.ArrayList<>();
+        for (String f : files) {
+            looks.add(look(c, "https://image.tmdb.org/t/p/w300" + f));
+            if (Room.stays(looks.get(0))) return;
+        }
+        int best = Room.choose(looks);
+        if (best > 0) CLEAN.put(file, files.get(best));
+    }
+
+    static boolean listed(List<Backdrop> all, String file) {
+        for (Backdrop b : all) if (b != null && file.equals(b.file)) return true;
+        return false;
+    }
+
+    /** Null: it can't be had now. Not through the pictures in memory: those are for what's on the screen. */
+    private static Room.Look look(Context c, String uri) {
+        byte[] bytes = Img.bytes(c, uri);
+        android.graphics.Bitmap b = bytes == null ? null : android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+        if (b == null) return null;
+        int w = b.getWidth(), h = b.getHeight();
+        int[] argb = new int[w * h];
+        b.getPixels(argb, 0, w, 0, 0, w, h);
+        b.recycle();
+        return w < Room.W || h < Room.H ? null : Room.look(argb, w, h);
     }
 
     /** One of TMDB's backdrops of a title, as its /images answer lists it. */
@@ -163,11 +211,25 @@ final class FilmPictures {
      */
     void load(final Context app, final Nuvio.Item it, String picture, final String size, final int reqW,
               final Object owner, final Object target, final Img.Cb cb) {
+        load(app, it, picture, size, reqW, owner, target, null, cb);
+    }
+
+    /** {@code again}: the very picture it had when you saw it, when you go back to it ({@link #came}); its normal one if that can't be had. */
+    void load(final Context app, final Nuvio.Item it, String picture, final String size, final int reqW,
+              final Object owner, final Object target, final String again, final Img.Cb cb) {
         stop();
         lastTarget = target;
         final int g = gen;
+        if (again != null) {
+            get(app, again, reqW, owner, target, bm -> {
+                if (g != gen) return;
+                if (bm != null) cb.done(bm);
+                else turn(app, it, picture, size, reqW, owner, target, g, true, cb);
+            });
+            return;
+        }
         if (looking || known(picture) || it == null || it.tmdbPath() == null || android.text.TextUtils.isEmpty(Streaming.tmdbKey(app))) {
-            turn(app, it, picture, size, reqW, owner, target, g, cb);
+            turn(app, it, picture, size, reqW, owner, target, g, false, cb);
             return;
         }
         final boolean[] gone = {false};
@@ -175,7 +237,7 @@ final class FilmPictures {
             if (gone[0] || g != gen) return;
             gone[0] = true;
             dropPlain();
-            turn(app, it, picture, size, reqW, owner, target, g, cb);
+            turn(app, it, picture, size, reqW, owner, target, g, false, cb);
         };
         plainLater = go;
         U.MAIN.postDelayed(go, CLEAN_WAIT_MS);
@@ -192,9 +254,22 @@ final class FilmPictures {
         });
     }
 
+    /** The address of the picture that came last. */
+    private String came;
+
+    /** Asked in the answer itself: which picture that is. */
+    String came() { return came; }
+
+    private void get(Context app, final String uri, int reqW, Object owner, Object target, final Img.Cb cb) {
+        Img.load(app, uri, reqW, Img.Lane.HERO, owner, target, bm -> {
+            came = uri;
+            cb.done(bm);
+        });
+    }
+
     /** The turn itself, once it's known (or late) whether the normal picture has text. */
     private void turn(final Context app, final Nuvio.Item it, final String picture, final String size, final int reqW,
-              final Object owner, final Object target, final int g, final Img.Cb cb) {
+              final Object owner, final Object target, final int g, final boolean again, final Img.Cb cb) {
         final String clean = clean(picture);
         final String normal = Img.sized(clean == null ? picture : clean, size);
         // every answer of this turn, the normal picture's too, only while it's still the newest turn
@@ -205,16 +280,16 @@ final class FilmPictures {
         final Img.Cb last = own == null || own.equals(Img.sized(picture, size)) ? mine : bm -> {
             if (g != gen) return;
             if (bm != null) mine.done(bm);
-            else Img.load(app, own, reqW, Img.Lane.HERO, owner, target, mine);
+            else get(app, own, reqW, owner, target, mine);
         };
         // the one without text doesn't load: the normal one after all
         final Img.Cb first = clean == null ? last : bm -> {
             if (g != gen) return;
             if (bm != null) mine.done(bm);
-            else Img.load(app, Img.sized(picture, size), reqW, Img.Lane.HERO, owner, target, last);
+            else get(app, Img.sized(picture, size), reqW, owner, target, last);
         };
-        if (looking || it == null || it.tmdbPath() == null || !alternateTurn(times(it)) || android.text.TextUtils.isEmpty(Streaming.tmdbKey(app))) {
-            Img.load(app, normal, reqW, Img.Lane.HERO, owner, target, first);
+        if (again || looking || it == null || it.tmdbPath() == null || !alternateTurn(times(it)) || android.text.TextUtils.isEmpty(Streaming.tmdbKey(app))) {
+            get(app, normal, reqW, owner, target, first);
             return;
         }
         final String film = HomeActivity.trendKey(it);
@@ -223,7 +298,7 @@ final class FilmPictures {
             if (settled[0] || g != gen) return;
             settled[0] = true;
             dropPlain();
-            Img.load(app, normal, reqW, Img.Lane.HERO, owner, target, first);
+            get(app, normal, reqW, owner, target, first);
         };
         plainLater = plain;
         U.MAIN.postDelayed(plain, ALT_WAIT_MS);
@@ -253,7 +328,7 @@ final class FilmPictures {
     /** The alternate at the turn's size into {@code cb}; missing or late: {@code plain}, the normal picture. */
     private void alternate(Context app, String alt, String size, int reqW, Object owner, Object target, final int g,
                            final boolean[] settled, final Runnable plain, final Img.Cb cb) {
-        Img.load(app, Img.sized(alt, size), reqW, Img.Lane.HERO, owner, target, bm -> {
+        get(app, Img.sized(alt, size), reqW, owner, target, bm -> {
             if (settled[0] || g != gen) return;
             if (bm == null) { plain.run(); return; }
             settled[0] = true;

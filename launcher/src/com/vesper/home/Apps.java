@@ -139,6 +139,17 @@ final class Apps {
         }
     }
 
+    /**
+     * The apps on a USB drive went away with it, or are there again. After a restart the drive can come later than Home, and
+     * an app on it stayed away until Vesper itself started again (seen on a pretend Android TV 14). Nothing else tells:
+     * these name no app in their address, and Android's count of changes leaves them out.
+     */
+    static android.content.IntentFilter onDrive() {
+        android.content.IntentFilter f = new android.content.IntentFilter(android.content.Intent.ACTION_EXTERNAL_APPLICATIONS_AVAILABLE);
+        f.addAction(android.content.Intent.ACTION_EXTERNAL_APPLICATIONS_UNAVAILABLE);
+        return f;
+    }
+
     /** Whether an app was added, removed or updated since the count {@code seen}: true when it can't be told (look again). */
     static boolean changedSince(Context c, int seen) {
         return changedSince(seen, changeLog(c));
@@ -165,6 +176,12 @@ final class Apps {
             String pkg = s.trim();
             if (!pkg.isEmpty() && !known.contains(pkg) && installed.test(pkg)) return true; // read as dockPkgs reads it
         }
+        return false;
+    }
+
+    /** The other way round: an app of the dock as it's shown that isn't on the TV now. Its USB drive went while Home was away, say; nothing told. */
+    static boolean namesGone(List<String> shown, java.util.function.Predicate<String> installed) {
+        for (String p : shown) if (!installed.test(p)) return true;
         return false;
     }
 
@@ -445,6 +462,19 @@ final class Apps {
         }
     }
 
+    /**
+     * Every app Vesper opens starts here. A Nuvio app someone else opened last starts fresh, so it asks who's watching
+     * (1.10); not where Vesper only brings you back into your app ({@link HomeButtonService}): that would close your film.
+     */
+    private static void go(Context c, Intent i, Bundle grow) {
+        String nuvio = LastLists.nuvioIn(i);
+        if (nuvio != null && LastLists.fresh(c, nuvio)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        if (grow != null) c.startActivity(i, grow);
+        else c.startActivity(i);
+        if (nuvio != null) LastLists.openedBy(c, nuvio);
+        NuvioConnect.opening(c, LastLists.appIn(i));
+    }
+
     /** What makes a screen grow out of its tile (1.9.1), or null: no tile, Reduced motion, or the TV can't. */
     static Bundle grow(View tile, boolean reduced) {
         if (tile == null || reduced || tile.getWidth() <= 0 || tile.getHeight() <= 0) return null;
@@ -459,7 +489,7 @@ final class Apps {
     static void start(Context c, Intent i, Bundle grow) {
         if (grow != null) {
             try {
-                c.startActivity(i, grow);
+                go(c, i, grow);
                 return;
             } catch (ActivityNotFoundException e) {
                 throw e;
@@ -467,7 +497,7 @@ final class Apps {
                 // the growing, not the app: plainly below
             }
         }
-        c.startActivity(i);
+        go(c, i, null);
     }
 
     /**
@@ -540,7 +570,7 @@ final class Apps {
         if (li == null) return false;
         li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
-            c.startActivity(li);
+            go(c, li, null);
             noteLaunch(c, pkg);
             return true;
         } catch (ActivityNotFoundException e) {
@@ -578,7 +608,7 @@ final class Apps {
                 "com.amazon.tv.launcher.ui.MainSettingsActivity").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK))) return true;
         try {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | (ownPage(i.getAction()) ? Intent.FLAG_ACTIVITY_CLEAR_TASK : 0));
-            c.startActivity(i);
+            go(c, i, null);
             return true;
         } catch (Throwable t) {
             return false;

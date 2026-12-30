@@ -26,7 +26,7 @@ For Android TV, Google TV and NVIDIA Shield, and also [on Fire TV](#what-works-o
 
 <br>
 
-One title fills the screen and your apps sit in a small dock below it. Press **OK** on a film to read about it, then open it in [Nuvio](https://nuvio.tv), Stremio or [VesperTV](https://github.com/NoXqc/VesperTV) with your own sources. Your Nuvio collections can each have a shelf on Home. If your player shares progress, Continue watching picks up where you left off. Vesper hosts no video itself.
+One title fills the screen and your apps sit in a small dock below it. Press **OK** on a film to read about it, then open it in [Nuvio](https://nuvio.tv), Stremio or [VesperTV](https://github.com/NoXqc/VesperTV) with your own sources, or look for it in Jellyfin on your own server. Your Nuvio collections can each have a shelf on Home. If your player shares progress, Continue watching picks up where you left off. It can also come from your own account at Nuvio, Simkl or MDBList. Vesper hosts no video itself.
 
 You can try it as a normal app first, before you replace your TV's Home screen. The menus come in English, Dutch, French, German, Italian, Spanish, Portuguese (Brazil) and Polish.
 
@@ -41,7 +41,15 @@ You can try it as a normal app first, before you replace your TV's Home screen. 
 <br>
 
 <p align="center">
-  <img src="screenshots/v6-details.jpg" alt="Details page for Dune: Part Two showing cast, More from Dune and More like this" width="100%">
+  <img src="screenshots/v13-two-people.jpg" alt="The same TV twice: on the left Alex's Continue watching under a film with northern lights, on the right Sam's under a film with a low sun over the desert" width="100%">
+  <br>
+  <sub><b>Everyone has their own Continue watching.</b> With <a href="docs/features.md#nuvio-connect">Nuvio Connect</a> you link each Nuvio profile to a profile in Vesper, so you also see what you watched on your phone. The Watchlist can be the same in both.</sub>
+</p>
+
+<br>
+
+<p align="center">
+  <img src="screenshots/v13-film-page.jpg" alt="The page of GoodFellas: the film's picture, a few lines about it, Open, Watch Trailer and Saved, the cast and More like this" width="100%">
   <br>
   <sub><b>Press OK for its page.</b> Pick an actor or the director to see what else they made.</sub>
 </p>
@@ -64,8 +72,8 @@ You can try it as a normal app first, before you replace your TV's Home screen. 
 You need Android 8 or newer, or a Fire TV with Fire OS 7 or newer. The newest Fire TV sticks run Vega OS and can't install Vesper: the 4K Select, the 2026 Stick HD and the 2026 Stick 4K (3rd generation).
 
 1. On your TV, enter **`4975548`** in **Downloader by AFTVnews**, or get `VesperHome.apk` from [the latest release](https://github.com/KC900/vesper-home/releases/latest). If the TV blocks Downloader, allow it under **Install unknown apps** in the TV's settings.
-2. Open **Vesper Home** and pick **Set up Vesper**. Scan the QR code with a phone on the same Wi-Fi to add a free [TMDB API key](https://www.themoviedb.org/settings/api), or type it on the TV. Most of the film art needs it.
-3. When you like it, set Vesper as your **Default home app** and turn on **Vesper Home button** in the same checklist. On Android 13 and newer, first [unlock that button with your phone](docs/help-and-privacy.md#unlock-the-home-button-with-your-phone): the TV needs **Wireless debugging** and the same Wi-Fi as your phone. On a Fire TV, skip this step and open Vesper like any other app, or see [Fire TV with a computer](docs/help-and-privacy.md#fire-tv-with-a-computer) if you want the Home button too.
+2. Open **Vesper Home** and pick **Set up Vesper**. Scan the QR code with a phone on the same Wi-Fi to add a free [TMDB API key](https://www.themoviedb.org/settings/api), or type it on the TV. Most of the film art needs it. The rest comes one question at a time, and you can skip most of it.
+3. When you like it, let the Home button open Vesper: say **Yes** when the setup asks, or later under **Settings → Setup → Home button**. On Android 13 and newer [your phone shows how](docs/help-and-privacy.md#unlock-the-home-button-with-your-phone): the TV needs **Wireless debugging** and the same Wi-Fi as your phone. On a Fire TV, skip this step and open Vesper like any other app, or see [Fire TV with a computer](docs/help-and-privacy.md#fire-tv-with-a-computer) if you want the Home button too.
 
 To go back on a TV with Google's launcher, use **Settings → Device & remote → Uninstall Vesper**, so your old home screen comes back. On another Android TV, choose another home app first, then uninstall Vesper. On a Fire TV, uninstall it like any app. [More about going back](docs/help-and-privacy.md#updating-and-going-back).
 
@@ -75,6 +83,8 @@ To go back on a TV with Google's launcher, use **Settings → Device & remote �
 | | Android TV, Google TV, Shield | Fire TV |
 |---|---|---|
 | Film art, search, Live TV, profiles | Yes | Yes, as an app |
+| Your own list from Nuvio, Simkl or MDBList | Yes | From Nuvio: yes. Simkl and MDBList should work, but we haven't tried them with an account there yet |
+| What you're watching in Stremio | Yes, once you choose **Allow** | No, Stremio shares nothing there |
 | The Home button opens Vesper | Yes. [Android 13+ setup](docs/help-and-privacy.md#unlock-the-home-button-with-your-phone) | Only after [a setup with a computer](docs/help-and-privacy.md#fire-tv-with-a-computer) |
 | Remote buttons with a job | Yes, with **Vesper Home button** on | Only after [a setup with a computer](docs/help-and-privacy.md#fire-tv-with-a-computer) |
 | Ambient as the TV's screensaver | Yes. On Google TV, it [needs Network debugging or ADB](docs/features.md#ambient-sleep-timer-and-bedtime) | Only after [a setup with a computer](docs/help-and-privacy.md#vespers-ambient-as-its-screensaver), tried on one model. Without it, **Back** on Home can start Ambient |
@@ -87,6 +97,7 @@ To go back on a TV with Google's launcher, use **Settings → Device & remote �
 | <a id="live-tv-optional"></a><a id="live-tv-lists--look"></a><a id="make-it-yours"></a>Watch Live TV, or add a playlist or add-on | [Live TV](docs/features.md#live-tv-optional) |
 | Change the look, size or wallpaper | [Look and feel](docs/features.md#look-and-feel) |
 | <a id="what-you-get"></a>Set up Spotlight, Continue watching or the Watchlist | [Home](docs/features.md#home) |
+| Connect Nuvio, Stremio, Jellyfin, Simkl or MDBList | [Your apps](docs/features.md#your-apps) |
 | Put my Nuvio collections on Home | [Nuvio collections](docs/features.md#nuvio-collections) |
 | <a id="movie-night"></a><a id="discovery-playback--sleep-timer"></a>Choose a player | [Choose a player](docs/features.md#choose-a-player) |
 | <a id="with-vespertv"></a>Use it with VesperTV | [VesperTV](docs/features.md#vespertv) |

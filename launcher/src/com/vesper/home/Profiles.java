@@ -486,6 +486,12 @@ final class Profiles {
         return list(c).size() > 1;
     }
 
+    /** That person is still in Vesper. */
+    private static boolean here(Context c, String id) {
+        for (Profile p : list(c)) if (p.id.equals(id)) return true;
+        return false;
+    }
+
     /** False on a TV that never added a profile or turned them off: Vesper then stands in a default "Me". */
     static boolean hasProfiles(Context c) {
         return !TextUtils.isEmpty(U.prefs(c).getString(U.P_PROFILES, ""));
@@ -514,6 +520,7 @@ final class Profiles {
                 .remove(U.P_CW_OWNERS)
                 .putInt(U.P_PROFILE_REV, prefs.getInt(U.P_PROFILE_REV, 0) + 1)
                 .apply();
+        LastLists.clear(c);
         return true;
     }
 
@@ -569,6 +576,7 @@ final class Profiles {
         String currentId = Model.resolveActiveId(all, home.getString(U.P_PROFILE_ACTIVE, DEFAULT_ID));
         if (currentId.equals(targetId)) return false;
 
+        LastLists.leaving(c, currentId);
         swapping = true;
         try {
             // apply(), not commit(): both stores change in memory right away (and Home's listener runs inside this
@@ -630,6 +638,7 @@ final class Profiles {
         // An id can come back after a delete (p2 again): start it clean, whatever the old p2 left behind.
         profilePrefs(c, id).edit().clear().apply();
         AvatarArt.clearPhoto(c, id);
+        LastLists.forget(c, id);
         all.add(p);
         // The first profile added: the one there was becomes the active profile
         SharedPreferences prefs = U.prefs(c);
@@ -668,6 +677,7 @@ final class Profiles {
             SharedPreferences prefs = U.prefs(c);
             Map<String, CwOwners.Entry> owners = CwOwners.parse(prefs.getString(U.P_CW_OWNERS, ""));
             CwOwners.onProfileDeleted(owners, id);
+            LastLists.forget(c, id);
             prefs.edit()
                     .putString(U.P_CW_OWNERS, CwOwners.format(owners))
                     .putString(U.P_PROFILES, Model.format(all))
@@ -705,7 +715,7 @@ final class Profiles {
      * matches a Continue watching key and would only fill the table.
      */
     static synchronized void claimCwOnOpen(Context c, Nuvio.Item it) {
-        if (c == null || it == null || !it.watchNext || !isMultiProfile(c)) return;
+        if (c == null || it == null || !it.watchNext || it.account != null || !isMultiProfile(c)) return;
         String key = cwTitleKey(it);
         if (key.isEmpty()) return;
         SharedPreferences p = U.prefs(c);
@@ -714,22 +724,29 @@ final class Profiles {
         p.edit().putString(U.P_CW_OWNERS, CwOwners.format(map)).apply();
     }
 
-    /** Filters Continue watching for the active profile and auto-assigns brand-new items to them. */
-    static synchronized void filterCwForActive(Context c, List<Nuvio.Item> items) {
-        if (c == null || items == null) return;
+    /** New titles in Continue watching ({@code items}, as the TV has them) go to the active profile. Returns whose they all are. */
+    static synchronized Map<String, CwOwners.Entry> assignNew(Context c, List<Nuvio.Item> items) {
         SharedPreferences p = U.prefs(c);
-        boolean multi = isMultiProfile(c);
-        String active = activeId(c);
-        List<String> keys = new ArrayList<>(items.size());
-        for (Nuvio.Item it : items) {
-            String k = cwTitleKey(it);
-            if (!k.isEmpty()) keys.add(k);
-        }
         Set<String> savedSeen = p.getStringSet(U.P_CW_SEEN, Collections.emptySet());
         Set<String> seen = new HashSet<>(savedSeen);
         Map<String, CwOwners.Entry> owners = CwOwners.parse(p.getString(U.P_CW_OWNERS, ""));
-        boolean ownersChanged = CwOwners.autoAssignNew(owners, seen, keys, active, multi, System.currentTimeMillis());
-        CwOwners.capSeen(seen, keys);
+        List<String> keys = new ArrayList<>(items.size()), arrived = new ArrayList<>();
+        boolean ownersChanged = false;
+        for (Nuvio.Item it : items) {
+            String k = cwTitleKey(it);
+            if (k.isEmpty()) continue;
+            // first seen with someone else on, a moment ago: theirs (1.10). Not on the very first look: that gives nothing away
+            if (!it.arrived && !savedSeen.isEmpty() && it.by != null && !it.by.equals(activeId(c)) && here(c, it.by))
+                ownersChanged |= CwOwners.autoAssignNew(owners, seen, Collections.singletonList(k), it.by, isMultiProfile(c), System.currentTimeMillis());
+            (it.arrived ? arrived : keys).add(k);
+        }
+        ownersChanged |= CwOwners.autoAssignNew(owners, seen, keys, activeId(c), isMultiProfile(c), System.currentTimeMillis());
+        seen.addAll(arrived); // a whole list that came at once is everyone's: after the line above, which gives nothing away on the very first look (1.10)
+        if (seen.size() > CwOwners.MAX_SEEN) {
+            keys.addAll(arrived);
+            keys.addAll(LastLists.keys(c)); // someone's, only not on the TV just now
+            CwOwners.capSeen(seen, keys);
+        }
         boolean seenChanged = !seen.equals(savedSeen);
         if (ownersChanged || seenChanged) {
             SharedPreferences.Editor ed = p.edit();
@@ -737,10 +754,16 @@ final class Profiles {
             if (seenChanged) ed.putStringSet(U.P_CW_SEEN, seen);
             ed.apply();
         }
-        if (!multi) return;
+        return owners;
+    }
+
+    /** Leaves in Continue watching what the active profile sees. */
+    static synchronized void filterCwForActive(Context c, List<Nuvio.Item> items) {
+        if (c == null || items == null || !isMultiProfile(c)) return;
+        String active = activeId(c);
+        Map<String, CwOwners.Entry> owners = CwOwners.parse(U.prefs(c).getString(U.P_CW_OWNERS, ""));
         for (int i = items.size() - 1; i >= 0; i--) {
-            String k = cwTitleKey(items.get(i));
-            if (!CwOwners.isVisibleFor(owners, k, active)) items.remove(i);
+            if (items.get(i).account == null && !CwOwners.isVisibleFor(owners, cwTitleKey(items.get(i)), active)) items.remove(i); // the account knows whose it is
         }
     }
 
@@ -752,6 +775,7 @@ final class Profiles {
         Map<String, CwOwners.Entry> map = CwOwners.parse(p.getString(U.P_CW_OWNERS, ""));
         CwOwners.markNotMine(map, key, activeId(c), System.currentTimeMillis());
         p.edit().putString(U.P_CW_OWNERS, CwOwners.format(map)).apply();
+        LastLists.drop(c, it);
     }
 
     static synchronized void assignCwTo(Context c, Nuvio.Item it, String targetProfileId) {
@@ -762,6 +786,7 @@ final class Profiles {
         Map<String, CwOwners.Entry> map = CwOwners.parse(p.getString(U.P_CW_OWNERS, ""));
         CwOwners.assignTo(map, key, targetProfileId, System.currentTimeMillis());
         p.edit().putString(U.P_CW_OWNERS, CwOwners.format(map)).apply();
+        LastLists.give(c, it, targetProfileId);
     }
 
     static synchronized void shareCwForAll(Context c, Nuvio.Item it) {
@@ -772,5 +797,6 @@ final class Profiles {
         Map<String, CwOwners.Entry> map = CwOwners.parse(p.getString(U.P_CW_OWNERS, ""));
         CwOwners.shareForAll(map, key, System.currentTimeMillis());
         p.edit().putString(U.P_CW_OWNERS, CwOwners.format(map)).apply();
+        LastLists.give(c, it, null);
     }
 }

@@ -11,6 +11,13 @@ final class Tone {
 
     /** Where the hero's title, overview and buttons sit: left, top, right, bottom as parts of the picture. */
     static final float[] HERO = {0f, 0.40f, 0.66f, 0.94f};
+    /** Where they sit over Classic's four rows, beside the bar (1.10); at Compact they're a little lower. */
+    static final float[] HIGH = {0f, 0.06f, 0.52f, 0.38f};
+    /** A service's page: its title block and the name of its first row; and See all's one line, across the screen. */
+    static final float[] PAGE = {0f, 0.18f, 0.60f, 0.52f};
+    /** See all's one line, from its top to its bottom; and how dark (0 to 255) it is behind it on a white picture. */
+    static final float LINE_FROM = 0.08f, LINE_TO = 0.20f;
+    static final int LINE_SHADE = 0xB4;
     /** The top bar: clock, weather and buttons. */
     static final float[] TOP = {0f, 0f, 1f, 0.14f};
     /** The size of the copy Home samples (16:9). */
@@ -53,11 +60,12 @@ final class Tone {
 
     /** The extra scrims: behind the hero's text and behind the top bar, each 0 (none) to 1 (full). */
     static final class Levels {
-        final float hero, top;
+        final float hero, top, high;
 
-        Levels(float hero, float top) {
+        Levels(float hero, float top, float high) {
             this.hero = hero;
             this.top = top;
+            this.high = high;
         }
 
         @Override public String toString() {
@@ -65,16 +73,43 @@ final class Tone {
         }
     }
 
-    static final Levels NONE = new Levels(0f, 0f);
+    static final Levels NONE = new Levels(0f, 0f, 0f);
 
-    /** The scrims for a backdrop whose hero area is {@code hero} bright and whose top band is {@code top} bright. */
-    static Levels levels(float hero, float top) {
-        return new Levels(ramp(0.45f, 0.75f, hero), ramp(0.50f, 0.85f, top));
+    /** The scrims for a backdrop whose hero area is {@code hero} bright, whose top band is {@code top} and whose top left is {@code high} bright. */
+    static Levels levels(float hero, float top, float high) {
+        return new Levels(ramp(0.45f, 0.75f, hero), ramp(0.50f, 0.85f, top), ramp(0.45f, 0.75f, high));
+    }
+
+    /** The extra shade a service's page needs behind its text, 0 to 1: as much as Home's title gets. */
+    static float page(int[] argb, int w, int h) { return ramp(0.45f, 0.75f, luma(argb, w, h, PAGE)); }
+
+    /**
+     * The same for See all's one line, whose words run to {@code to} (0 to 1 of the screen): what the brightest part behind them
+     * needs, with the dark there is at the left already ({@link Shade#left}). It starts earlier than Home's: at the right there's none.
+     */
+    static float line(int[] argb, int w, int h, float to) {
+        float most = 0f;
+        for (int i = 0; i < 6; i++) {
+            float end = to * (i + 1) / 6;
+            most = Math.max(most, luma(argb, w, h, new float[] {to * i / 6, LINE_FROM, end, LINE_TO}) * (1f - Shade.left(end)));
+        }
+        return ramp(0.32f, 0.64f, most);
+    }
+
+    /** That shade itself, over the whole width, from the top (0) to its end (1): even as far as the line goes, which is half of it, then softly nothing. */
+    static int lineShade(float v) {
+        return Math.round(LINE_SHADE * (1f - ramp(0.5f, 1f, v)));
+    }
+
+    static int[] linePixels(int h, int rgb) {
+        int[] px = new int[h];
+        for (int y = 0; y < h; y++) px[y] = lineShade((y + 0.5f) / h) << 24 | rgb & 0xFFFFFF;
+        return px;
     }
 
     /** From the pixels of the sampled copy. */
     static Levels of(int[] argb, int w, int h) {
-        return levels(luma(argb, w, h, HERO), luma(argb, w, h, TOP));
+        return levels(luma(argb, w, h, HERO), luma(argb, w, h, TOP), luma(argb, w, h, HIGH));
     }
 
     /*
@@ -85,6 +120,8 @@ final class Tone {
      * text sits, then a smooth fade to nothing at the top (over a taller box) and at the right.
      */
     static final int SCRIM_W_DP = 660, SCRIM_H_DP = 440, SCRIM_OLD_H_DP = 340;
+    /** The same shade drawn taller than the screen (540), so it's still dark behind a title beside the bar (1.10). */
+    static final int SCRIM_HIGH_DP = 640;
     /** The baked picture: small, since it's soft enough to stretch over the box. */
     static final int SCRIM_PX_W = 132, SCRIM_PX_H = 88;
 
@@ -183,6 +220,74 @@ final class Tone {
         int[] px = new int[w * h];
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) px[y * w + x] = fadeAlpha((x + 0.5f) / w, (y + 0.5f) / h, right) << 24;
+        }
+        return px;
+    }
+
+    // ------------------------------------------------------------------ a film's page: its own picture (after 1.10)
+
+    /** How strongly the picture shows on the right of the page. */
+    static final float FILM_ART = 0.88f;
+    /** The shade is baked once, this small, and stretched over the page. */
+    static final int FILM_PX_W = 120, FILM_PX_H = 68, FILM_RGB = 0x0A0D14;
+
+    /**
+     * The shade over it, 0 to 1, at {@code u} (0 the page's left, 1 its right) and {@code v} (0 its top, 1 its bottom):
+     * dark behind the text on the left and behind the rows at the bottom, almost gone at the right.
+     */
+    static float filmShade(float u, float v) {
+        float side = 0.92f - 0.88f * ramp(0.42f, 0.95f, u), low = 0.94f * ramp(0.50f, 0.68f, v);
+        return 1f - (1f - side) * (1f - low);
+    }
+
+    /** The baked shade, top row first. */
+    static int[] filmPixels(int w, int h) {
+        int[] px = new int[w * h];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) px[y * w + x] = Math.round(255f * filmShade((x + 0.5f) / w, (y + 0.5f) / h)) << 24 | FILM_RGB;
+        }
+        return px;
+    }
+
+    // ------------------------------------------------------------------ the TV guide: soft colours behind it (after 1.10)
+
+    /** The guide's own dark, and the size its light is baked at. */
+    static final int GUIDE_RGB = 0x07080B, GUIDE_PX_W = 96, GUIDE_PX_H = 54;
+    /** White keeps this much contrast on it, so the smallest grey words still read, whatever the colour. */
+    static final float GUIDE_WHITE = 14.2f;
+
+    /** {@code by} of one colour and {@code by2} of another over the guide's dark. */
+    private static int lit(int rgb, float by, int rgb2, float by2) {
+        int c = 0;
+        for (int shift = 16; shift >= 0; shift -= 8) {
+            c = c << 8 | Math.min(255, Math.round((GUIDE_RGB >> shift & 0xFF) + by * (rgb >> shift & 0xFF) + by2 * (rgb2 >> shift & 0xFF)));
+        }
+        return c;
+    }
+
+    /** How much of a colour the guide gets: a yellow less than a blue, so each is as gentle. */
+    static float gentle(int rgb) {
+        float by = 0.34f;
+        while (by > 0.02f && Light.whiteOn(lit(rgb, by, 0, 0f)) < GUIDE_WHITE) by -= 0.01f;
+        return by;
+    }
+
+    /** A round light around {@code x}, {@code y}, gone at {@code w}, {@code h} from there. */
+    private static float glow(float u, float v, float x, float y, float w, float h) {
+        double far = Math.hypot((u - x) / w, (v - y) / h);
+        return far >= 1 ? 0f : 1f - ramp(0f, 1f, (float) far);
+    }
+
+    /** The picture behind the guide, top row first: the channel's colour from the top left, the theme's lower in the middle, and nothing at the bottom, where the rows fade out. */
+    static int[] guidePixels(int rgb, int theme, int w, int h) {
+        float by = gentle(rgb), by2 = gentle(theme) * 0.45f;
+        int[] px = new int[w * h];
+        for (int y = 0; y < h; y++) {
+            float v = (y + 0.5f) / h;
+            for (int x = 0; x < w; x++) {
+                float u = (x + 0.5f) / w;
+                px[y * w + x] = 0xFF000000 | lit(rgb, by * glow(u, v, 0.22f, 0.04f, 0.85f, 0.88f), theme, by2 * glow(u, v, 0.52f, 0.58f, 0.60f, 0.36f));
+            }
         }
         return px;
     }

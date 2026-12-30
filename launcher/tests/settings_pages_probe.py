@@ -58,12 +58,17 @@ class Context {
     int checkSelfPermission(String p) { return mine.contains(p) ? 0 : -1; }
     static final int MODE_PRIVATE = 0;
     Context getSharedPreferences(String n, int m) { return this; } Context edit() { return this; } Context putBoolean(String k, boolean b) { return this; } void apply() {}
+    void startActivity(Intent i, Bundle grow) { startActivity(i); }
     void startActivity(Intent i) {
         tried.add(i);
         if (!has.contains(i.name != null ? i.name : i.action)) throw new RuntimeException("no such page, or not for Vesper");
         opened = i;
     }
 }
+class Bundle {}
+class Events { static class What { static final Object TV_HOME = null, IN_FRONT = null, LEFT = null, OTHER_APP = null; } static void note(Object c, Object what) {} }
+class LastLists { static String nuvioIn(Intent i) { return null; } static boolean fresh(Context c, String n) { return false; } static void openedBy(Context c, String n) {} static String appIn(Intent i) { return null; } } // Nuvio, 1.10: last_lists_probe
+class NuvioConnect { static void opening(Context c, String app) {} } // back from the player: nuvio_connect_probe
 class Apps {
     static final String ADD_ACCESSORY = "@ACCESSORY@";
     static final List<String> noted = new ArrayList<>(); // for the recent apps (1.9.4)
@@ -99,6 +104,7 @@ class Service extends Context {
 
     static final String FILM = "com.netflix.ninja", VESPER = "com.vesper.home";
     void window(String pkg, String cls) { onAccessibilityEvent(new AccessibilityEvent(pkg, cls)); }
+    static Object live = "on";
     void film() { SystemClock.now += 60000; noteHomeInFront(this, false); window(FILM, FILM + ".MainActivity"); }
     void amazon(long after) { SystemClock.now += after; window(FireHome.LAUNCHER, FireHome.LAUNCHER + ".ui.HomeActivity_vNext"); }
     void vesper(long after) { SystemClock.now += after; noteHomeInFront(this, true); window(VESPER, VESPER + ".HomeActivity"); }
@@ -230,7 +236,7 @@ public class Probe {
     }
 }
 """.replace("@ACCESSORY@", apps.split('ADD_ACCESSORY = "')[1].split('"')[0]).replace("@APPS@", "\n".join(
-    block(apps, s) for s in ("static boolean start(Context c, Intent i) {", "static boolean ownPage(", "static boolean mayOpen("))).replace("@SERVICE@", "\n".join(block(service, s) for s in (
+    block(apps, s) for s in ("static boolean start(Context c, Intent i) {", "private static void go(", "static boolean ownPage(", "static boolean mayOpen("))).replace("@SERVICE@", "\n".join(block(service, s) for s in (
     "private static final String[][] STOCK_HOME_SCREENS = {", "static boolean isStockHomeScreen(", "static void noteHomeInFront(",
     "public void onAccessibilityEvent(")).replace("}\nstatic boolean", "};\nstatic boolean").replace("android.util.Log", "Log"))
 

@@ -134,6 +134,7 @@ public class AmbientDream extends DreamService {
             clockBox.setGravity(Gravity.END);
             clock = V.text(this, "", 38, 300, V.TEXT);
             clock.setLetterSpacing(0.01f);
+            clock.setFontFeatureSettings(V.SAME_DIGITS);
             clock.setShadowLayer(V.dpf(14), 0, V.dpf(2), 0xB3000000);
             clockBox.addView(clock, U.llp(U.WRAP, U.WRAP)); // its own width, not the date's (1.9.0: see Home's Ambient)
             date = V.text(this, "", 11, 500, U.alpha(V.TEXT, 0.65f));

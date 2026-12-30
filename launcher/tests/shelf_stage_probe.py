@@ -84,7 +84,7 @@ methods = "\n\n".join(method(s) for s in [
     "    private void restoreSpotlightIfNeeded()", "    static boolean callOffComing(", "    private static boolean isTrendKey(Object key)", "    static int spotPlace(", "    static boolean dockAppTag(Object tag)",
     "    static int spotTurn(", "    private int spotPlaceNow()", "    private boolean spotCovered()", "    private void spotArm(boolean restart)",
     # 1.9.1: What's new and the way back from it
-    "    private void openWhatsNew()", "    private void backFromWhatsNew(View t)", "    private View returnTarget(", "    private void takePill()",
+    "    private void openWhatsNew(boolean offer)", "    private void backFromWhatsNew(View t)", "    private View returnTarget(", "    private void takePill()",
     "    private void armTrend(long delayMs)", "    private void disarmTrend()", "    static long trendLeft(", "    static final class Countdown",
 ])
 methods += "\n\n" + method("    private final Runnable trendTick = new Runnable() {") + ";"
@@ -296,7 +296,7 @@ public class HomeActivity {
     View findViewById(int id) { return id == 1 ? spotBtn : null; }
     boolean sheetOpen() { return sheet; }
     boolean noFilm; boolean spotReady() { return !noFilm; }
-    boolean setupCard, greeting; boolean needsSetup() { return false; } boolean greets() { return greeting; }
+    boolean setupCard, offCard, greeting; boolean needsSetup() { return false; } boolean greets() { return greeting; }
     String sideName(String side) { return ownShelves || side.equals(SIDE_MIX) || isCollection(side) ? "list " + side : "wl".equals(side) ? "Watchlist" : "For you"; }
     // each list on its own shelf (1.9.2): every list's titles, in order; what waits while you're in the row
     boolean ownShelves;
@@ -362,7 +362,7 @@ public class HomeActivity {
     boolean sleepShown() { return false; }
     void pillKey(int to) { throw new AssertionError("the pill's keys ran without a pill"); }
     void nudge(View v, boolean right) {}
-    void updateAtmospherePause() {}
+    void applyFyPendingOnLeave() {} void updateAtmospherePause() {}
     void syncHeroEyebrow(Object key) {}
     void syncDockHero() { heroSyncs++; }
     boolean liveHeroUp() { return false; } // no Live TV picture in these walks
@@ -375,13 +375,14 @@ public class HomeActivity {
     // ------------------------------------------------------------------ What's new (1.9.1): the card, as far as focus goes
     static class FrameLayout extends ViewGroup {}
     FrameLayout ui;
+    static class Tour { static final int[] STEPS = {}, ELSE = {}; }
     static class WhatsNew {
         interface Host { void answered(); void closed(boolean taken); default FrameLayout lineOn() { return null; } }
         static int marked;
         static void markSeen(HomeActivity h) { marked++; }
         static class Card {
             final Host told;
-            Card(HomeActivity h, ViewGroup host, boolean onHome, Host told) { this.told = told; }
+            Card(HomeActivity h, ViewGroup host, int[] steps, boolean onHome, Host told) { this.told = told; is(steps == (onHome ? Tour.STEPS : Tour.ELSE), "which steps"); }
             boolean isOpen() { return sheet; }
             void show() { sheet = true; menu.vis = View.VISIBLE; menu.requestFocus(); }
             /** As the real one: Home can take focus again, it's told, and only then the card goes. */
@@ -482,6 +483,7 @@ public class HomeActivity {
     }
 
     /** A menu over what has focus, as GlassMenu does it. */
+    boolean savedNews; void watchlistChanged() { throw new AssertionError("nothing waited"); } // 1.10
     void openMenu() { returnTo = focused; sheet = true; menu.vis = View.VISIBLE; menu.requestFocus(); menuChanged(); }
     /** It closes: the card it was opened from is asked to take focus back, whether it's still there or not; the menu itself fades out. */
     void closeMenu() {
@@ -1467,7 +1469,7 @@ public class HomeActivity {
         int x = hs == null ? 0 : hs.scrollX;
         boolean open = shelvesOpen;
         whatsNewChecked = false; WhatsNew.marked = 0;
-        openWhatsNew(); rest();
+        openWhatsNew(true); rest();
         is(focused == menu && sheet, what + ": the card has the highlight");
         is(!whatsNewChecked && WhatsNew.marked == 0, what + ": only shown, it may come back");
         if (!taken) { whatsNew.told.answered(); is(whatsNewChecked && WhatsNew.marked == 1, what + ": answered, no more offers"); }
@@ -1513,7 +1515,7 @@ public class HomeActivity {
             HomeActivity h = home();
             h.songCap = ((ViewGroup) search.parent).add(new View()); pillLetGo(h.songCap); h.takePill(); rest();
             is(focused == h.songCap, "What's new: on the pill");
-            h.openWhatsNew(); pillLetGo(h.songCap); rest(); h.whatsNew.end(taken); rest();
+            h.openWhatsNew(true); pillLetGo(h.songCap); rest(); h.whatsNew.end(taken); rest();
             is(focused == h.songCap, "What's new from the pill: back on it, " + h.where());
             h.songCap = null; sheet = false;
         }

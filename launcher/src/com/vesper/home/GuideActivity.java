@@ -8,6 +8,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.GradientDrawable;
@@ -470,7 +471,7 @@ public class GuideActivity extends Activity {
     private int mode = GRID;
     private FrameLayout root, videoBox;
     private LiveVideo video;
-    private LinearLayout panel, info, menu;
+    private LinearLayout panel, info;
     private View previewHole;
     private Grid grid;
     private TextView iTitle, iMeta, iDesc, iNext, iChan, clock, status, chipCat, chipLang, chipCount, chipCc, chipSrc;
@@ -478,6 +479,7 @@ public class GuideActivity extends Activity {
     private android.widget.ScrollView dropScroll;
     private LinearLayout drop;
     private ImageView iLogo;
+    private Icon.Mark iFav;
     private View iBar, iBarFill;
     private LinearLayout banner;
     private TextView bChan, bTitle, bTime, bNext;
@@ -508,8 +510,10 @@ public class GuideActivity extends Activity {
     private boolean pendingWatch; // Home's live preview: carry on full screen on that channel
     private final Runnable previewTask = this::previewFocused;
     private final Runnable infoTask = this::loadFullForFocus;
-    private final Runnable hideBanner = () -> banner.animate().alpha(0f).setDuration(250).start();
-    private final Runnable tick = new Runnable() { public void run() { clock.setText(fmt(System.currentTimeMillis() / 1000)); grid.invalidate(); updateInfo(); U.MAIN.postDelayed(this, 30000); } };
+    private final Runnable hideBanner = () -> Motion.fade(banner, 0f, 250);
+    private final Runnable tick = new Runnable() { public void run() { clock.setText(fmt(System.currentTimeMillis() / 1000)); grid.invalidate(); updateInfo(); U.MAIN.postDelayed(this, nextTick(System.currentTimeMillis())); } };
+    /** On the minute itself, and halfway: the clock and the time on the line turn over together. */
+    static long nextTick(long now) { return Math.min(30000, 60000 - now % 60000); }
 
     private final SimpleDateFormat HM24 = new SimpleDateFormat("HH:mm", Locale.getDefault());
     private final SimpleDateFormat HM12 = new SimpleDateFormat("h:mm a", Locale.getDefault());
@@ -578,9 +582,8 @@ public class GuideActivity extends Activity {
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
-        if (glassMenu.isOpen() || dropOpen() || menuOpen()) { // left open when you went Home: never over the channel you ask for now
+        if (glassMenu.isOpen() || dropOpen()) { // left open when you went Home: never over the channel you ask for now
             glassMenu.dismissImmediate(false);
-            closeMenu();
             closeDrop();
             focusGrid();
         }
@@ -639,7 +642,7 @@ public class GuideActivity extends Activity {
         srcF = savedSrcF();
         loadFilters();
         all.clear(); rows.clear(); grid.setRows(rows);
-        iTitle.setText(Tr.s(R.string.gd_loading_channels)); iMeta.setText(""); iDesc.setText(""); iNext.setText(""); iChan.setText("");
+        iTitle.setText(Tr.s(R.string.gd_loading_channels)); iMeta.setText(""); iDesc.setText(""); iNext.setText(""); iChan.setText(""); star(null);
         iLogo.setImageDrawable(null);
         updateChips();
         load();
@@ -800,9 +803,13 @@ public class GuideActivity extends Activity {
         chipSrc = chip();
         chipBar.addView(chipSrc, lp(-2, -2, 8, 0, 0, 0));
         chipCount = V.text(this, "", 11, 600, 0x80FFFFFF);
-        chipBar.addView(chipCount, lp(-2, -2, 14, 0, 0, 0));
-        chipBar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        chipCount.setSingleLine(true);
+        chipCount.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams rest = lp(0, -2, 14, 0, 10, 0);
+        rest.weight = 1; // what the buttons and the clock leave: a long one (Polish, at Large) ends in dots, the clock stays
+        chipBar.addView(chipCount, rest);
         clock = V.text(this, "", 13, 600, V.TEXT);
+        clock.setFontFeatureSettings(V.SAME_DIGITS);
         clock.setPadding(V.dp(12), V.dp(5), V.dp(12), V.dp(5));
         GradientDrawable clkBg = V.shape(0x160C1018, 14, 0);
         clkBg.setStroke(Math.max(1, V.dp(0.8f)), 0x38FFFFFF);
@@ -825,6 +832,8 @@ public class GuideActivity extends Activity {
         iLogo = V.image(this, ImageView.ScaleType.FIT_CENTER);
         chRow.addView(iLogo, new LinearLayout.LayoutParams(V.dp(40), V.dp(24)));
         iChan = V.text(this, "", 11.5f, 700, 0xB3FFFFFF);
+        iChan.setCompoundDrawablePadding(V.dp(7));
+        iFav = new Icon.Mark(this, Icon.STAR, 0xB3FFFFFF, V.dp(11));
         chRow.addView(iChan, lp(-2, -2, 8, 0, 0, 0));
         info.addView(chRow, lp(-1, -2, 0, 6, 0, 0));
         iTitle = V.text(this, Tr.s(R.string.gd_loading_channels), 22, 800, V.TEXT);
@@ -887,6 +896,7 @@ public class GuideActivity extends Activity {
         bNext.setEllipsize(TextUtils.TruncateAt.END);
         bt.addView(bNext, lp(-1, -2, 0, 7, 0, 0));
         bTime = V.text(this, "", 12, 700, 0xCCFFFFFF);
+        bTime.setFontFeatureSettings(V.SAME_DIGITS);
         banner.addView(bTime, lp(-2, -2, 16, 0, 0, 0));
         banner.setAlpha(0f);
         root.addView(banner, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
@@ -902,15 +912,7 @@ public class GuideActivity extends Activity {
         dropScroll.addView(drop);
         dropScroll.setVisibility(View.GONE);
         root.addView(dropScroll, new FrameLayout.LayoutParams(V.dp(250), -2));
-        glassMenu = new GlassMenu(this, root); // Find channel's field (1.9.3)
-
-        // context menu
-        menu = new LinearLayout(this);
-        menu.setOrientation(LinearLayout.VERTICAL);
-        menu.setPadding(V.dp(10), V.dp(10), V.dp(10), V.dp(10));
-        menu.setBackground(Finish.panel(menu, V.dpf(16), V.shape(0xF2181A20, 16, 0)));
-        menu.setVisibility(View.GONE);
-        root.addView(menu, new FrameLayout.LayoutParams(V.dp(300), -2, Gravity.CENTER));
+        glassMenu = new GlassMenu(this, root); // Find channel's field (1.9.3), and what holding OK opens
 
         setMode(GRID);
         root.requestFocus();
@@ -925,15 +927,16 @@ public class GuideActivity extends Activity {
     private void setMode(int m) {
         mode = m;
         boolean g = m == GRID;
+        root.setBackground(g && soft != null ? soft : new android.graphics.drawable.ColorDrawable(0xFF000000 | Tone.GUIDE_RGB));
         if (chipBar != null) { chipBar.setVisibility(g ? View.VISIBLE : View.GONE); middle.setVisibility(g ? View.VISIBLE : View.GONE); }
         if (m == GRID) {
             panel.setVisibility(View.VISIBLE);
             panel.setBackgroundColor(0x00000000);
-            root.setBackgroundColor(0xFF07080B);
             info.setVisibility(View.VISIBLE);
             banner.setAlpha(0f);
             panel.post(this::placePreview);
             updateInfo(); // you may have gone on to another channel full screen
+            soften(grid.sel());
             U.MAIN.removeCallbacks(infoTask);
             U.MAIN.postDelayed(infoTask, 350);
         } else if (m == PLAYER) {
@@ -948,6 +951,37 @@ public class GuideActivity extends Activity {
             if (playing != null) grid.focus(playing);
         }
         grid.invalidate();
+    }
+
+    // Soft colours behind the guide: the channel's own, from its logo, or the theme's. Never from the live picture: reading
+    // that is slow, and a channel can forbid it. They change once you rest on a channel, as its picture starts, never with every step.
+    // They are the page's own background, and after the fade only the new ones: one layer to draw under every step, as before.
+    private android.graphics.drawable.Drawable soft;
+    private volatile long softNow; // both colours of it
+    private int softTurn; // the last time they were asked for: an answer from before that is too late
+
+    private void soften(final Ch c) {
+        final int theme = V.themeAccent, turn = ++softTurn; // the theme's own, not Home's film's
+        Img.load(this, c == null ? null : c.logo, V.dp(64), b -> U.IO.execute(() -> {
+            Integer own = ArtColor.extract(b); // null: no logo, or one without a colour
+            final int color = ArtColor.asGlow(own == null ? theme : own), other = ArtColor.asGlow(theme);
+            final long both = (long) color << 32 | other & 0xFFFFFFFFL;
+            if (both == softNow) return;
+            final Bitmap to = Bitmap.createBitmap(Tone.guidePixels(color, other, Tone.GUIDE_PX_W, Tone.GUIDE_PX_H), Tone.GUIDE_PX_W, Tone.GUIDE_PX_H, Bitmap.Config.ARGB_8888);
+            U.MAIN.post(() -> {
+                if (turn != softTurn || grid.sel() != c || isDestroyed()) return;
+                softNow = both;
+                final android.graphics.drawable.Drawable was = soft, next = new android.graphics.drawable.BitmapDrawable(getResources(), to);
+                soft = next;
+                if (mode != GRID) return; // full screen: there when you're back
+                final int ms = Motion.ms(this, 500);
+                final android.graphics.drawable.TransitionDrawable t = new android.graphics.drawable.TransitionDrawable(new android.graphics.drawable.Drawable[] {
+                        was == null ? new android.graphics.drawable.ColorDrawable(0xFF000000 | Tone.GUIDE_RGB) : was, next});
+                root.setBackground(t);
+                t.startTransition(ms);
+                U.MAIN.postDelayed(() -> { if (root.getBackground() == t) root.setBackground(next); }, ms + 50);
+            });
+        }));
     }
 
     private void placePreview() {
@@ -1825,7 +1859,7 @@ public class GuideActivity extends Activity {
             softPending = false;
         }
         relisted(want);
-        if (dropOpen() || menuOpen() || glassMenu.isOpen()) return; // you opened a menu meanwhile: nothing starts behind it
+        if (dropOpen() || glassMenu.isOpen()) return; // you opened a menu meanwhile: nothing starts behind it
         if (watchIt && want != null) for (Ch c : all) if (c.key().equals(want)) { watch(c); break; }
     }
 
@@ -1838,12 +1872,29 @@ public class GuideActivity extends Activity {
         final GradientDrawable idle = V.shape(0x16FFFFFF, 16, 0);
         idle.setStroke(Math.max(1, V.dp(0.85f)), 0x36FFFFFF);
         t.setBackground(idle);
+        t.setCompoundDrawablePadding(V.dp(6));
+        t.setCompoundDrawablesRelative(null, null, new Icon.Mark(this, Icon.DOWN, V.TEXT, V.dp(11)), null);
         t.setOnFocusChangeListener((v, has) -> {
             t.setBackground(has ? V.shape(V.TEXT, 16, 0) : idle);
             t.setTextColor(has ? V.INK : V.TEXT);
-            t.animate().scaleX(has ? 1.04f : 1f).scaleY(has ? 1.04f : 1f).setDuration(140).start();
+            for (android.graphics.drawable.Drawable d : t.getCompoundDrawablesRelative()) if (d != null) ((Icon.Mark) d).setColor(has ? V.INK : V.TEXT);
+            Motion.zoom(t, has ? 1.04f : 1f, 140);
+            grid.invalidate(); // its ring goes and comes back: one highlight at a time
         });
         t.setOnClickListener(v -> openDrop(t));
+        return t;
+    }
+
+    /** A drawing of ours ({@link Icon}; -1: none) before a text, in its colour: each TV has its own idea of a star or a tick in a font. */
+    private void mark(TextView t, int icon) {
+        t.setCompoundDrawablesRelative(icon < 0 ? null : new Icon.Mark(this, icon, t.getCurrentTextColor(), V.dp(12)), null, t.getCompoundDrawablesRelative()[2], null);
+    }
+
+    /** A name in a filter's menu: a tick before the one in use, a star before your favourites. */
+    private TextView option(String name, boolean on, boolean favourites) {
+        TextView t = V.text(this, name, 13, 700, on ? V.accent() : V.TEXT);
+        t.setCompoundDrawablePadding(V.dp(8));
+        mark(t, on ? Icon.CHECK : favourites ? Icon.STAR : -1);
         return t;
     }
 
@@ -1988,6 +2039,7 @@ public class GuideActivity extends Activity {
         iTitle.setText(title);
         iMeta.setText(meta);
         iDesc.setText(""); iNext.setText(""); iChan.setText(""); iLogo.setImageDrawable(null);
+        star(null);
         iBar.setVisibility(View.INVISIBLE);
         if (coverKind == COVER_ERROR) showCover(COVER_ERROR, null, null);
     }
@@ -2011,10 +2063,12 @@ public class GuideActivity extends Activity {
 
     private void updateChips() {
         String[] c = countryOptions().get(country);
-        chipCc.setText((c != null ? c[0] + "  " + c[1] : country.toUpperCase(Locale.ROOT)) + "  ▾");
-        chipCat.setText((find.isEmpty() ? catName(cat) : typed()) + "  ▾");
-        chipLang.setText(langName(lang) + "  ▾");
-        chipSrc.setText(srcName(srcF) + "  ▾");
+        chipCc.setText((c != null ? c[0] + "  " + c[1] : country.toUpperCase(Locale.ROOT)));
+        chipCat.setText(find.isEmpty() ? catName(cat) : typed());
+        mark(chipCat, find.isEmpty() && "fav".equals(cat) ? Icon.STAR : -1);
+        chipLang.setText(langName(lang));
+        chipSrc.setText(srcName(srcF));
+        mark(chipSrc, "working".equals(srcF) ? Icon.CHECK : -1);
         // a playlist or add-on rarely says which language a channel is in, and has no health check to filter on
         int v = Playlist.CC.equals(country) || Addons.isTvCc(country) ? View.GONE : View.VISIBLE;
         chipLang.setVisibility("fav".equals(cat) ? View.GONE : v); // favourites show in any language
@@ -2038,7 +2092,7 @@ public class GuideActivity extends Activity {
 
     private String srcName(String k) {
         if ("all".equals(k)) return Tr.s(R.string.gd_all_sources);
-        if ("working".equals(k)) return "\u2713 " + Tr.s(R.string.gd_working);
+        if ("working".equals(k)) return Tr.s(R.string.gd_working);
         if (Playlist.SRC.equals(k)) return Tr.t(Playlist.NAME);
         if (Addons.SRC.equals(k)) return Tr.s(R.string.gd_my_addons); // like "My playlist"
         if ("validated".equals(k)) return Tr.s(R.string.gd_src_validated);
@@ -2049,7 +2103,7 @@ public class GuideActivity extends Activity {
 
     private String catName(String k) {
         if ("all".equals(k)) return Tr.s(R.string.gd_all_categories);
-        if ("fav".equals(k)) return "\u2605 " + Tr.s(R.string.gd_favourites);
+        if ("fav".equals(k)) return Tr.s(R.string.gd_favourites);
         if (k.startsWith("g:")) return k.length() > 2 ? k.substring(2) : Tr.s(R.string.gd_other); // a group from your playlist (OTHER: none)
         String n = catNames.get(k);
         return n != null ? n : Character.toUpperCase(k.charAt(0)) + k.substring(1);
@@ -2098,7 +2152,7 @@ public class GuideActivity extends Activity {
             r.setPadding(V.dp(12), V.dp(9), V.dp(12), V.dp(9));
             r.setFocusable(true);
             boolean on = e.getKey().equals(cur);
-            final TextView n = V.text(this, (on ? "✓  " : "") + (isCat ? catName(e.getKey()) : langName(e.getKey())), 13, 700, on ? V.accent() : V.TEXT);
+            final TextView n = option(isCat ? catName(e.getKey()) : langName(e.getKey()), on, "fav".equals(e.getKey()));
             r.addView(n, new LinearLayout.LayoutParams(0, -2, 1f));
             final TextView c = V.text(this, String.valueOf(e.getValue()), 11, 600, 0x80FFFFFF);
             r.addView(c);
@@ -2126,7 +2180,7 @@ public class GuideActivity extends Activity {
         r.setPadding(V.dp(12), V.dp(9), V.dp(12), V.dp(9));
         r.setFocusable(true);
         boolean on = !find.isEmpty();
-        r.addView(V.text(this, (on ? "✓  " : "") + Tr.s(R.string.gd_find), 13, 700, on ? V.accent() : V.TEXT), new LinearLayout.LayoutParams(0, -2, 1f));
+        r.addView(option(Tr.s(R.string.gd_find), on, false), new LinearLayout.LayoutParams(0, -2, 1f));
         if (on) r.addView(V.text(this, typed(), 11, 600, 0x80FFFFFF));
         r.setOnFocusChangeListener((v, has) -> v.setBackground(has ? V.shape(0x29FFFFFF, 10, 0) : null));
         r.setOnClickListener(v -> { closeDrop(); askFind(); });
@@ -2137,14 +2191,15 @@ public class GuideActivity extends Activity {
         int[] at = new int[2], rt = new int[2];
         chip.getLocationInWindow(at);
         root.getLocationInWindow(rt);
-        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(V.dp(270), Math.min(V.dp(36) * n + V.dp(16), V.dp(400)));
-        p.leftMargin = at[0] - rt[0];
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(V.dp(chip == chipCc ? 356 : 280), Math.min(V.dp(36) * n + V.dp(16), V.dp(400)));
+        p.leftMargin = Math.min(at[0] - rt[0], U.W - p.width - V.dp(16)); // from a button far to the right too
         p.topMargin = at[1] - rt[1] + chip.getHeight() + V.dp(6);
         p.height = Math.min(p.height, U.H - p.topMargin - V.dp(8)); // a long list ends on the screen at every size
         dropScroll.setLayoutParams(p);
         dropScroll.setVisibility(View.VISIBLE);
         dropScroll.bringToFront();
         dropScroll.scrollTo(0, 0);
+        Motion.lists(dropScroll);
         openChip = chip;
         (focusMe != null ? focusMe : drop.getChildAt(0)).requestFocus();
     }
@@ -2170,7 +2225,7 @@ public class GuideActivity extends Activity {
             r.setPadding(V.dp(12), V.dp(9), V.dp(12), V.dp(9));
             r.setFocusable(true);
             boolean on = e.getKey().equals(srcF);
-            r.addView(V.text(this, (on ? "✓  " : "") + srcName(e.getKey()).replace("✓ ", ""), 13, 700, on ? V.accent() : V.TEXT), new LinearLayout.LayoutParams(0, -2, 1f));
+            r.addView(option(srcName(e.getKey()), on, false), new LinearLayout.LayoutParams(0, -2, 1f));
             r.addView(V.text(this, String.valueOf(e.getValue()), 11, 600, 0x80FFFFFF));
             r.setOnFocusChangeListener((v, has) -> v.setBackground(has ? V.shape(0x29FFFFFF, 10, 0) : null));
             r.setOnClickListener(v -> {
@@ -2201,12 +2256,12 @@ public class GuideActivity extends Activity {
             r.setPadding(V.dp(12), V.dp(9), V.dp(12), V.dp(9));
             r.setFocusable(true);
             boolean on = e.getKey().equals(country);
-            TextView n = V.text(this, (on ? "✓  " : "") + c[0] + "  " + c[1], 13, 700, on ? V.accent() : V.TEXT);
+            TextView n = option(c[0] + "  " + c[1], on, false);
             n.setSingleLine(true);
             n.setEllipsize(TextUtils.TruncateAt.END);
             r.addView(n, new LinearLayout.LayoutParams(0, -2, 1f));
             String guides = Integer.parseInt(c[3]) > 0 ? "  \u00b7  " + Tr.s(R.string.gd_country_guide, Integer.parseInt(c[3])) : "";
-            r.addView(V.text(this, c[2] + guides, 10.5f, 600, 0x80FFFFFF));
+            r.addView(V.text(this, c[2] + guides, 10.5f, 600, 0x80FFFFFF), lp(-2, -2, 8, 0, 0, 0)); // never against a cut-off name
             r.setOnFocusChangeListener((v, has) -> v.setBackground(has ? V.shape(0x29FFFFFF, 10, 0) : null));
             r.setOnClickListener(v -> {
                 closeDrop();
@@ -2218,7 +2273,7 @@ public class GuideActivity extends Activity {
                 srcF = savedSrcF();
                 loadFilters();
                 all.clear(); rows.clear(); grid.setRows(rows);
-                iTitle.setText(Tr.s(R.string.gd_loading_country, c[1])); iMeta.setText(""); iDesc.setText(""); iNext.setText(""); iChan.setText("");
+                iTitle.setText(Tr.s(R.string.gd_loading_country, c[1])); iMeta.setText(""); iDesc.setText(""); iNext.setText(""); iChan.setText(""); star(null);
                 updateChips();
                 load();
             });
@@ -2245,13 +2300,17 @@ public class GuideActivity extends Activity {
 
     // ------------------------------------------------------------------ menu
 
+    /** What holding OK on a channel opens: the menu the other pages use, with a drawing before each choice. */
     private void openMenu(final Ch c) {
         if (c == null) return;
         chose();
-        menu.removeAllViews();
-        menu.addView(V.text(this, c.name, 14, 800, V.TEXT), lp(-1, -2, 10, 6, 10, 10));
+        final List<String> says = new ArrayList<>();
+        final List<Integer> icons = new ArrayList<>();
+        final List<Runnable> does = new ArrayList<>();
         final boolean fav = favs.contains(c.key());
-        menuItem(fav ? "\u2605  " + Tr.s(R.string.gd_fav_remove) : "\u2606  " + Tr.s(R.string.gd_fav_add), () -> {
+        says.add(fav ? Tr.s(R.string.gd_fav_remove) : Tr.s(R.string.gd_fav_add));
+        icons.add(fav ? Icon.STAR : Icon.STAR_LINE);
+        does.add(() -> {
             if (fav) favs.remove(c.key()); else favs.add(c.key());
             prefs.edit().putStringSet(P_FAV, new HashSet<>(favs)).apply();
             if ("fav".equals(cat)) {
@@ -2263,29 +2322,33 @@ public class GuideActivity extends Activity {
             updateInfo();
             grid.invalidate();
         });
-        menuItem("\u25b6  " + Tr.s(R.string.gd_watch_full), () -> watch(current(c)));
+        says.add(Tr.s(R.string.gd_watch_full));
+        icons.add(Icon.PLAY);
+        does.add(() -> watch(current(c)));
         // the Nuvio link and languages are the free channels' (Vesper's own Live TV add-on)
         boolean free = !Playlist.isCc(c.cc) && !Addons.isTvCc(c.cc);
-        if (free) menuItem("\u25c6  " + Tr.s(R.string.open_in, "Nuvio"), () -> openInNuvio(c));
-        menuItem("\u2630  " + Tr.s(R.string.gd_category), () -> { focusChips(); openDrop(chipCat); });
-        if (free && !"fav".equals(cat)) menuItem("\u6587  " + Tr.s(R.string.gd_language), () -> { focusChips(); chipLang.requestFocus(); openDrop(chipLang); });
-        if (c.streams != null && c.streams.length() > 1)
-            menuItem("\u21c4  " + Tr.s(R.string.gd_try_link, c.streams.length()), () -> { Ch in = current(c); if (playing == in) nextStream(); else play(in, 1); });
-        menu.setVisibility(View.VISIBLE);
-        menu.getChildAt(1).requestFocus();
+        if (free) {
+            says.add(Tr.s(R.string.open_in, "Nuvio"));
+            icons.add(Icon.OUT);
+            does.add(() -> openInNuvio(c));
+        }
+        says.add(Tr.s(R.string.gd_category));
+        icons.add(Icon.LIST);
+        does.add(() -> { focusChips(); openDrop(chipCat); });
+        if (free && !"fav".equals(cat)) {
+            says.add(Tr.s(R.string.gd_language));
+            icons.add(Icon.GLOBE);
+            does.add(() -> { focusChips(); chipLang.requestFocus(); openDrop(chipLang); });
+        }
+        if (c.streams != null && c.streams.length() > 1) {
+            says.add(Tr.s(R.string.gd_try_link, c.streams.length()));
+            icons.add(Icon.SWAP);
+            does.add(() -> { Ch in = current(c); if (playing == in) nextStream(); else play(in, 1); });
+        }
+        android.graphics.drawable.Drawable[] marks = new android.graphics.drawable.Drawable[icons.size()];
+        for (int i = 0; i < marks.length; i++) marks[i] = new Icon.Mark(this, icons.get(i), V.TEXT, V.dp(15));
+        glassMenu.showIcons(c.name, says.toArray(new String[0]), marks, 0, true, which -> { focusGrid(); does.get(which).run(); });
     }
-
-    private void menuItem(String label, final Runnable r) {
-        TextView t = V.text(this, label, 13, 700, V.TEXT);
-        t.setPadding(V.dp(12), V.dp(10), V.dp(12), V.dp(10));
-        t.setFocusable(true);
-        t.setOnFocusChangeListener((v, has) -> v.setBackground(has ? V.shape(0x26FFFFFF, 10, 0) : null));
-        t.setOnClickListener(v -> { closeMenu(); focusGrid(); r.run(); });
-        menu.addView(t, new LinearLayout.LayoutParams(-1, -2));
-    }
-
-    private void closeMenu() { menu.setVisibility(View.GONE); }
-    private boolean menuOpen() { return menu.getVisibility() == View.VISIBLE; }
 
     private void openInNuvio(Ch c) {
         try {
@@ -2735,6 +2798,7 @@ public class GuideActivity extends Activity {
         away = false;
         if (mode != GRID || isFinishing()) return;
         Ch c = grid.sel();
+        soften(c);
         if (!find.isEmpty() && (c == null ? "" : c.key()).equals(findOn) && playing != null && coverKind != COVER_ERROR) { // playing or tuning
             if (back) play(playing, 0);
             return;
@@ -2796,7 +2860,7 @@ public class GuideActivity extends Activity {
             // the name is the title here, so the line above says where it's from instead of repeating it
             String cat1 = c.cats.length > 0 ? catName(c.cats[0]) : null;
             boolean showCat = cat1 != null && !"Other".equals(cat1) && !Tr.s(R.string.gd_other).equals(cat1);
-            iChan.setText(place(c) + (showCat ? "  ·  " + cat1 : "") + (favs.contains(c.key()) ? "  ★" : ""));
+            iChan.setText(place(c) + (showCat ? "  ·  " + cat1 : ""));
             iTitle.setText(c.name);
             boolean aoBusy = Addons.isTvCc(c.cc) && !c.full && !c.loadingFull
                     && System.currentTimeMillis() - c.aoFailAt < SCHEDULE_RETRY_MS;
@@ -2809,7 +2873,7 @@ public class GuideActivity extends Activity {
             iNext.setText(links > 1 ? Tr.n(R.plurals.gd_links, links) + "  \u00b7  " + Tr.s(R.string.gd_hold_ok_other) : "");
             iBar.setVisibility(View.INVISIBLE);
         } else {
-            iChan.setText(place(c) + "  ·  " + c.name + (favs.contains(c.key()) ? "  ★" : ""));
+            iChan.setText(place(c) + "  ·  " + c.name);
             iTitle.setText(p.t);
             String when = p.s <= t && p.e > t ? Tr.s(R.string.gd_on_now) + "  \u00b7  " + Tr.n(R.plurals.gd_min_left, (int) Math.max(1, (p.e - t) / 60))
                     : (p.s > t ? (sameDay(p.s, t) ? Tr.s(R.string.gd_today) : DAY.format(p.s * 1000)) : Tr.s(R.string.gd_ended)); // the times follow
@@ -2821,6 +2885,7 @@ public class GuideActivity extends Activity {
             iBar.setVisibility(live ? View.VISIBLE : View.INVISIBLE);
             if (live) setFill(iBarFill, V.dp(180), p);
         }
+        star(c);
         iLogo.setImageDrawable(null);
         if (c.logo != null) {
             final Ch target = c;
@@ -2829,6 +2894,9 @@ public class GuideActivity extends Activity {
             else Img.load(this, c.logo, V.dp(64), bm -> { if (bm != null && grid.sel() == target) showLogo(iLogo, bm); });
         }
     }
+
+    /** The star behind a favourite's name at the top; null: no channel there. */
+    private void star(Ch c) { iChan.setCompoundDrawablesRelative(null, null, c != null && favs.contains(c.key()) ? iFav : null, null); }
 
     private void setFill(View fill, int width, Prog p) {
         long t = System.currentTimeMillis() / 1000;
@@ -2871,10 +2939,6 @@ public class GuideActivity extends Activity {
             View on = drop.getFocusedChild();
             if (on != null && (code == KeyEvent.KEYCODE_DPAD_UP && on == drop.getChildAt(0)
                     || code == KeyEvent.KEYCODE_DPAD_DOWN && on == drop.getChildAt(drop.getChildCount() - 1))) return true;
-            return super.onKeyDown(code, e);
-        }
-        if (menuOpen()) {
-            if (code == KeyEvent.KEYCODE_BACK) { closeMenu(); focusGrid(); return true; }
             return super.onKeyDown(code, e);
         }
         if (chipBar.hasFocus()) {
@@ -2929,7 +2993,7 @@ public class GuideActivity extends Activity {
     @Override
     public boolean onKeyUp(int code, KeyEvent e) {
         boolean center = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER;
-        if (center && okDown && !glassMenu.isOpen() && !dropOpen() && !menuOpen() && !chipBar.hasFocus()) {
+        if (center && okDown && !glassMenu.isOpen() && !dropOpen() && !chipBar.hasFocus()) {
             okDown = false;
             if (e.isCanceled()) return true;
             if (mode == PLAYER) { setMode(OVERLAY); onFocusChanged(); }
@@ -2941,6 +3005,15 @@ public class GuideActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ the grid
+
+    /** The programme you're on, the dark under it, its times, and the time of now on its line. */
+    static final int CHOSEN = 0x38FFFFFF, CHOSEN_GROUND = 0xFF000000 | Tone.GUIDE_RGB, CHOSEN_TIMES = 0xCCFFFFFF, NOW = 0xFFD93A3A;
+
+    /** The room between the time of now and the hours beside it (dp). */
+    static final float NOW_ROOM = 10;
+
+    /** Whether an hour from {@code from} to {@code to} comes within {@code gap} of the time of now. */
+    static boolean touches(float from, float to, float nowFrom, float nowTo, float gap) { return from < nowTo + gap && to > nowFrom - gap; }
 
     final class Grid extends View {
         private List<Ch> list = new ArrayList<>();
@@ -2961,8 +3034,11 @@ public class GuideActivity extends Activity {
             super(c);
             txt.setTypeface(V.font(c, 700)); txt.setTextSize(V.dpf(12.5f)); txt.setColor(V.TEXT);
             small.setTypeface(V.font(c, 600)); small.setTextSize(V.dpf(10.5f)); small.setColor(0x99FFFFFF);
+            small.setFontFeatureSettings(V.SAME_DIGITS); // the hours and every programme's times
             num.setTypeface(V.font(c, 700)); num.setTextSize(V.dpf(10.5f)); num.setColor(0x80FFFFFF);
             mono.setTypeface(V.font(c, 800)); mono.setTextSize(V.dpf(10)); mono.setTextAlign(Paint.Align.CENTER);
+            line.setStyle(Paint.Style.STROKE);
+            Icon.five(favStar, V.dpf(5), 0, V.dpf(5.4f));
             silhouette.setColorFilter(new android.graphics.PorterDuffColorFilter(0xEBFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN));
             toNowEdge();
         }
@@ -3074,22 +3150,27 @@ public class GuideActivity extends Activity {
             float gw = W - padX - gx;
             long n = now();
             int accent = V.accent();
-            boolean overlay = mode == OVERLAY;
+            boolean overlay = mode == OVERLAY, here = !chipBar.hasFocus() && !dropOpen();
 
-            // time header
+            float nx = gx + (n - t0) / 60f * pxMin;
+            boolean nowShown = nx >= gx && nx <= W - padX;
+            if (n / 60 != minute) { minute = n / 60; time = fmt(n); }
+            float half = small.measureText(time) / 2 + V.dpf(6);
+
+            // time header; an hour that would touch the time of now isn't written
             small.setColor(0x99FFFFFF);
             for (long t = t0; ; t += 1800) {
                 float x = gx + (t - t0) / 60f * pxMin;
                 if (x > W - padX) break;
-                cv.drawText(fmt(t), x + V.dpf(6), headH - V.dpf(10), small);
+                String hour = fmt(t);
+                if (!nowShown || !touches(x + V.dpf(6), x + V.dpf(6) + small.measureText(hour), nx - half, nx + half, V.dpf(NOW_ROOM)))
+                    cv.drawText(hour, x + V.dpf(6), headH - V.dpf(10), small);
                 fill.setColor(0x1FFFFFFF);
                 cv.drawRect(x, headH - V.dpf(6), x + V.dpf(1), headH, fill);
             }
             if (sel() != null && !sameDay(t0, n)) cv.drawText(DAY.format(t0 * 1000), padX, headH - V.dpf(10), small);
 
-            // now line, behind the rows so it never runs through a title (the dot on top marks it)
-            float nx = gx + (n - t0) / 60f * pxMin;
-            boolean nowShown = nx >= gx && nx <= W - padX;
+            // now line, behind the rows so it never runs through a title (the time on top marks it)
             if (nowShown) {
                 fill.setColor(0x73FF5A5A);
                 cv.drawRect(nx - V.dpf(1), headH, nx + V.dpf(1), H, fill);
@@ -3129,12 +3210,22 @@ public class GuideActivity extends Activity {
                         cv.drawText(monogram(c.name), r.centerX(), r.centerY() + V.dpf(3.5f), mono);
                     }
                 }
-                drawName(cv, (favs.contains(c.key()) ? "★ " : "") + c.name, lx + V.dpf(52), y, chanW - V.dpf(100), isSel);
+                float nameX = lx + V.dpf(52), nameW = chanW - V.dpf(100);
+                if (favs.contains(c.key())) {
+                    fill.setColor(isSel ? V.TEXT : 0xD9FFFFFF);
+                    cv.save();
+                    cv.translate(nameX, y + rowH / 2);
+                    cv.drawPath(favStar, fill);
+                    cv.restore();
+                    nameX += V.dpf(15);
+                    nameW -= V.dpf(15);
+                }
+                drawName(cv, c.name, nameX, y, nameW, isSel);
 
                 // programmes
                 cv.save();
                 cv.clipRect(gx, y, W - padX, y + rowH);
-                boolean any = false;
+                boolean any = false, ring = false;
                 for (Prog p : c.progs) {
                     float x1 = gx + (p.s - t0) / 60f * pxMin, x2 = gx + (p.e - t0) / 60f * pxMin;
                     if (x2 < gx || x1 > W - padX) continue;
@@ -3142,8 +3233,13 @@ public class GuideActivity extends Activity {
                     boolean focused = isSel && p.s <= cursor && p.e > cursor;
                     boolean live = p.s <= n && p.e > n;
                     r.set(Math.max(x1, gx - V.dpf(8)) + V.dpf(2), y + V.dpf(2), x2 - V.dpf(2), y + rowH - V.dpf(2));
-                    fill.setColor(focused ? accent : live ? (overlay ? 0x29FFFFFF : 0x1FFFFFFF) : (overlay ? 0x14FFFFFF : 0x0DFFFFFF));
-                    cv.drawRoundRect(r, V.dpf(8), V.dpf(8), fill);
+                    if (focused) {
+                        chosen(cv, Math.max(x1, gx) + V.dpf(2), Math.min(x2, W - padX) - V.dpf(2), y); // all of it on the screen, so its ring is whole
+                        ring = true;
+                    } else {
+                        fill.setColor(live ? (overlay ? 0x29FFFFFF : 0x1FFFFFFF) : (overlay ? 0x14FFFFFF : 0x0DFFFFFF));
+                        cv.drawRoundRect(r, V.dpf(8), V.dpf(8), fill);
+                    }
                     if (live && !focused && nx > r.left) {
                         // the part already shown, a shade lighter (the now line itself stays behind the text)
                         cv.save();
@@ -3155,11 +3251,11 @@ public class GuideActivity extends Activity {
                     float tx = Math.max(x1, gx) + V.dpf(10), avail = x2 - V.dpf(10) - tx;
                     // too narrow for a readable title ("S…"): leave the cell empty, the info panel names it
                     if (avail >= V.dpf(34)) {
-                        txt.setColor(focused ? V.INK : (p.e <= n ? 0x73FFFFFF : 0xE6FFFFFF));
+                        txt.setColor(focused ? V.TEXT : (p.e <= n ? 0x73FFFFFF : 0xE6FFFFFF));
                         cv.drawText(TextUtils.ellipsize(p.t, txt, avail, TextUtils.TruncateAt.END).toString(), tx, y + rowH / 2 - V.dpf(1), txt);
                         String when = fmt(p.s) + " – " + fmt(p.e);
                         if (small.measureText(when) <= avail) {
-                            small.setColor(focused ? 0xB3000000 : 0x80FFFFFF);
+                            small.setColor(focused ? CHOSEN_TIMES : 0x80FFFFFF);
                             cv.drawText(when, tx, y + rowH / 2 + V.dpf(13), small);
                         }
                     }
@@ -3167,21 +3263,30 @@ public class GuideActivity extends Activity {
                 if (!any) {
                     // no programmes: say why, quietly (the name is already in the channel cell)
                     r.set(gx + V.dpf(2), y + V.dpf(2), W - padX - V.dpf(2), y + rowH - V.dpf(2));
-                    fill.setColor(isSel ? accent : (overlay ? 0x14FFFFFF : 0x0DFFFFFF));
-                    cv.drawRoundRect(r, V.dpf(8), V.dpf(8), fill);
+                    if (isSel) {
+                        chosen(cv, r.left, r.right, y);
+                        ring = true;
+                    } else {
+                        fill.setColor(overlay ? 0x14FFFFFF : 0x0DFFFFFF);
+                        cv.drawRoundRect(r, V.dpf(8), V.dpf(8), fill);
+                    }
                     String why = plBusy.contains(c.cc) && !c.guide ? Tr.s(R.string.gd_loading_guide)
                             : c.guide ? Tr.s(R.string.gd_no_listing) : Tr.s(R.string.gd_no_guide);
-                    txt.setColor(isSel ? V.INK : 0x66FFFFFF);
+                    txt.setColor(isSel ? V.TEXT : 0x66FFFFFF);
                     cv.drawText(why, gx + V.dpf(12), y + rowH / 2 + V.dpf(4.5f), txt);
                 }
                 cv.restore();
+                if (ring && here) EdgeRing.draw(cv, box, V.dpf(8) + out, V.ring(), true, V.FOCUS, line); // over the edge of its row
             }
 
-            // the now line's head, on top
+            // the now line's head, on top: the time itself
             if (nowShown) {
-                fill.setColor(0xFFFF5A5A);
-                cv.drawRect(nx - V.dpf(1), headH - V.dpf(4), nx + V.dpf(1), headH + V.dpf(2), fill);
-                cv.drawCircle(nx, headH - V.dpf(4), V.dpf(3.5f), fill);
+                fill.setColor(NOW);
+                cv.drawRect(nx - V.dpf(1), headH - V.dpf(6), nx + V.dpf(1), headH + V.dpf(2), fill);
+                r.set(nx - half, headH - V.dpf(22), nx + half, headH - V.dpf(5.5f));
+                cv.drawRoundRect(r, V.dpf(8.25f), V.dpf(8.25f), fill);
+                small.setColor(0xFFFFFFFF);
+                cv.drawText(time, nx - half + V.dpf(6), headH - V.dpf(10), small);
             }
             // fade the bottom edge
             if (!overlay && bottomFade != null) {
@@ -3192,6 +3297,27 @@ public class GuideActivity extends Activity {
         }
 
         private final Set<String> loading = new HashSet<>(), failed = new HashSet<>();
+        /** What draws the selection and the time on the line: made once, not while drawing. */
+        private final RectF box = new RectF();
+        private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path favStar = new Path();
+        /** From a programme's edge to the middle of its ring's line, with the room there is between two of them. */
+        private final float out = V.dpf(2) - V.ringIn(V.dp(2));
+        private long minute = -1;
+        private String time = "";
+
+        /**
+         * The programme you're on: a light ground, and Home's ring once its row is drawn. First it's dark there: the line of now ends
+         * behind it, never runs through its words, and neither does a bright picture over a playing channel.
+         */
+        private void chosen(Canvas cv, float left, float right, float y) {
+            box.set(left, y + V.dpf(2), Math.max(right, left + V.dpf(6)), y + rowH - V.dpf(2));
+            fill.setColor(CHOSEN_GROUND);
+            cv.drawRoundRect(box, V.dpf(8), V.dpf(8), fill);
+            fill.setColor(CHOSEN);
+            cv.drawRoundRect(box, V.dpf(8), V.dpf(8), fill);
+            box.inset(-out, -out);
+        }
 
         /** A channel name on one line, or on two smaller ones when it doesn't fit (so "Omroep Braba…" names differ). */
         private void drawName(Canvas cv, String nm, float x, float y, float w, boolean isSel) {

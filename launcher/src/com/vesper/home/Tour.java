@@ -3,18 +3,18 @@ package com.vesper.home;
 import android.view.KeyEvent;
 
 /**
- * The What's new walkthrough (1.9.1, part 2 of the build brief; Kristof, 22 Dec: "Yes build it"): which steps a TV
- * gets, what each button does, how it ends and when it may be offered again. Plain Java, for the host checks;
- * {@link WhatsNew.Card} draws it.
+ * The What's new walkthrough (1.9.1, part 2 of the build brief; Kristof, 22 Dec: "Yes build it"): its steps, what each
+ * button does, how it ends and when it may be offered again. Plain Java, for the host checks; {@link WhatsNew.Card} draws it.
  */
 final class Tour {
     private Tour() {}
 
     /**
-     * The steps of 1.9.4: the rows in your own order, a collection in Classic in the place of the streaming services, the
-     * album cover in Ambient, the recent apps, and Settings with its short pages: what you knew has another place.
+     * The steps of 1.10: connecting your apps, linking the profiles, a longer Watchlist, back and on in Ambient, and Back to undo. {@link #ELSE}: for
+     * whoever comes from the guide to connecting ({@link Setup#NEWS}), which opens first on a TV with a film app.
      */
-    static final int ORDER = 0, COLLECTION = 1, MUSIC = 2, RECENT = 3, SETTINGS = 4;
+    static final int APPS = 0, LINK = 1, SAVED = 2, LOOK = 3, UNDO = 4;
+    static final int[] STEPS = {APPS, LINK, SAVED, LOOK, UNDO}, ELSE = {SAVED, LOOK, UNDO};
 
     /** The longest a step's title and its line may be, in any language, so the card fits a TV at every size. */
     static final int MAX_TITLE = 32, MAX_TEXT = 140;
@@ -22,40 +22,24 @@ final class Tour {
     /** How long an example shows one of its two states before the other. */
     static final long FLIP_MS = 2600;
 
-    /**
-     * The steps this TV gets, in order: only what it has. {@code collection}: Nuvio's are here, in the Classic layout;
-     * {@code music}: Vesper may know what's playing (a Fire TV doesn't let it); {@code recent}: the TV has no recent apps
-     * screen of its own, so it gets Vesper's. The order of the rows and Settings are on every TV.
-     */
-    static int[] steps(boolean collection, boolean music, boolean recent) {
-        int[] all = new int[5];
-        int n = 0;
-        all[n++] = ORDER;
-        if (collection) all[n++] = COLLECTION;
-        if (music) all[n++] = MUSIC;
-        if (recent) all[n++] = RECENT;
-        all[n++] = SETTINGS;
-        return java.util.Arrays.copyOf(all, n);
-    }
-
     /** A step's title: the thing's own name, as it's on screen. */
     static int title(int step) {
         switch (step) {
-            case ORDER: return R.string.set_layout_shelf_order;
-            case COLLECTION: return R.string.set_layout_collections;
-            case MUSIC: return R.string.set_layout_ambient_music;
-            case RECENT: return R.string.hm_quick_recents;
-            default: return R.string.search_rail_page;
+            case APPS: return R.string.su_guide;
+            case LINK: return R.string.su_pic_who;
+            case SAVED: return R.string.hm_watchlist;
+            case LOOK: return R.string.wn_ambient;
+            default: return R.string.cw_continue_watching;
         }
     }
 
     static int line(int step) {
         switch (step) {
-            case ORDER: return R.string.wn_order;
-            case COLLECTION: return R.string.wn_classic;
-            case MUSIC: return R.string.wn_music;
-            case RECENT: return R.string.wn_recent;
-            default: return R.string.wn_settings;
+            case APPS: return R.string.wn_apps;
+            case LINK: return R.string.wn_link;
+            case SAVED: return R.string.wn_saved;
+            case LOOK: return R.string.wn_look;
+            default: return R.string.wn_undo;
         }
     }
 
@@ -97,7 +81,7 @@ final class Tour {
         }
     }
 
-    /** What a button did: nothing, another step (or the other of the offer's two buttons), or the end. */
+    /** What a button did: nothing, another step (or the offer's other button), or the end. */
     static final int STAY = 0, MOVED = 1, ENDED = 2;
 
     /** One walk: the offer (on Home), then the steps. */
@@ -121,7 +105,7 @@ final class Tour {
         int place() { return at + 1; }
         int step() { return steps[at]; }
         boolean last() { return at == steps.length - 1; }
-        /** The offer's highlight is on Later (else on See what's new). */
+        /** The highlight is on the offer's Later (else on See what's new). */
         boolean onLater() { return later; }
         boolean over() { return over; }
 
@@ -134,17 +118,16 @@ final class Tour {
                 answered = true;
                 return end();
             }
+            if (offer() && key == (later ? LEFT : RIGHT)) {
+                later = !later;
+                return MOVED;
+            }
             if (offer()) {
-                if (key == OK) {
-                    answered = true;
-                    if (later) return end();
-                    at = 0;
-                    return MOVED;
-                }
-                if (key != LEFT && key != RIGHT) return STAY;
-                boolean was = later;
-                later = key == RIGHT;
-                return later == was ? STAY : MOVED;
+                if (key != OK) return STAY;
+                answered = true;
+                if (later) return end();
+                at = 0;
+                return MOVED;
             }
             if (key == LEFT && at > 0) {
                 at--;

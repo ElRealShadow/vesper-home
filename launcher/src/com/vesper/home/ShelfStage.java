@@ -196,6 +196,9 @@ final class ShelfStage {
         return go(to == DOCK ? next(filled, open, false) : to);
     }
 
+    /** Straight to {@code shelf}, which has something again: "Back to undo" on its only title. */
+    int to(int shelf) { return go(shelf); }
+
     private int go(int to) {
         if (shared(to)) list = comingTo(to);
         turn++;

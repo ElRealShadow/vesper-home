@@ -99,6 +99,29 @@ final class Opened {
         if (all != null) p.edit().putString(U.P_CW_SHARED, all).apply();
     }
 
+    /**
+     * When you last watched something in each app, as far as the TV's list ever said, so Settings can show which one went
+     * quiet. In a file of its own: on this TV only, never in a backup. App names and times, no titles.
+     */
+    private static SharedPreferences lastFile(Context c) { return c.getSharedPreferences("cw_last", Context.MODE_PRIVATE); }
+
+    static void noteLast(Context c, java.util.Map<String, Long> now) {
+        SharedPreferences p = lastFile(c);
+        SharedPreferences.Editor ed = null;
+        for (java.util.Map.Entry<String, Long> e : now.entrySet()) {
+            if (!U.isValidPackageName(e.getKey()) || p.contains(e.getKey()) && p.getLong(e.getKey(), 0) >= e.getValue()) continue;
+            if (ed == null) ed = p.edit();
+            ed.putLong(e.getKey(), e.getValue());
+        }
+        if (ed != null) ed.apply();
+    }
+
+    static java.util.Map<String, Long> last(Context c) {
+        java.util.Map<String, Long> out = new java.util.HashMap<>();
+        for (java.util.Map.Entry<String, ?> e : lastFile(c).getAll().entrySet()) if (e.getValue() instanceof Long) out.put(e.getKey(), (Long) e.getValue());
+        return out;
+    }
+
     /** A title goes to a player. Nothing is kept with the switch off. */
     static void note(Context c, Nuvio.Item it) {
         if (it.title == null || it.title.trim().isEmpty() || !U.prefs(c).getBoolean(U.P_OPENED, true)) return;

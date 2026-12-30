@@ -11,7 +11,8 @@ import android.view.View;
 final class Icon extends View {
     static final int HDMI = 4, GEAR = 5, SLIDERS = 6, WALL = 7, SEARCH = 8, PLAY = 9, INFO = 10, NEXT = 12, APPS = 14,
             CHECK = 15, SUN = 17, MOON = 18, MIC = 26, CLOSE = 27, GRID9 = 28, USER = 29, STORAGE = 31, BACKUP = 32,
-            VESPER_STAR = 33, NOTE = 38, STAR_GRID = 39, LIVE_SET = 40, PHONE = 41;
+            VESPER_STAR = 33, NOTE = 38, STAR_GRID = 39, LIVE_SET = 40, PHONE = 41, TRAILER = 42,
+            DOWN = 43, STAR = 44, STAR_LINE = 45, LIST = 46, SWAP = 47, GLOBE = 48, OUT = 49;
 
     private final int type;
     private int color = 0xFFFFFFFF;
@@ -163,6 +164,13 @@ final class Icon extends View {
                 path.moveTo(7, 4.5f); path.lineTo(19.5f, 12); path.lineTo(7, 19.5f); path.close();
                 c.drawPath(path, fill);
                 break;
+            case TRAILER: // a screen with a film on it, so it isn't Open's
+                r.set(2, 4.5f, 22, 19.5f);
+                c.drawRoundRect(r, 3.5f, 3.5f, p);
+                path.reset();
+                path.moveTo(9.7f, 8.2f); path.lineTo(16, 12); path.lineTo(9.7f, 15.8f); path.close();
+                c.drawPath(path, fill);
+                break;
             case INFO:
                 c.drawCircle(12, 12, 9, p);
                 c.drawLine(12, 11, 12, 16.5f, p);
@@ -170,6 +178,45 @@ final class Icon extends View {
                 break;
             case NEXT:
                 path.reset(); path.moveTo(9.5f, 6); path.lineTo(15.5f, 12); path.lineTo(9.5f, 18);
+                c.drawPath(path, p);
+                break;
+            case DOWN: // a menu opens under it
+                path.reset(); path.moveTo(5.5f, 9); path.lineTo(12, 15.5f); path.lineTo(18.5f, 9);
+                c.drawPath(path, p);
+                break;
+            case STAR: // your favourites
+                five(path, 12, 12.8f, 10.4f);
+                c.drawPath(path, fill);
+                break;
+            case STAR_LINE:
+                five(path, 12, 12.8f, 9.4f);
+                c.drawPath(path, p);
+                break;
+            case LIST:
+                for (int y = 6; y <= 18; y += 6) {
+                    c.drawCircle(4.5f, y, 1.2f, fill);
+                    c.drawLine(9, y, 20.5f, y, p);
+                }
+                break;
+            case SWAP: // another one instead: an arrow each way
+                c.drawLine(4, 8.2f, 20, 8.2f, p); c.drawLine(4, 15.8f, 20, 15.8f, p);
+                path.reset();
+                path.moveTo(16.4f, 4.6f); path.lineTo(20, 8.2f); path.lineTo(16.4f, 11.8f);
+                path.moveTo(7.6f, 12.2f); path.lineTo(4, 15.8f); path.lineTo(7.6f, 19.4f);
+                c.drawPath(path, p);
+                break;
+            case GLOBE:
+                c.drawCircle(12, 12, 9, p);
+                c.drawLine(3, 12, 21, 12, p);
+                r.set(8, 3, 16, 21);
+                c.drawOval(r, p);
+                break;
+            case OUT: // it goes on in another app
+                path.reset();
+                path.moveTo(11, 5); path.lineTo(6.5f, 5); path.quadTo(4, 5, 4, 7.5f); path.lineTo(4, 17.5f); path.quadTo(4, 20, 6.5f, 20);
+                path.lineTo(16.5f, 20); path.quadTo(19, 20, 19, 17.5f); path.lineTo(19, 13);
+                path.moveTo(15, 4); path.lineTo(20, 4); path.lineTo(20, 9);
+                path.moveTo(20, 4); path.lineTo(11.5f, 12.5f);
                 c.drawPath(path, p);
                 break;
             case APPS:
@@ -299,6 +346,44 @@ final class Icon extends View {
             }
         }
         c.restore();
+    }
+
+    /** A star with five points around {@code x}, {@code y}, as far out as {@code far}. */
+    static void five(Path path, float x, float y, float far) {
+        path.reset();
+        for (int i = 0; i < 10; i++) {
+            double a = Math.PI * (i / 5.0 - 0.5);
+            float d = i % 2 == 0 ? far : far * 0.45f, px = x + (float) Math.cos(a) * d, py = y + (float) Math.sin(a) * d;
+            if (i == 0) path.moveTo(px, py); else path.lineTo(px, py);
+        }
+        path.close();
+    }
+
+    /** One of these as a drawable: before or after a line of text, {@code size} px wide and high. */
+    static final class Mark extends android.graphics.drawable.Drawable {
+        private final Icon icon;
+
+        Mark(Context c, int type, int color, int size) {
+            icon = new Icon(c, type);
+            icon.color = color;
+            icon.layout(0, 0, size, size);
+            setBounds(0, 0, size, size);
+        }
+
+        void setColor(int c) { icon.color = c; invalidateSelf(); }
+
+        @Override public void draw(Canvas c) {
+            c.save();
+            c.translate(getBounds().left, getBounds().top);
+            icon.draw(c);
+            c.restore();
+        }
+
+        @Override public int getIntrinsicWidth() { return icon.getWidth(); }
+        @Override public int getIntrinsicHeight() { return icon.getHeight(); }
+        @Override public void setAlpha(int a) {}
+        @Override public void setColorFilter(android.graphics.ColorFilter f) {}
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     /** Vesper's star on the 24 grid, around 12, 12. */

@@ -133,7 +133,7 @@ final class V {
 
     static GradientDrawable cinemaSurface(boolean focused, float radiusDp) {
         GradientDrawable g = shape(focused ? 0x26FFFFFF : GLASS, radiusDp, 0);
-        g.setStroke(Math.max(1, dp(focused ? 1.4f : .8f)), focused ? FOCUS : LINE);
+        g.setStroke(focused ? ringPx() : Math.max(1, dp(.8f)), focused ? FOCUS : LINE);
         return g;
     }
 
@@ -231,6 +231,9 @@ final class V {
         fonts.put(weight, t);
         return t;
     }
+
+    /** Every digit as wide as the next, for a clock: 11:11 takes the room of 20:00, so nothing next to it moves as the minutes change. */
+    static final String SAME_DIGITS = "tnum";
 
     /** The smallest anyone has to read, at Normal (1.9.2): text, and headings in small capitals, which look larger. */
     static final float SMALL = 10.5f, SMALL_CAPS = 9.5f;
@@ -343,6 +346,11 @@ final class V {
         t.setTag(R_DIM, alpha);
         t.setTextColor(U.alpha(TEXT, alpha));
         return t;
+    }
+
+    /** Lines of about the same length, so a sentence never ends in one word on a line of its own (1.10). */
+    static void evenLines(TextView t) {
+        t.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
     }
 
     static void ellipsize(TextView t) {

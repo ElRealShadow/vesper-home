@@ -86,6 +86,7 @@ class U {
 }
 class R { static class string { static final int nv_under_min = 0, nv_left = 1, nv_pct_watched = 2, st_row_top10_movies = 10, st_row_popular_series = 11, st_row_popular_movies = 12, st_row_new_series = 13, st_row_new_movies = 14, st_row_top_rated = 15; } }
 class Tr { static String s(int id, Object... a) { return "row " + id; } }
+class NuvioConnect { static class Spot { String id; } }
 class Nuvio { static String duration(long ms) { return ""; } //ITEM
 }
 class Addons { static class HomeList { String base, genre; Object catalog; } }
@@ -114,7 +115,7 @@ class Tmdb {
             String key = base.contains("/list/") ? "items" : "results";
             l.add(new JSONObject("id", (long) (Math.abs(base.hashCode() % 100_000) * 1000L + no + 1), "title", "T" + no + "@" + base, "name", "T" + no + "@" + base));
         }
-        return new JSONObject("results", new JSONArray(l), "items", new JSONArray(l), "total_pages", (long) pages);
+        return new JSONObject("results", new JSONArray(l), "items", new JSONArray(l), "total_pages", (long) pages, "total_results", (long) ((pages - 1) * 20 + of(full, url, 20)));
     }
 }
 
@@ -152,6 +153,8 @@ class Page extends Context {
     Streaming.Row row;
     SeeAll pager; int across() { return 6; }
     int focusAt = -1, drawn, failed;
+    static final class Scroll { boolean ended; void end(boolean now) { ended = now; } }
+    final Scroll scroll = new Scroll();
     final List<Nuvio.Item> items = new ArrayList<>();
     Page(String id) { rowId = id; loadRow(); }
     boolean isFinishing() { return false; }
@@ -189,7 +192,8 @@ public class Probe {
         Set<String> ids = new HashSet<>();
         for (Streaming.Row r : rows) {
             is(r.id == null, r.from == null, what + ": the card and its address go together");
-            if (r.id == null) continue;
+            if (r.id == null) { is(0, r.total, what + ": all of it is on screen, no number kept"); continue; }
+            is(true, r.total > 20 && r.total % 20 == Tmdb.of(Tmdb.full, r.from, 20) % 20, what + ": how many TMDB counts of this row");
             with.add(r);
             yes(ids.add(r.id), what + ": two rows are never the same row, " + r.id);
             yes(!r.id.contains(Tmdb.KEY), "the row's id doesn't hold the key");
@@ -197,8 +201,10 @@ public class Probe {
             Page p = new Page(r.id);
             is(r.title, p.row.title, what + ": the page finds its own row again");
             is(20, p.items.size(), what + ": the row's titles at once");
+            is(false, p.scroll.ended, what + ": more to come");
             p.toTheEnd();
             is(60, p.items.size(), what + ": three pages, all of them: " + r.title);
+            is(true, p.scroll.ended, what + ": nothing more: the last rows stay in view together");
             for (int i = 0; i < 60; i++) { is("T" + i + list, p.items.get(i).title, what + ": in TMDB's order"); is(r.items.get(0).type, p.items.get(i).type, what + ": films stay films, series series"); }
             is(0, p.failed, what + ": and it just ends");
         }

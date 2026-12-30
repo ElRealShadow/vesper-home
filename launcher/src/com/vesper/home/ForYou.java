@@ -355,9 +355,14 @@ final class ForYou {
         return expectedId.equals(currentId);
     }
 
+    /** The same, and what it's made of is still theirs: {@code turn}, of when Continue watching was read ({@link NuvioConnect#turn}, 1.10). */
+    static boolean still(Context c, int rev, String id, int turn) {
+        return sameProfile(rev, id, Profiles.revision(c), Profiles.activeId(c)) && turn == NuvioConnect.turn();
+    }
+
     /** Background-thread builder validated against the profile identity captured before the job was queued. */
     static Result build(Context c, List<Nuvio.Item> cw, List<Nuvio.Item> watchlist,
-                        int expectedProfileRev, String expectedProfileId) {
+                        int expectedProfileRev, String expectedProfileId, int turn) {
         Result empty = new Result();
         SharedPreferences p = U.prefs(c);
         final boolean fyOn;
@@ -365,7 +370,7 @@ final class ForYou {
         final String hiddenRaw;
         final String cachedRaw;
         synchronized (Profiles.class) {
-            if (!sameProfile(expectedProfileRev, expectedProfileId, Profiles.revision(c), Profiles.activeId(c))) {
+            if (!still(c, expectedProfileRev, expectedProfileId, turn)) {
                 return empty;
             }
             fyOn = p.getBoolean(U.P_FY_ON, true);
@@ -411,7 +416,7 @@ final class ForYou {
         }
         if (seeds.isEmpty()) {
             synchronized (Profiles.class) {
-                if (sameProfile(expectedProfileRev, expectedProfileId, Profiles.revision(c), Profiles.activeId(c))) {
+                if (still(c, expectedProfileRev, expectedProfileId, turn)) {
                     p.edit().remove(U.P_FY_CACHE).apply();
                 }
             }
@@ -428,7 +433,7 @@ final class ForYou {
                 if (sig.equals(cr.optString("sig", ""))
                         && System.currentTimeMillis() - cr.optLong("at", 0L) < CACHE_TTL_MS) {
                     synchronized (Profiles.class) {
-                        if (!sameProfile(expectedProfileRev, expectedProfileId, Profiles.revision(c), Profiles.activeId(c))) {
+                        if (!still(c, expectedProfileRev, expectedProfileId, turn)) {
                             return empty;
                         }
                         return loadCached(c);
@@ -506,7 +511,7 @@ final class ForYou {
         // Only into the profile this was built for. A switch (or restore) while queued or while TMDB answered would
         // otherwise put these picks into the next profile's cache; switches and restores hold the Profiles lock.
         synchronized (Profiles.class) {
-            if (sameProfile(expectedProfileRev, expectedProfileId, Profiles.revision(c), Profiles.activeId(c))) {
+            if (still(c, expectedProfileRev, expectedProfileId, turn)) {
                 if (out.items.isEmpty()) p.edit().remove(U.P_FY_CACHE).apply();
                 else saveCached(c, out);
             } else {

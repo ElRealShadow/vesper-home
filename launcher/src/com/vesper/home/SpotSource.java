@@ -92,7 +92,7 @@ final class SpotSource {
         if (CW.equals(src)) {
             from = HomeActivity.readContinue(app, U.nuvioPkg(app), p.getBoolean(U.P_HERO_FILL, true)).continueWatching;
         } else if (WL.equals(src)) {
-            from = Watchlist.load(app);
+            from = Watchlist.newest(Watchlist.load(app));
         } else if (!TextUtils.isEmpty(src)) {
             Addons.warm(app);
             Addons.HomeList h = Addons.homeList(app, src);

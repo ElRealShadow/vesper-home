@@ -17,7 +17,6 @@ import android.widget.Toast;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -45,7 +44,7 @@ public class AllAppsActivity extends Activity {
     /** A press you can see (1.9.1, as on Home): while OK is down a tile dips a little, and comes back up on release. */
     private void pressDip(View v, int code, KeyEvent ev) {
         if (code != KeyEvent.KEYCODE_DPAD_CENTER && code != KeyEvent.KEYCODE_ENTER && code != KeyEvent.KEYCODE_NUMPAD_ENTER) return;
-        if (ev.getRepeatCount() > 0 || prefs.getBoolean(U.P_REDUCED_MOTION, false)) return;
+        if (ev.getRepeatCount() > 0 || Motion.reduced(this)) return;
         boolean down = ev.getAction() == KeyEvent.ACTION_DOWN;
         if (!down && ev.getAction() != KeyEvent.ACTION_UP) return;
         dipped = down ? v : null;
@@ -63,8 +62,7 @@ public class AllAppsActivity extends Activity {
 
     private static void dipTo(View v, boolean down) {
         float to = Light.dip(v.isFocused() ? 1.06f : 1f, down, false);
-        v.animate().scaleX(to).scaleY(to).setDuration(down ? Light.DIP_IN_MS : Light.DIP_OUT_MS)
-                .setInterpolator(new DecelerateInterpolator()).start();
+        Motion.zoom(v, to, down ? Light.DIP_IN_MS : Light.DIP_OUT_MS);
     }
     private ScrollView scroll;
     private TextView dockOrderHint;
@@ -147,6 +145,7 @@ public class AllAppsActivity extends Activity {
         IntentFilter f = new IntentFilter(Intent.ACTION_PACKAGE_REMOVED);
         f.addDataScheme("package");
         registerReceiver(gone, f);
+        registerReceiver(gone, Apps.onDrive());
         load(null);
     }
 
@@ -160,7 +159,8 @@ public class AllAppsActivity extends Activity {
      */
     @Override protected void onResume() {
         super.onResume();
-        NightDim.apply(this, prefs.getBoolean(U.P_REDUCED_MOTION, false)); // Home's Night dim, on this window too (1.9.1)
+        NightDim.apply(this, Motion.reduced(this)); // Home's Night dim, on this window too (1.9.1)
+        Motion.lists(scroll);
         if (Apps.changedSince(this, appsSeen)) readAgain();
     }
 
@@ -169,7 +169,7 @@ public class AllAppsActivity extends Activity {
         else load(focusKey());
     }
 
-    /** An app was uninstalled, here or elsewhere: Android can say so only after its question closed and this page was back (1.9.2). */
+    /** An app was uninstalled, here or elsewhere, or went or came with its USB drive: Android can say so only after its question closed and this page was back (1.9.2). */
     private final BroadcastReceiver gone = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             if (!i.getBooleanExtra(Intent.EXTRA_REPLACING, false)) readAgain(); // an update takes it away for a moment only
@@ -268,8 +268,49 @@ public class AllAppsActivity extends Activity {
         hdr.addView(sub, sp);
         list.addView(hdr);
 
-        // Cinema Dock Reorder Glass Strip
-        dockApps = resolveDockApps(apps);
+        dockApps = resolveDockApps(apps); // before the tiles: those in the dock have a dot
+
+        // Categorized Liquid Glass App Grid
+        String[] cats = {Apps.WATCH, Apps.PLAY, Apps.LISTEN, Apps.TOOLS, Apps.OTHER};
+        String[] names = {Tr.s(R.string.aa_watch), Tr.s(R.string.aa_play), Tr.s(R.string.aa_listen), Tr.s(R.string.aa_tools), Tr.s(R.string.aa_other)};
+        List<View> tiles = new ArrayList<>();
+        List<String> tilePkgs = new ArrayList<>();
+        int pad = V.dp(TILE_PAD);
+        int edge = V.edge(this);
+        List<String> order = Apps.order(prefs);
+        for (int c = 0; c < cats.length; c++) {
+            List<Apps.App> in = Apps.inCategory(apps, cats[c], order);
+            if (in.isEmpty()) continue;
+            TextView h = V.caps(this, names[c], 9.5f, V.accent());
+            LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(U.WRAP, U.WRAP);
+            hp.setMargins(0, V.dp(20), 0, V.dp(8));
+            list.addView(h, hp);
+            int per = V.across(5), gap = V.dp(10);
+            int cellW = (U.W - V.px(edge * 2) + pad * 2 - gap * (per - 1)) / per; // the tiles themselves reach from margin to margin (1.10)
+            int w = cellW - pad * 2;
+            int ht = Math.round(w * 9f / 16f);
+            final Group group = new Group(this, per, w + pad * 2, ht + pad * 2, gap);
+            LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(U.MATCH, U.WRAP);
+            gp.setMargins(-pad, 0, -pad, gap);
+            list.addView(group, gp);
+            for (int i = 0; i < in.size(); i++) {
+                Apps.App appItem = in.get(i);
+                View t = tile(appItem, w, ht, pad);
+                t.setOnKeyListener((v, code, ev) -> {
+                    int at = group.tiles.indexOf(v);
+                    if (v == movingTile) return moveKey(group, at, code, ev);
+                    pressDip(v, code, ev);
+                    // Left/Right stop at the ends of a row instead of jumping to a tile in another section.
+                    return (code == KeyEvent.KEYCODE_DPAD_LEFT && at % per == 0)
+                            || (code == KeyEvent.KEYCODE_DPAD_RIGHT && (at % per == per - 1 || at == group.tiles.size() - 1));
+                });
+                group.add(t);
+                tiles.add(t);
+                tilePkgs.add(appItem.pkg);
+            }
+        }
+
+        // The dock's order, under the apps
         if (!dockApps.isEmpty()) {
             LinearLayout strip = U.col(this);
             strip.setPadding(V.dp(14), V.dp(10), V.dp(14), V.dp(10));
@@ -299,7 +340,7 @@ public class AllAppsActivity extends Activity {
                     return target - getScrollX();
                 }
             };
-            hs.setSmoothScrollingEnabled(true);
+            hs.setSmoothScrollingEnabled(!Motion.reduced(this)); // made after onResume went through the lists
             hs.setHorizontalScrollBarEnabled(false);
             hs.setClipChildren(false);
             hs.setClipToPadding(false);
@@ -310,49 +351,9 @@ public class AllAppsActivity extends Activity {
             strip.addView(hs, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
 
             LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(U.MATCH, U.WRAP);
-            stp.topMargin = V.dp(14);
+            stp.topMargin = V.dp(20);
             list.addView(strip, stp);
             dockFocused = rebuildDockStrip(onDock ? refocusPkg : null);
-        }
-
-        // Categorized Liquid Glass App Grid
-        String[] cats = {Apps.WATCH, Apps.PLAY, Apps.LISTEN, Apps.TOOLS, Apps.OTHER};
-        String[] names = {Tr.s(R.string.aa_watch), Tr.s(R.string.aa_play), Tr.s(R.string.aa_listen), Tr.s(R.string.aa_tools), Tr.s(R.string.aa_other)};
-        List<View> tiles = new ArrayList<>();
-        List<String> tilePkgs = new ArrayList<>();
-        int pad = V.dp(TILE_PAD);
-        int edge = V.edge(this);
-        List<String> order = Apps.order(prefs);
-        for (int c = 0; c < cats.length; c++) {
-            List<Apps.App> in = Apps.inCategory(apps, cats[c], order);
-            if (in.isEmpty()) continue;
-            TextView h = V.caps(this, names[c], 9.5f, V.accent());
-            LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(U.WRAP, U.WRAP);
-            hp.setMargins(0, V.dp(20), 0, V.dp(8));
-            list.addView(h, hp);
-            int per = V.across(5), gap = V.dp(10);
-            int cellW = (U.W - V.px(edge * 2) - gap * (per - 1)) / per;
-            int w = cellW - pad * 2;
-            int ht = Math.round(w * 9f / 16f);
-            final Group group = new Group(this, per, w + pad * 2, ht + pad * 2, gap);
-            LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(U.MATCH, U.WRAP);
-            gp.bottomMargin = gap;
-            list.addView(group, gp);
-            for (int i = 0; i < in.size(); i++) {
-                Apps.App appItem = in.get(i);
-                View t = tile(appItem, w, ht, pad);
-                t.setOnKeyListener((v, code, ev) -> {
-                    int at = group.tiles.indexOf(v);
-                    if (v == movingTile) return moveKey(group, at, code, ev);
-                    pressDip(v, code, ev);
-                    // Left/Right stop at the ends of a row instead of jumping to a tile in another section.
-                    return (code == KeyEvent.KEYCODE_DPAD_LEFT && at % per == 0)
-                            || (code == KeyEvent.KEYCODE_DPAD_RIGHT && (at % per == per - 1 || at == group.tiles.size() - 1));
-                });
-                group.add(t);
-                tiles.add(t);
-                tilePkgs.add(appItem.pkg);
-            }
         }
         V.unclip(list);
         int at = dockFocused ? -1 : focusAt(tilePkgs, onDock ? null : refocusPkg);
@@ -432,7 +433,7 @@ public class AllAppsActivity extends Activity {
         }
 
         /** Puts a tile in another place; those in between make room, sliding there from where they're seen now. */
-        void move(int from, int to, boolean slide) {
+        void move(int from, int to) {
             tiles.add(to, tiles.remove(from));
             for (int at = Math.min(from, to); at <= Math.max(from, to); at++) {
                 View t = tiles.get(at);
@@ -441,10 +442,9 @@ public class AllAppsActivity extends Activity {
                 p.leftMargin = x(at);
                 p.topMargin = y(at);
                 t.setLayoutParams(p);
-                if (!slide) continue;
                 t.setTranslationX(dx);
                 t.setTranslationY(dy);
-                t.animate().translationX(0).translationY(0).setDuration(V.FOCUS_MS).setInterpolator(new DecelerateInterpolator()).start();
+                Motion.settle(t, V.FOCUS_MS);
             }
         }
     }
@@ -479,7 +479,7 @@ public class AllAppsActivity extends Activity {
                 && code != KeyEvent.KEYCODE_DPAD_UP && code != KeyEvent.KEYCODE_DPAD_DOWN) return false;
         int to = moveTo(code, at, group.per, group.tiles.size());
         if (ev.getAction() != KeyEvent.ACTION_DOWN || to == at) return true;
-        group.move(at, to, !prefs.getBoolean(U.P_REDUCED_MOTION, false));
+        group.move(at, to);
         List<String> pkgs = new ArrayList<>();
         for (View t : group.tiles) pkgs.add((String) t.getTag());
         prefs.edit().putString(U.P_APPS_ORDER, TextUtils.join(",", Apps.reordered(Apps.order(prefs), pkgs))).apply();
@@ -490,8 +490,7 @@ public class AllAppsActivity extends Activity {
     /** Keeps the tile being moved in the middle of the screen, as far as the page goes: the focus doesn't change, so nothing else does. */
     private void follow(Group group, int at) {
         int y = group.getTop() + group.y(at) - (scroll.getHeight() - group.tileH) / 2;
-        if (prefs.getBoolean(U.P_REDUCED_MOTION, false)) scroll.scrollTo(0, y);
-        else scroll.smoothScrollTo(0, y);
+        Motion.scrollTo(scroll, y);
     }
 
     private void endTileMove() {
@@ -558,9 +557,9 @@ public class AllAppsActivity extends Activity {
                 } else {
                     chip.setBackground(idleBg);
                 }
-                chip.animate().scaleX(has ? 1.05f : 1f).scaleY(has ? 1.05f : 1f).setDuration(V.FOCUS_MS).start();
-                // The strip sits under the page title: show both whole, not just the chip row.
-                if (has && scroll != null) scroll.post(() -> scroll.smoothScrollTo(0, 0));
+                Motion.zoom(chip, has ? 1.05f : 1f, V.FOCUS_MS);
+                // The box is the end of the page: show all of it, not just the chip.
+                if (has && scroll != null) scroll.post(() -> Motion.scrollTo(scroll, list.getHeight() - scroll.getHeight()));
             });
 
             chip.setTag(DOCK_TAG + a.pkg); // keeps the focus on this chip when the list is read again
@@ -662,15 +661,15 @@ public class AllAppsActivity extends Activity {
         wrap.addView(ring, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
 
         wrap.setOnFocusChangeListener((v, has) -> {
-            v.animate().scaleX(has ? 1.06f : 1f).scaleY(has ? 1.06f : 1f).translationZ(has ? V.dpf(12) : 0)
-                    .setDuration(V.FOCUS_MS).setInterpolator(new DecelerateInterpolator()).start();
-            t.animate().alpha(has ? 1f : 0.80f).setDuration(V.FOCUS_MS).start();
-            ring.animate().alpha(has ? 1f : 0f).setDuration(V.FOCUS_MS).start();
+            v.setTranslationZ(has ? V.dpf(12) : 0); // over the ones beside it
+            Motion.zoom(v, has ? 1.06f : 1f, V.FOCUS_MS);
+            Motion.fade(t, has ? 1f : 0.80f, V.FOCUS_MS);
+            Motion.fade(ring, has ? 1f : 0f, V.FOCUS_MS);
             if (!has && v == movingTile) endTileMove();
         });
         wrap.setOnClickListener(v -> {
             if (v == movingTile) endTileMove();
-            else Apps.launch(this, a, v, prefs.getBoolean(U.P_REDUCED_MOTION, false)); // out of its tile (1.9.1)
+            else Apps.launch(this, a, v, Motion.reduced(this)); // out of its tile (1.9.1)
         });
         wrap.setOnLongClickListener(v -> {
             if (v == movingTile) { endTileMove(); return true; }

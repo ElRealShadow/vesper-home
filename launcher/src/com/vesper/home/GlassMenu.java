@@ -19,7 +19,6 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -41,6 +40,12 @@ final class GlassMenu {
     /** What the rows say after OK on {@code index}, for a menu that stays open; null for a row that leaves it. */
     interface Stay { String[] after(int index); }
     /** Search's results for what's typed so far, as the rows to show (at most a handful). */
+    /** Signs in with these; {@code answer} may come later. */
+    interface SignIn { void go(String email, String password, Answer answer); }
+    /** What came of it: null, and the card goes; else what to say on it, and whether it's the password. False: the card is gone already. */
+    interface Answer { boolean is(String wrong, boolean password); }
+    /** What you typed; the card stays until {@code answer} says it's good (1.10). */
+    interface Try { void go(String text, Answer answer); }
     interface Finder { List<CharSequence> find(String query); }
 
     /**
@@ -56,6 +61,8 @@ final class GlassMenu {
         float ring();
         /** How far inside {@code item} its picture is, in px: the ring lies on that picture's edge ({@link EdgeRing}); 0: on its own. */
         int pad(View item);
+        /** Whether the menu lines up with {@code item}'s right side: the side that stays put when a choice makes it wider (1.10). */
+        default boolean rightSide(View item) { return false; }
     }
 
     Near near;
@@ -86,6 +93,9 @@ final class GlassMenu {
     }
 
     boolean isOpen() { return overlay != null; }
+
+    /** What had the focus when the menu on screen came up. Closed with Back, also until that has it back; then null. */
+    View openedFrom() { return returnFocus; }
 
     /**
      * Runs {@code r} once when the dialog now on screen goes, whichever way: a pick, Back, a click beside it, or
@@ -191,6 +201,45 @@ final class GlassMenu {
         showInternal(title, message, options, 0, danger, pick);
     }
 
+    private String noted; // a line above the last option, for one menu
+
+    /** People: a round mark with the first letter before each name. {@code note} stands above the last option, which has none. */
+    void showPeople(String title, String message, String[] options, int[] colors, String note, int initialFocus, final Pick pick) {
+        Drawable[] marks = new Drawable[options.length];
+        for (int i = 0; i < colors.length; i++) marks[i] = new Mark(options[i], colors[i]);
+        noted = note;
+        showInternal(title, message, options, initialFocus, -1, marks, pick);
+        noted = null;
+    }
+
+    /** Someone's colour and first letter, for a person without a picture here. */
+    private final class Mark extends Drawable {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final String letter;
+        private final int color;
+
+        Mark(String name, int color) {
+            letter = Profiles.Model.initial(name);
+            this.color = color == 0 ? Profiles.PALETTE[0] : color;
+            p.setTextSize(V.dpf(11));
+            p.setTypeface(V.font(act, 700));
+            p.setTextAlign(Paint.Align.CENTER);
+            setBounds(0, 0, V.dp(22), V.dp(22));
+        }
+
+        @Override public void draw(Canvas c) {
+            float r = getBounds().width() / 2f;
+            p.setColor(color);
+            c.drawCircle(getBounds().left + r, getBounds().top + r, r, p);
+            p.setColor(0xFFFFFFFF);
+            c.drawText(letter, getBounds().left + r, getBounds().top + r - (p.ascent() + p.descent()) / 2f, p);
+        }
+
+        @Override public void setAlpha(int a) {}
+        @Override public void setColorFilter(ColorFilter f) {}
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
     void confirm(String title, String message, String yesLabel, final Runnable onYes) {
         showInternal(title, message, new String[] {yesLabel, Tr.s(R.string.cancel)}, 0, -1, which -> {
             if (which == 0 && onYes != null) onYes.run();
@@ -232,17 +281,14 @@ final class GlassMenu {
         if (!TextUtils.isEmpty(message)) {
             TextView msg = V.text(act, message, 11.5f, 400, U.alpha(V.TEXT, 0.76f));
             msg.setLineSpacing(V.dpf(2.5f), 1f);
+            V.evenLines(msg);
             LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(U.MATCH, U.WRAP);
             mp.bottomMargin = V.dp(14);
             card.addView(msg, mp);
         }
 
+        int widthDp = TextUtils.isEmpty(message) ? 340 : 410;
         LinearLayout listBox = options.length > 7 ? U.col(act) : card;
-        if (listBox != card) {
-            listBox.setPadding(V.dp(4), V.dp(3), V.dp(4), V.dp(3));
-            listBox.setClipChildren(false);
-            listBox.setClipToPadding(false);
-        }
 
         View focusBtn = null;
         final TextView[] rows = new TextView[options.length];
@@ -253,8 +299,9 @@ final class GlassMenu {
             say(row, options[i], item != null);
             rows[i] = row;
             if (marks != null && i < marks.length && marks[i] != null) {
-                row.setCompoundDrawablesRelative(marks[i], null, null, null);
+                row.setCompoundDrawablesRelative(marks[i], null, row.getCompoundDrawablesRelative()[2], null);
                 row.setCompoundDrawablePadding(V.dp(10));
+                row.setGravity(Gravity.CENTER_VERTICAL); // a mark is higher than a line
             }
             row.setOnKeyListener((v, code, ev) ->
                     ev.getAction() == KeyEvent.ACTION_DOWN && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT));
@@ -284,30 +331,15 @@ final class GlassMenu {
             });
             LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(U.MATCH, U.WRAP);
             if (i > 0) rp.topMargin = V.dp(7);
+            if (noted != null && i == options.length - 1) listBox.addView(V.text(act, noted, 10.5f, 400, U.alpha(V.TEXT, 0.55f)), U.llp(U.MATCH, U.WRAP, 0, 10, 0, 2));
             listBox.addView(row, rp);
             if (i == wantFocus || focusBtn == null) focusBtn = row;
         }
 
         if (listBox != card) {
-            ScrollView sv = new ScrollView(act) {
-                // Clips its rows at the top and bottom: it doesn't clip its children (nor does the card), so the
-                // focused row's glow and zoom reach past its sides, but rows scrolled out of view would otherwise
-                // draw over the menu's title. The sides stay open.
-                @Override protected void dispatchDraw(Canvas c) {
-                    int save = c.save();
-                    c.clipRect(getScrollX() - getWidth(), getScrollY(), getScrollX() + 2 * getWidth(), getScrollY() + getHeight());
-                    super.dispatchDraw(c);
-                    c.restoreToCount(save);
-                }
-            };
-            sv.setVerticalScrollBarEnabled(false);
-            sv.setClipChildren(false);
-            sv.setClipToPadding(false);
-            sv.addView(listBox, new FrameLayout.LayoutParams(U.MATCH, U.WRAP));
-            card.addView(sv, new LinearLayout.LayoutParams(U.MATCH, Math.min(V.dp(360), U.H - V.dp(150))));
+            card.addView(scroller(listBox), new LinearLayout.LayoutParams(U.MATCH, listHeight(listBox, V.dp(widthDp) - 2 * V.dp(CARD_IN), Math.min(V.dp(360), U.H - V.dp(150)))));
         }
 
-        int widthDp = TextUtils.isEmpty(message) ? 340 : 410;
         FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(V.dp(widthDp), U.WRAP, Gravity.CENTER);
         Spot spot = item == null ? null : new Spot(item, card);
         if (spot != null && spot.fits()) {
@@ -361,14 +393,59 @@ final class GlassMenu {
         return i <= 0 ? new String[] {option, null} : new String[] {option.substring(0, i), option.substring(i + 5)};
     }
 
-    /** Writes an option in its row: next to its item ({@code apart}) the value stands at the right, else all in one line. */
+    /** dp: how far in a card's title and rows begin. */
+    private static final int CARD_IN = 22;
+
+    /** The height of a list too long for the card: all of it when that fits, else it ends halfway a row, so you see that it goes on (1.10). */
+    private static int listHeight(LinearLayout list, int width, int room) {
+        list.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int n = list.getChildCount();
+        int[] above = new int[n], high = new int[n];
+        for (int i = 0; i < n; i++) {
+            above[i] = ((ViewGroup.MarginLayoutParams) list.getChildAt(i).getLayoutParams()).topMargin;
+            high[i] = list.getChildAt(i).getMeasuredHeight();
+        }
+        return endHalfway(above, high, list.getPaddingTop(), list.getMeasuredHeight(), room);
+    }
+
+    /** {@link #listHeight} in numbers: the rows' heights and the gap above each, the room above the first, what they all take, and what there is. */
+    static int endHalfway(int[] above, int[] high, int top, int all, int room) {
+        if (all <= room) return all;
+        int y = top, end = room;
+        for (int i = 0; i < high.length; i++) {
+            y += above[i];
+            int half = y + high[i] / 2;
+            if (half > room) break;
+            end = half;
+            y += high[i];
+        }
+        return end;
+    }
+
+    /**
+     * What an option says without its tick, and what stands at the right end of its row instead: "\u2713", or "2  \u2713"
+     * for the second of an order ("\u2713 2   Watchlist"); null without one. So every option's words begin at the same place (1.10).
+     */
+    static String[] ticked(String option) {
+        if (option == null || option.isEmpty()) return new String[] {option, null};
+        if (option.endsWith("  \u2713")) return new String[] {option.substring(0, option.length() - 3), "\u2713"};
+        if (option.charAt(0) != '\u2713') return new String[] {option, null};
+        int at = 1, end;
+        while (at < option.length() && option.charAt(at) == ' ') at++;
+        end = at;
+        while (end < option.length() && Character.isDigit(option.charAt(end))) end++;
+        if (at == 2 && end > at && option.startsWith("   ", end)) return new String[] {option.substring(end + 3), option.substring(at, end) + "  \u2713"};
+        return new String[] {option.substring(at), "\u2713"};
+    }
+
+    /** Writes an option in its row, a tick at the right end; next to its item ({@code apart}) its value stands there too. */
     private static void say(TextView row, String option, boolean apart) {
-        String[] parts = apart ? value(option) : new String[] {option, null};
-        boolean two = parts[1] != null;
+        String[] own = ticked(option), parts = apart ? value(own[0]) : new String[] {own[0], null};
+        String right = parts[1] == null ? own[1] : own[1] == null ? parts[1] : parts[1] + "  " + own[1];
         row.setText(parts[0]);
-        row.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, two ? new Value(row, parts[1]) : null, null);
-        row.setCompoundDrawablePadding(two ? V.dp(10) : 0);
-        row.setContentDescription(two ? parts[0] + ", " + parts[1] : null);
+        row.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, right != null ? new Value(row, right) : null, null);
+        row.setCompoundDrawablePadding(right != null ? V.dp(10) : 0);
+        row.setContentDescription(parts[1] != null ? parts[0] + ", " + parts[1] : own[1] != null ? option : null); // a screen reader hears the tick as before
     }
 
     /** An option's value, at the right end of its row. */
@@ -423,7 +500,7 @@ final class GlassMenu {
         }
 
         private boolean follow() {
-            int[] to = place(now.left, now.top, now.right, now.bottom, V.dp(NEAR_W), card.getMeasuredHeight(), host.getWidth(), host.getHeight(),
+            int[] to = place(near.rightSide(item) ? now.right - V.dp(NEAR_W) : now.left, now.top, now.right, now.bottom, V.dp(NEAR_W), card.getMeasuredHeight(), host.getWidth(), host.getHeight(),
                     V.px(V.edge(act)), V.px(NEAR_END), V.dp(NEAR_GAP));
             if (to == null) return false; // grown out of room since: the menu stays where it is
             at.set(now);
@@ -492,6 +569,20 @@ final class GlassMenu {
      * squeezes the Settings drawer. An empty field doesn't save.
      */
     void prompt(String title, String hint, String initial, String okLabel, final Text cb) {
+        prompt(title, null, hint, initial, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, false, okLabel, cb);
+    }
+
+    /** With a line under the title, for a {@code type} of text; {@code empty}: nothing typed is an answer too (it takes a key away). */
+    void prompt(String title, String message, String hint, String initial, int type, boolean empty, String okLabel, Text cb) {
+        prompt(title, message, hint, initial, type, empty, okLabel, cb, null, null);
+    }
+
+    /** The same, but it stays, with what's wrong under the field and what you typed still in it, until {@code go} says it's good. {@code busy}: said meanwhile. */
+    void prompt(String title, String message, String hint, String initial, int type, boolean empty, String okLabel, String busy, Try go) {
+        prompt(title, message, hint, initial, type, empty, okLabel, null, busy, go);
+    }
+
+    private void prompt(String title, String message, String hint, String initial, int type, final boolean empty, String okLabel, final Text cb, final String busy, final Try go) {
         dismissImmediate(false);
         returnFocus = act.getCurrentFocus();
         blockSiblings();
@@ -503,20 +594,48 @@ final class GlassMenu {
             tt.setSingleLine(true);
             tt.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(U.MATCH, U.WRAP);
-            tp.bottomMargin = V.dp(12);
+            tp.bottomMargin = V.dp(TextUtils.isEmpty(message) ? 12 : 6);
             card.addView(tt, tp);
         }
+        if (!TextUtils.isEmpty(message)) {
+            TextView msg = V.text(act, message, 11.5f, 400, U.alpha(V.TEXT, 0.76f));
+            msg.setLineSpacing(V.dpf(2.5f), 1f);
+            V.evenLines(msg);
+            card.addView(msg, U.llp(U.MATCH, U.WRAP, 0, 0, 0, 9));
+        }
 
-        final EditText input = newField(hint, initial, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS,
-                EditorInfo.IME_ACTION_DONE);
+        final EditText input = newField(hint, initial, type, EditorInfo.IME_ACTION_DONE);
+        input.setTypeface(V.font(act, 600)); // a key's own is another
         card.addView(input, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
+        final TextView line = V.text(act, "", 10.5f, 400, V.TEXT);
+        line.setVisibility(View.GONE);
+        card.addView(line, U.llp(U.MATCH, U.WRAP, 0, 9, 0, 0));
 
         final boolean[] done = {false};
         final Runnable save = () -> {
             if (done[0] || promptInput != input) return;
             String text = input.getText().toString().trim();
-            if (text.isEmpty()) { input.requestFocus(); return; }
+            if (text.isEmpty() && !empty) { input.requestFocus(); return; }
             done[0] = true;
+            if (go != null) {
+                line.setText(busy);
+                line.setTextColor(U.alpha(V.TEXT, 0.76f));
+                line.setVisibility(View.VISIBLE);
+                go.go(text, (wrong, password) -> {
+                    if (overlay != ov) return false; // Back meanwhile, or another card
+                    if (wrong == null) {
+                        handBack();
+                        return true;
+                    }
+                    done[0] = false;
+                    line.setText(wrong);
+                    line.setTextColor(0xFFFFB38A);
+                    line.announceForAccessibility(wrong);
+                    type(input);
+                    return true;
+                });
+                return;
+            }
             View prev = returnFocus;
             restoreSiblings();
             if (prev != null && prev.isAttachedToWindow()) prev.requestFocus();
@@ -552,12 +671,180 @@ final class GlassMenu {
 
         holdWindowForKeyboard(input);
         FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(V.dp(380), U.WRAP, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        cp.topMargin = V.dp(64);
+        cp.topMargin = V.dp(TextUtils.isEmpty(message) ? 64 : 16); // clear of the keyboard, with a line more in any language
         present(ov, card, cp, input);
         showKeyboardSoon(input);
     }
 
     /** The glass text field of the prompt and of search. */
+    /**
+     * Signing in to an account (1.10): email and password, at the top so the keyboard doesn't cover it. It stays, with what
+     * went wrong under the fields, until {@code go} says it worked. Neither is offered to the TV's autofill or learned by the keyboard.
+     */
+    void signIn(String title, String message, String email, final String tip, final SignIn go) {
+        dismissImmediate(false);
+        returnFocus = act.getCurrentFocus();
+        blockSiblings();
+        final FrameLayout ov = newOverlay();
+        final LinearLayout card = newCard();
+        card.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        TextView tt = V.text(act, title, 14.5f, 700, V.TEXT);
+        card.addView(tt, U.llp(U.MATCH, U.WRAP, 0, 0, 0, 6));
+        TextView msg = V.text(act, message, 11.5f, 400, U.alpha(V.TEXT, 0.76f));
+        msg.setLineSpacing(V.dpf(2.5f), 1f);
+        card.addView(msg, U.llp(U.MATCH, U.WRAP, 0, 0, 0, 9));
+
+        final int hidden = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, plain = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD;
+        final EditText mail = newField(Tr.s(R.string.nc_email), email, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, EditorInfo.IME_ACTION_NEXT);
+        final EditText word = newField(Tr.s(R.string.nc_password), "", hidden, EditorInfo.IME_ACTION_DONE);
+        for (EditText f : new EditText[] {mail, word}) {
+            f.setImeOptions(f.getImeOptions() | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+            f.setTypeface(V.font(act, 600)); // a password's own is another
+            card.addView(f, U.llp(U.MATCH, U.WRAP, 0, f == mail ? 0 : 7, 0, 0));
+        }
+        final TextView line = V.text(act, tip, 10.5f, 400, U.alpha(V.TEXT, 0.55f));
+        card.addView(line, U.llp(U.MATCH, U.WRAP, 0, 9, 0, 0));
+        LinearLayout both = U.row(act);
+        both.setClipChildren(false);
+        final TextView in = optionRow(Tr.s(R.string.nc_sign_in), false), eye = optionRow(Tr.s(R.string.nc_show), false);
+        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, U.WRAP, 1), other = new LinearLayout.LayoutParams(0, U.WRAP, 1);
+        other.setMarginStart(V.dp(7));
+        both.addView(in, half);
+        both.addView(eye, other);
+        for (TextView b : new TextView[] {in, eye}) V.ellipsize(b);
+        card.addView(both, U.llp(U.MATCH, U.WRAP, 0, 11, 0, 0));
+
+        final boolean[] busy = {false};
+        final Runnable send = () -> {
+            if (busy[0] || overlay != ov) return;
+            final String who = mail.getText().toString().trim(), secret = word.getText().toString();
+            if (who.isEmpty() || secret.isEmpty()) { type(who.isEmpty() ? mail : word); return; }
+            busy[0] = true;
+            line.setText(Tr.s(R.string.nc_busy));
+            line.setTextColor(U.alpha(V.TEXT, 0.76f));
+            go.go(who, secret, (wrong, password) -> {
+                if (overlay != ov) return false; // Back meanwhile, or another card
+                busy[0] = false;
+                if (wrong == null) {
+                    handBack();
+                    return true;
+                }
+                line.setText(wrong);
+                line.setTextColor(0xFFFFB38A);
+                line.announceForAccessibility(wrong);
+                if (password) {
+                    word.setText("");
+                    type(word);
+                } else {
+                    in.setText(Tr.s(R.string.nc_retry));
+                    keyboardAway(); // or the arrow keys still go to it
+                    in.requestFocus();
+                }
+                return true;
+            });
+        };
+        TextView.OnEditorActionListener keys = (v, actionId, ev) -> {
+            boolean enter = ev != null && (ev.getKeyCode() == KeyEvent.KEYCODE_ENTER || ev.getKeyCode() == KeyEvent.KEYCODE_NUMPAD_ENTER);
+            if (actionId == EditorInfo.IME_ACTION_NEXT || actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO || enter && ev.getAction() == KeyEvent.ACTION_DOWN) {
+                if (v == mail) type(word);
+                else send.run();
+                return true;
+            }
+            return enter; // its key-up too
+        };
+        mail.setOnEditorActionListener(keys);
+        word.setOnEditorActionListener(keys);
+        in.setOnClickListener(v -> send.run());
+        eye.setOnClickListener(v -> {
+            boolean show = word.getInputType() == hidden;
+            int at = word.getSelectionEnd();
+            word.setInputType(show ? plain : hidden);
+            word.setTypeface(V.font(act, 600));
+            word.setSelection(Math.max(0, Math.min(at, word.length())));
+            eye.setText(show ? Tr.s(R.string.nc_hide) : Tr.s(R.string.nc_show));
+        });
+        holdWindowForKeyboard(mail);
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(V.dp(410), U.WRAP, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        cp.topMargin = V.dp(16);
+        EditText first = mail.length() == 0 ? mail : word;
+        present(ov, card, cp, first);
+        type(first);
+    }
+
+    /** Closes the card. The highlight goes back first, or Android gives it to the first button there is. */
+    private void handBack() {
+        View prev = returnFocus;
+        restoreSiblings();
+        if (prev != null && prev.isAttachedToWindow()) prev.requestFocus();
+        dismissImmediate(false);
+    }
+
+    /** Yes, or no (also Back). */
+    interface Said { void said(boolean yes); }
+
+    /** A question with what it would do now ({@code line}) and who should say no ({@code note}); Back is no. */
+    void ask(String title, String message, String line, String note, final String yes, String no, final Said done) {
+        dismissImmediate(false);
+        returnFocus = act.getCurrentFocus();
+        blockSiblings();
+        final FrameLayout ov = newOverlay();
+        final LinearLayout card = newCard();
+        final boolean[] said = {false};
+        card.addView(V.text(act, title, 14.5f, 700, V.TEXT), U.llp(U.MATCH, U.WRAP, 0, 0, 0, 6));
+        TextView msg = V.text(act, message, 11.5f, 400, U.alpha(V.TEXT, 0.76f));
+        msg.setLineSpacing(V.dpf(2.5f), 1f);
+        V.evenLines(msg);
+        card.addView(msg, U.llp(U.MATCH, U.WRAP, 0, 0, 0, 11));
+        View first = null;
+        for (final String answer : new String[] {yes, no}) {
+            TextView b = optionRow(answer, false);
+            b.setOnKeyListener((v, code, ev) -> ev.getAction() == KeyEvent.ACTION_DOWN && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT));
+            b.setOnClickListener(v -> {
+                if (overlay != ov) return;
+                said[0] = true;
+                handBack();
+                done.said(answer.equals(yes));
+            });
+            card.addView(b, U.llp(U.MATCH, U.WRAP, 0, first == null ? 0 : 11, 0, 0));
+            card.addView(V.text(act, answer.equals(yes) ? line : note, 10.5f, 400, U.alpha(V.TEXT, 0.62f)), U.llp(U.MATCH, U.WRAP, 14, 5, 14, 0)); // what it means, below the answer
+            if (first == null) first = b;
+        }
+        present(ov, card, new FrameLayout.LayoutParams(V.dp(410), U.WRAP, Gravity.CENTER), first);
+        onClose(() -> { if (!said[0]) done.said(false); });
+    }
+
+    /** Rows that can be too many for the screen. */
+    private ScrollView scroller(LinearLayout rows) {
+        rows.setPadding(0, V.dp(3), 0, V.dp(3)); // as wide as the title; the highlight reaches past the sides
+        rows.setClipChildren(false);
+        rows.setClipToPadding(false);
+        ScrollView sv = new ScrollView(act) {
+            // Clips its rows at the top and bottom: it doesn't clip its children (nor does the card), so the
+            // focused row's glow and zoom reach past its sides, but rows scrolled out of view would otherwise
+            // draw over the menu's title. The sides stay open.
+            @Override protected void dispatchDraw(Canvas c) {
+                int save = c.save();
+                c.clipRect(getScrollX() - getWidth(), getScrollY(), getScrollX() + 2 * getWidth(), getScrollY() + getHeight());
+                super.dispatchDraw(c);
+                c.restoreToCount(save);
+            }
+        };
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setVerticalFadingEdgeEnabled(true); // the row at the edge fades: there's more
+        sv.setFadingEdgeLength(V.dp(22));
+        sv.setClipChildren(false);
+        sv.setClipToPadding(false);
+        sv.addView(rows, new FrameLayout.LayoutParams(U.MATCH, U.WRAP));
+        return sv;
+    }
+
+    /** The highlight on a field, with the keyboard. */
+    private void type(EditText f) {
+        promptInput = f;
+        f.requestFocus();
+        showKeyboardSoon(f);
+    }
+
     private EditText newField(String hint, String initial, int inputType, int imeAction) {
         final EditText input = new EditText(act);
         input.setSingleLine(true);
@@ -575,7 +862,7 @@ final class GlassMenu {
         final GradientDrawable fieldIdle = V.shape(0x1FFFFFFF, 12, 0);
         fieldIdle.setStroke(Math.max(1, V.dp(0.8f)), 0x33FFFFFF);
         final GradientDrawable fieldFocus = V.shape(0x29FFFFFF, 12, 0);
-        fieldFocus.setStroke(Math.max(1, V.dp(1.5f)), V.FOCUS);
+        fieldFocus.setStroke(V.ringPx(), V.FOCUS);
         input.setBackground(fieldIdle);
         input.setOnFocusChangeListener((v, has) -> input.setBackground(has ? fieldFocus : fieldIdle));
         return input;
@@ -738,7 +1025,7 @@ final class GlassMenu {
 
     private LinearLayout newCard() {
         final LinearLayout card = U.col(act);
-        card.setPadding(V.dp(22), V.dp(18), V.dp(22), V.dp(18));
+        card.setPadding(V.dp(CARD_IN), V.dp(18), V.dp(CARD_IN), V.dp(18));
         card.setClipChildren(false);
         card.setClipToPadding(false);
         GradientDrawable cardBg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -749,7 +1036,10 @@ final class GlassMenu {
         return card;
     }
 
-    private TextView optionRow(String label, final boolean red) {
+    private TextView optionRow(String label, final boolean red) { return optionRow(label, red, false); }
+
+    /** {@code open}: no frame until you're on it, for what isn't an answer. */
+    private TextView optionRow(String label, final boolean red, boolean open) {
         final int ink = red ? DANGER : U.alpha(V.TEXT, 0.86f);
         final TextView row = V.text(act, label, 12.5f, red ? 700 : 600, ink);
         row.setPadding(V.dp(14), V.dp(10), V.dp(14), V.dp(10));
@@ -757,20 +1047,21 @@ final class GlassMenu {
         row.setFocusableInTouchMode(true);
         final GradientDrawable idle = V.shape(red ? 0x1AFF5A5A : 0x14FFFFFF, 12, 0);
         idle.setStroke(Math.max(1, V.dp(0.8f)), red ? 0x59FF6B6B : 0x24FFFFFF);
+        if (open) idle.setAlpha(0);
         row.setBackground(idle);
         row.setOnFocusChangeListener((v, has) -> {
             if (has) {
                 GradientDrawable foc = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                         new int[] {0x26FFFFFF, 0x6E0C1018});
                 foc.setCornerRadius(V.dpf(12));
-                foc.setStroke(Math.max(1, V.dp(1.5f)), V.FOCUS);
+                foc.setStroke(V.ringPx(), V.FOCUS);
                 row.setBackground(foc);
                 row.setTextColor(red ? DANGER : V.TEXT);
             } else {
                 row.setBackground(idle);
                 row.setTextColor(ink);
             }
-            row.animate().scaleX(has ? 1.025f : 1f).scaleY(has ? 1.025f : 1f).setDuration(V.FOCUS_MS).start();
+            Motion.zoom(row, has ? 1.025f : 1f, V.FOCUS_MS);
         });
         return row;
     }
@@ -787,13 +1078,8 @@ final class GlassMenu {
         host.addView(ov, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         ov.bringToFront();
 
-        if (!atOnce) {
-            ov.setAlpha(0f);
-            card.setScaleX(0.94f);
-            card.setScaleY(0.94f);
-            ov.animate().alpha(1f).setDuration(160).start();
-            card.animate().scaleX(1f).scaleY(1f).setDuration(190).setInterpolator(new DecelerateInterpolator(1.6f)).start();
-        }
+        Motion.lists(ov);
+        if (!atOnce) Motion.open(ov, card, 0.94f, 160, 190);
 
         if (onStateChange != null) onStateChange.run();
         if (focusBtn != null) {
@@ -814,10 +1100,9 @@ final class GlassMenu {
         overlay = null;
         closePrompt();
         restoreSiblings();
-        ov.animate().cancel();
-        ov.animate().alpha(0f).setDuration(130).withEndAction(() -> {
+        Motion.close(ov, null, 130, () -> {
             if (ov.getParent() == host) host.removeView(ov);
-        }).start();
+        });
         restoreFocusIfNeeded(restoreFocus);
         closed();
         if (onStateChange != null) onStateChange.run();
@@ -843,14 +1128,18 @@ final class GlassMenu {
         searchInput = null;
         searchResults = null;
         if (promptInput != null) {
-            InputMethodManager imm = (InputMethodManager) act.getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (imm != null) imm.hideSoftInputFromWindow(promptInput.getWindowToken(), 0);
+            keyboardAway();
             promptInput = null;
         }
         if (savedSoftInput != -1) {
             act.getWindow().setSoftInputMode(savedSoftInput);
             savedSoftInput = -1;
         }
+    }
+
+    private void keyboardAway() {
+        InputMethodManager imm = (InputMethodManager) act.getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(promptInput.getWindowToken(), 0);
     }
 
     private void restoreSiblings() {
@@ -864,8 +1153,8 @@ final class GlassMenu {
     private void restoreFocusIfNeeded(boolean restoreFocus) {
         if (restoreFocus && returnFocus != null) {
             final View rf = returnFocus;
-            returnFocus = null;
             rf.post(rf::requestFocus);
+            U.MAIN.post(() -> { if (returnFocus == rf && overlay == null) returnFocus = null; }); // after it
         } else {
             returnFocus = null;
         }

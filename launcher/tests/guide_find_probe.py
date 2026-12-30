@@ -37,7 +37,7 @@ parts = "\n".join(block(guide, s) for s in (
     "private String typed() {", "private String savedSrcF() {", "private Ch current(", "private void openMenu(", "private void openDrop(", "private View findRow() {", "private void closeDrop() {",
     "private void loadFilters() {", "private void zap(", "private void watch(", "private void openSources() {", "private void previewFocused() {", "private void landOnFound() {", "private void relisted(", "private void stopVideo() {", "protected void onStop() {", "protected void onRestart() {",
     "private static boolean isCountry(", "static Set<String> favCountries(", "private void loadFavs() {", "private boolean favsFrom(", "private void favsIn(", "private List<Ch> pool() {", "private int favCount() {", "private String tag(Ch c) {", "private String place(Ch c) {", "static void carryOver(",
-    "protected void onNewIntent(", "public boolean onKeyDown(", "public boolean onKeyUp("))
+    "protected void onNewIntent(", "public boolean onKeyDown(", "public boolean onKeyUp(", "public boolean onKeyLongPress("))
 ask = guide.index("    private void askFind() {")
 parts += "\n" + guide[ask:guide.index("\n    }\n", ask) + 6]
 fields = "\n".join(l for l in guide.split("\n") if l.startswith(("    private String find = ", "    private boolean findWide;", "    private boolean away;", "    private String cat = ", "    private final List<Ch> all =", "    private final List<Ch> rows =", "    private TextView openChip;", "    private final Map<String, List<Ch>> favParts", "    private final Set<String> favBusy", "    private int favFor;", "    private volatile int favToken;", "    private boolean ownIn;", "    private static final long CHANNELS_MS", "    private static final long ADDON_LINKS_MS")))
@@ -101,11 +101,11 @@ public class GuideActivity extends Act {
         void requestFocus() { focused = this; }
         boolean hasFocus() { return focused == this || kids.contains(focused); }
         void setImageDrawable(Object o) {}
-        String says() { StringBuilder b = new StringBuilder(); for (View k : kids) b.append(b.length() > 0 ? " | " : "").append(((TextView) k).text); return b.toString(); }
+        String says() { StringBuilder b = new StringBuilder(); for (View k : kids) b.append(b.length() > 0 ? " | " : "").append(k.says()); return b.toString(); }
     }
     static class LinearLayout extends View { LinearLayout(Object c) {} static class LayoutParams { LayoutParams(int a, int b) {} LayoutParams(int a, int b, float w) {} } }
-    static class TextView extends View { String text = ""; void setText(String s) { text = s; } void setTextSize(int u, float s) {} void setTypeface(Object f) {} void setTextColor(int c) {} }
-    static class android { static class util { static class TypedValue { static final int COMPLEX_UNIT_PX = 0; } } }
+    static class TextView extends View { String text = ""; int mark = -1; String says() { return (mark == Icon.CHECK ? "✓  " : mark == Icon.STAR ? "★  " : "") + text; } void setText(String s) { text = s; } void setTextSize(int u, float s) {} void setTypeface(Object f) {} void setTextColor(int c) {} }
+    static class android { static class graphics { static class drawable { static class Drawable {} } } static class util { static class TypedValue { static final int COMPLEX_UNIT_PX = 0; } } }
     static class KeyEvent {
         static final int KEYCODE_BACK = 4, KEYCODE_DPAD_UP = 19, KEYCODE_DPAD_DOWN = 20, KEYCODE_DPAD_LEFT = 21, KEYCODE_DPAD_RIGHT = 22, KEYCODE_DPAD_CENTER = 23, KEYCODE_ENTER = 66,
             KEYCODE_NUMPAD_ENTER = 160, KEYCODE_CHANNEL_UP = 166, KEYCODE_CHANNEL_DOWN = 167, KEYCODE_INFO = 165, KEYCODE_MENU = 82, KEYCODE_PAGE_UP = 92, KEYCODE_PAGE_DOWN = 93;
@@ -117,10 +117,18 @@ public class GuideActivity extends Act {
     interface Text { void onText(String s); }
     /** The glass field: what it opened with, and typing into it. */
     static class GlassMenu {
-        boolean open; String title, initial; Text cb; View back;
+        boolean open; String title, initial; Text cb; View back; final GuideActivity act; GlassMenu(GuideActivity act) { this.act = act; }
+        interface Pick { void onPick(int which); }
+        /** The menu with a drawing before each choice: it closes, then does it, and what had the focus gets it back when nothing took it. */
+        void showIcons(String title, String[] options, android.graphics.drawable.Drawable[] icons, int first, boolean middle, Pick pick) {
+            check(!open && middle && icons.length == options.length, "one menu, a drawing for each choice"); back = focused; act.menu.kids.clear(); act.icons.clear();
+            TextView t = new TextView(); t.setText(title); act.menu.addView(t);
+            for (int i = 0; i < options.length; i++) { final int which = i; TextView o = new TextView(); o.setText(options[i]); o.click = v -> { View was = back; open = false; act.menu.vis = View.GONE; focused = null; pick.onPick(which); if (focused == null) focused = was; }; act.menu.addView(o); act.icons.add(((Icon.Mark) icons[i]).type); }
+            open = true; act.menu.vis = View.VISIBLE; act.menu.getChildAt(1 + first).requestFocus();
+        }
         void prompt(String title, String hint, String initial, String ok, Text cb) { this.title = title; this.initial = initial; this.cb = cb; open = true; back = focused; focused = null; }
-        boolean isOpen() { return open; } void dismissImmediate(boolean restore) { open = false; }
-        boolean handleBack() { if (!open) return false; open = false; focused = back; return true; }
+        boolean isOpen() { return open; } void dismissImmediate(boolean restore) { open = false; act.menu.vis = View.GONE; }
+        boolean handleBack() { if (!open) return false; open = false; act.menu.vis = View.GONE; focused = back; return true; }
         void type(String s) { if (s.trim().isEmpty()) return; open = false; focused = back; cb.onText(s.trim()); }
     }
     static View focused;
@@ -133,8 +141,9 @@ public class GuideActivity extends Act {
     void schedulePreview(long ms) { moved = true; } void load() { reloads++; loadToken++; favToken++; ownIn = false; }
     Set<String> favs = new HashSet<>();
     Map<String, String> catNames = new HashMap<>();
-    GlassMenu glassMenu = new GlassMenu();
+    GlassMenu glassMenu = new GlassMenu(this);
     TextView chipCc = new TextView(), chipCat = new TextView(), chipLang = new TextView(), chipSrc = new TextView();
+    String starred = ""; void star(Ch c) { starred = c != null && favs.contains(c.key()) ? c.key() : ""; }
     TextView iTitle = new TextView(), iMeta = new TextView(), iDesc = new TextView(), iNext = new TextView(), iChan = new TextView(), status = new TextView(), statusSub = new TextView();
     View cover = new View(), coverIcon = new View();
     View iLogo = new View(), iBar = new View(), root = new View(), drop = new View(), dropScroll = new View(), chipBar = new View();
@@ -145,8 +154,12 @@ public class GuideActivity extends Act {
     Map<String, String[]> countryOptions() { return new HashMap<>(); }
     String catName(String k) { return k; } String langName(String k) { return k; } String srcName(String k) { return k; }
     void updateCount() {} String told = ""; void updateInfo() { told = grid.sel() == null ? "" : grid.sel().key(); }
-    void openCountries() {} void showBanner() {} View menu = new View(); { menu.vis = View.GONE; } boolean menuOpen() { return menu.vis == View.VISIBLE; } void closeMenu() { menu.vis = View.GONE; } void openInNuvio(Ch c) {} int nexts; void nextStream() { nexts++; } Object lp(int... a) { return null; }
-    void menuItem(String label, Runnable r) { TextView t = new TextView(); t.setText(label); t.click = v -> { closeMenu(); focusGrid(); r.run(); }; menu.addView(t); }
+    void openCountries() {} void showBanner() {} View menu = new View(); { menu.vis = View.GONE; } final List<Integer> icons = new ArrayList<>(); boolean menuOpen() { return menu.vis == View.VISIBLE; } void openInNuvio(Ch c) {} int nexts; void nextStream() { nexts++; } Object lp(int... a) { return null; }
+    void soften(Ch c) { soft = c; } Ch soft;
+    static class Icon { static final int PLAY = 1, CHECK = 2, STAR = 3, STAR_LINE = 4, LIST = 5, SWAP = 6, GLOBE = 7, OUT = 8; static class Mark extends android.graphics.drawable.Drawable { final int type; Mark(Object c, int type, int color, int size) { this.type = type; } } }
+    /** The drawing before a text: * a star, v a tick. */
+    void mark(TextView t, int icon) { t.mark = icon; }
+    TextView option(String name, boolean on, boolean favourites) { TextView t = new TextView(); t.setText(name); mark(t, on ? Icon.CHECK : favourites ? Icon.STAR : -1); return t; }
     boolean dropOpen() { return dropScroll.vis == View.VISIBLE; }
     void showDrop(TextView chip, int n, View f) { check(n == drop.kids.size(), "the menu is as tall as its rows"); dropScroll.vis = View.VISIBLE; openChip = chip; (f != null ? f : drop.getChildAt(0)).requestFocus(); }
     void focusChips() { mode = GRID; chipCc.requestFocus(); } void focusGrid() { root.requestFocus(); }
@@ -156,7 +169,7 @@ public class GuideActivity extends Act {
     void gone() { video.plays = false; showCover(COVER_ERROR, "Not working", null); }
     void onFocusChanged() {
 //MOVED
-        moved = true; if (grid.sel() != null) iTitle.setText(grid.sel().name); }
+        moved = true; if (grid.sel() != null) iTitle.setText(grid.sel().name); star(grid.sel()); }
     boolean isFinishing() { return finished; } void finish() { finished = true; }
     boolean sourceChanged() { return sourceChanged; } void reloadAfterPlaylistChange() {} void handle(Intent i) {}
     /** The guide's 1.5 seconds after the highlight moved. */
@@ -217,7 +230,7 @@ public class GuideActivity extends Act {
         Map<String, String> saved = new TreeMap<>(g.prefs.m);
 
         g.search("tele"); same("3,8", g.shown(), "every channel with that name, within your filters; two of the same name stay two"); same("3", g.on(), "on the first one"); check(focused == g.root, "in the guide");
-        same("“tele”  ▾", g.chipCat.text, "the chip shows what you typed"); same(saved, g.prefs.m, "nothing is saved"); g.later(); same("7", g.playing.id, "what's playing plays on (the rule of 20 December)"); g.setChannels("us", list()); g.later(); same("3 7", g.on() + " " + g.playing.id, "also when the list comes in again");
+        same("“tele”", g.chipCat.text, "the chip shows what you typed"); same(saved, g.prefs.m, "nothing is saved"); g.later(); same("7", g.playing.id, "what's playing plays on (the rule of 20 December)"); g.setChannels("us", list()); g.later(); same("3 7", g.on() + " " + g.playing.id, "also when the list comes in again");
         g.grid.focus(g.rows.get(1)); g.onFocusChanged(); g.later(); same("8", g.playing.id, "you move: it shows where you rest"); g.grid.focus(g.rows.get(0)); g.onFocusChanged(); g.later(); same("3", g.playing.id, "and so does the first one now");
         g.playing = g.all.get(6); g.gone(); g.search("tele"); g.later(); same("3", g.playing.id, "nothing plays: then the first one shows"); g.video.plays = true;
         g.open(g.chipCat); same("✓  Find channel | “tele”", focused.says(), "the menu: on what you typed"); check(!g.drop.says0().contains("✓  news"), "no category is on"); g.ok(); same("tele", g.glassMenu.initial, "to change it");
@@ -227,7 +240,7 @@ public class GuideActivity extends Act {
         g.glassMenu.open = false; g.search("tele"); same("3", g.on(), "on the first"); List<Ch> worse = list(); worse.get(2).works = false; g.setChannels("us", worse);
         same("8", g.shown(), "still news, English and working"); same("news eng working", g.cat + " " + g.lang + " " + g.srcF, "your filters as they were"); same("8", g.on(), "on the one that's left");
         g.setChannels("us", list()); g.search("TF 1"); same("7", g.on(), "as before");
-        g.key(KeyEvent.KEYCODE_BACK); same("1,3,6,7,8,9,10", g.shown(), "Back: every channel of your category"); same("7", g.on(), "where you were"); check(!g.finished, "and still in the guide"); same("news  ▾", g.chipCat.text, "the chip too");
+        g.key(KeyEvent.KEYCODE_BACK); same("1,3,6,7,8,9,10", g.shown(), "Back: every channel of your category"); same("7", g.on(), "where you were"); check(!g.finished, "and still in the guide"); same("news", g.chipCat.text, "the chip too");
         g.key(KeyEvent.KEYCODE_BACK); check(g.finished, "Back again leaves it, as ever");
 
         g = guide("news"); g.grid.focus(g.rows.get(6)); g.search("tele"); g.key(KeyEvent.KEYCODE_BACK); same("10", g.on(), "nothing chosen: back where you were");
@@ -259,7 +272,7 @@ public class GuideActivity extends Act {
         g.search("musica"); same("", g.shown(), "none in the news"); same("No channel with that name", g.iTitle.text, "it says so"); same("With all filters off 1", g.iMeta.text, "and how many there are without them");
         same("news", g.cat, "your category stays"); same("eng", g.lang, "your language"); same("working", g.srcF, "your source"); g.later(); same(tuned, g.tuned, "what's playing plays on"); same("6", g.playing.id, "that one");
         g.setChannels("us", list()); same("", g.shown(), "the list comes in again: the same"); same("No channel with that name", g.iTitle.text, "still says so");
-        g.ok(); same("5", g.shown(), "OK: with all filters off"); same("Tele Musica", g.iTitle.text, "it's there"); same("all  ▾", g.chipLang.text, "the chips say so"); same("all  ▾", g.chipSrc.text, "both"); same(saved, g.prefs.m, "not saved");
+        g.ok(); same("5", g.shown(), "OK: with all filters off"); same("Tele Musica", g.iTitle.text, "it's there"); same("all", g.chipLang.text, "the chips say so"); same("all", g.chipSrc.text, "both"); same(saved, g.prefs.m, "not saved");
         g.setChannels("us", list()); same("5", g.shown(), "and stays when the list comes in again");
         g.key(KeyEvent.KEYCODE_BACK); same("1,3,6,7,8,9,10", g.shown(), "Back: your own filters"); same("6", g.on(), "where you were"); same("eng", g.lang, "the language too");
         // you watch the one found outside your filters (the review of 26 December)
@@ -293,7 +306,7 @@ public class GuideActivity extends Act {
         // the other menus while you search
         g = guide("all"); g.search("tele"); same("2,3,8", g.shown(), "in every category"); g.open(g.chipSrc); same("all | 4", g.row("all").says(), "the source menu counts what you'll see"); g.closeDrop(); g.open(g.chipLang); same("all | 4", g.row("all").says(), "the language menu counts what you'll see"); g.row("spa").requestFocus(); g.ok(); same("5", g.shown(), "another language: the search stays");
         g.open(g.chipSrc); same("all | 1", g.row("all").says(), "the source menu too"); g.closeDrop();
-        g.open(g.chipCat); same("all | 1", g.row("all").says(), "a category ends the search, so its number is the whole of it"); g.row("all").requestFocus(); g.ok(); same("", g.find, "All categories ends it"); same("5", g.shown(), "in the language you picked since"); same("all  ▾", g.chipCat.text, "the chip"); same("5", g.on(), "still on the channel you found");
+        g.open(g.chipCat); same("all | 1", g.row("all").says(), "a category ends the search, so its number is the whole of it"); g.row("all").requestFocus(); g.ok(); same("", g.find, "All categories ends it"); same("5", g.shown(), "in the language you picked since"); same("all", g.chipCat.text, "the chip"); same("5", g.on(), "still on the channel you found");
         g = guide("news"); g.search("tele"); g.key(KeyEvent.KEYCODE_DPAD_DOWN); g.open(g.chipCat); g.row("news").requestFocus(); g.ok(); same("1,3,6,7,8,9,10", g.shown(), "your own category ends it too"); same("8", g.on(), "on the channel you found");
         g = guide("news"); g.search("musica"); g.ok(); g.open(g.chipCat); g.row("music").requestFocus(); g.ok(); same("eng", g.lang.equals("all") ? "eng" : g.lang, "your language again (or wide, as it goes when it leaves nothing)"); same("5", g.shown(), "another category");
         g.prefs.m.clear(); g = guide("fav"); g.favs.add("us:3"); g.applyGroup(); g.search("tf1"); same("With all filters off 1", g.iMeta.text, "within your favourites"); g.ok(); same("7", g.shown(), "or without");
@@ -306,7 +319,7 @@ public class GuideActivity extends Act {
         // a filter that leaves nothing without a search widens, as before
         g = guide("cooking"); same(10, g.rows.size(), "an empty category: all of them, as before"); same("cooking", g.prefs.m.get(P_CAT + "_us"), "what's saved stays");
         // a long text on the chip
-        g.search("a very long name of a channel"); same("“a very long name…”  ▾", g.chipCat.text, "short on the chip"); g.search("📺📺📺📺📺📺📺📺📺📺📺"); check(!Character.isHighSurrogate(g.chipCat.text.charAt(g.chipCat.text.indexOf('…') - 1)), "never half a sign");
+        g.search("a very long name of a channel"); same("“a very long name…”", g.chipCat.text, "short on the chip"); g.search("📺📺📺📺📺📺📺📺📺📺📺"); check(!Character.isHighSurrogate(g.chipCat.text.charAt(g.chipCat.text.indexOf('…') - 1)), "never half a sign");
 
         // Home asked for a channel of the second playlist, and only the first one is in yet: it waits for it
         g = new GuideActivity(); g.country = "my"; g.loadFilters(); g.plBusy.add("my"); g.plBusy.add("my2"); List<Ch> first1 = new ArrayList<>(), both = new ArrayList<>(); for (Ch c : list()) { c.cc = "my"; first1.add(c); both.add(c); } for (Ch c : list()) { c.cc = "my2"; both.add(c); }
@@ -361,7 +374,7 @@ public class GuideActivity extends Act {
         // up and down through all of them, round
         g.focusGrid(); g.playing = g.rows.get(1); g.mode = PLAYER; StringBuilder way = new StringBuilder(); for (int i = 0; i < 6; i++) { g.key(KeyEvent.KEYCODE_DPAD_DOWN); way.append(g.playing.key()).append(' '); } same("de:1 de:2 de:3 in:4 us:3 us:5 ", way.toString(), "Down over the picture"); g.key(KeyEvent.KEYCODE_CHANNEL_UP); same("us:3", g.playing.key(), "and up"); g.mode = GRID;
         // taken off again, also one from elsewhere
-        Edit.kept = null; g.grid.focus(g.rows.get(2)); g.openMenu(g.grid.sel()); same("DE 1", ((TextView) g.menu.kids.get(0)).text, "hold OK on Germany's"); same("★  Remove", focused.kids.isEmpty() ? ((TextView) focused).text : "", "Remove"); check(!g.menuSays().contains("Language"), "no language to pick"); g.ok(); same("us:3 us:5 de:2 de:3 in:4", g.keys(), "gone from the list"); same("de:2 de:2", g.on2() + " " + g.told, "you're on the one that took its place, and the text above is about that one"); check(!Edit.kept.contains("de:1") && Edit.kept.contains("de:2") && Edit.kept.contains("my:1"), "and from what's saved, only that one");
+        Edit.kept = null; g.grid.focus(g.rows.get(2)); g.openMenu(g.grid.sel()); same("DE 1", ((TextView) g.menu.kids.get(0)).text, "hold OK on Germany's"); same("Remove", focused.kids.isEmpty() ? ((TextView) focused).text : "", "Remove"); same("[3, 1, 8, 5]", g.icons.toString(), "a star, a play button, the way out and a list before them"); check(!g.menuSays().contains("Language"), "no language to pick"); g.ok(); same("us:3 us:5 de:2 de:3 in:4", g.keys(), "gone from the list"); same("de:2 de:2", g.on2() + " " + g.told, "you're on the one that took its place, and the text above is about that one"); check(!Edit.kept.contains("de:1") && Edit.kept.contains("de:2") && Edit.kept.contains("my:1"), "and from what's saved, only that one");
         g.grid.focus(g.rows.get(4)); g.openMenu(g.grid.sel()); g.ok(); same("us:3 us:5 de:2 de:3 on de:3", g.keys() + " on " + g.on2(), "the last one: on the one before"); g.favs.add("in:4"); g.applyGroup();
         // another category: this country again, in your language
         g.open(g.chipCat); g.row("news").requestFocus(); g.ok(); check(g.chipLang.vis == View.VISIBLE, "the language is back"); for (Ch c : g.rows) same("us", c.cc, "only this country"); same("eng", g.lang, "in your language"); int before = asked2.size(); g.open(g.chipCat); g.row("fav").requestFocus(); g.ok(); same("us:3 us:5 de:2 de:3 in:4", g.keys(), "Favourites again: all there"); check(io.isEmpty() && asked2.size() == before, "and not fetched again");
@@ -369,7 +382,7 @@ public class GuideActivity extends Act {
 
         // not fetched before you open it
         world(false); main.clear(); io.clear(); asked2.clear(); g = new GuideActivity(); g.country = "us"; g.favs.addAll(Arrays.asList("us:3", "de:1")); g.loadFilters(); g.setChannels("us", list()); check(io.isEmpty(), "All categories: nothing from elsewhere is fetched");
-        g.open(g.chipCat); same("fav | 2", g.row("fav").says(), "but the menu counts them"); g.row("fav").requestFocus(); g.ok(); all(); same("us:3 de:1", g.keys(), "until you open Favourites");
+        g.open(g.chipCat); same("★  fav | 2", g.row("fav").says(), "but the menu counts them"); g.row("fav").requestFocus(); g.ok(); all(); same("us:3 de:1", g.keys(), "until you open Favourites");
 
         // saved lists: there at once, then a new one where it's old
         world(true); g = favs(null, "us:3", "de:1", "de:4", "in:2"); io.remove(0).run(); in(2); same("us:3 de:1 in:2", g.keys(), "the saved ones first"); in(9); same("us:3 de:1 de:4 in:2", g.keys(), "then what's new"); same("[c:de, now:de, c:in, now:in]", asked2.toString(), "asked once each");
@@ -382,6 +395,13 @@ public class GuideActivity extends Act {
         for (boolean saved : new boolean[] {false, true}) { world(saved); g = favs(null, "us:3", "de:1", "de:4"); U.between = () -> { for (String k : new String[] {"c:de", "now:de"}) { disk.put(k, "1,2,3-,4"); young.add(k); } }; all(); same("us:3 de:1 de:4 []", g.keys() + " " + asked2, "just saved by another"); check(g.favBusy.isEmpty(), "and all in"); }
         world(false); young.addAll(Arrays.asList("c:de", "now:de")); g = favs(null, "us:3", "de:1"); all(); same("us:3 de:1", g.keys(), "a saved list that turns out to be empty is fetched");
 
+        // holding OK: the menu the other pages use, and the guide has its buttons back after it
+        world(false); g = guide("news"); g.grid.focus(g.rows.get(1)); g.onFocusChanged(); g.later(); same(g.rows.get(1), g.soft, "you rest on a channel: its colours behind the guide"); g.focusGrid(); Ch mine = g.grid.sel(); mine.streams = new JSONArray() { int length() { return 3; } };
+        g.okDown = true; check(g.onKeyLongPress(KeyEvent.KEYCODE_DPAD_CENTER, new KeyEvent()) && g.menuOpen(), "it opens"); same("[4, 1, 8, 5, 7, 6]", g.icons.toString(), "an open star, a play button, the way out, a list, a globe and two arrows"); same("Add", ((TextView) focused).text, "on the first choice");
+        int plays = g.tuned; g.onKeyUp(KeyEvent.KEYCODE_DPAD_CENTER, new KeyEvent()); check(g.menuOpen() && g.tuned == plays && g.mode == GRID, "letting go of OK does nothing"); String at0 = g.on(); g.onKeyDown(KeyEvent.KEYCODE_CHANNEL_DOWN, new KeyEvent()); same(at0, g.on(), "no button moves the guide behind it"); g.onKeyDown(KeyEvent.KEYCODE_MENU, new KeyEvent()); check(g.menuOpen(), "the menu button neither");
+        check(g.onKeyDown(KeyEvent.KEYCODE_BACK, new KeyEvent()) && !g.menuOpen() && !g.finished && focused == g.root, "Back: the menu gone, the guide has the buttons"); g.openMenu(mine); g.ok(); check(g.favs.contains(mine.key()) && focused == g.root && !g.menuOpen(), "a favourite, and back in the guide");
+        g.openMenu(mine); same("[3, 1, 8, 5, 7, 6]", g.icons.toString(), "a full star now"); g.menu.getChildAt(4).requestFocus(); g.ok(); check(g.dropOpen() && g.openChip == g.chipCat && !g.menuOpen(), "Category: the categories open"); g.key(KeyEvent.KEYCODE_BACK); g.focusGrid(); g.openMenu(mine); g.menu.getChildAt(5).requestFocus(); g.ok(); check(g.dropOpen() && g.openChip == g.chipLang, "Language: the languages"); g.closeDrop();
+        same("", mine.streams.length() == 3 ? "" : "?", "its links"); g.focusGrid(); g.playing = mine; int next0 = g.nexts; g.openMenu(mine); g.menu.getChildAt(6).requestFocus(); g.ok(); same(next0 + 1, g.nexts, "another link");
         // the new list comes in while a channel's menu is open (the same review)
         world(true); g = favs(null, "us:3", "de:1", "de:2", "in:2"); work(); in(2); g.grid.focus(g.rows.get(1)); g.onFocusChanged(); g.openMenu(g.grid.sel()); Ch held = g.grid.sel(); in(9); check(g.menuOpen() && g.grid.sel() != held, "a new one, the menu still open"); g.ok(); same("us:3 de:2 in:2 on de:2", g.keys() + " on " + g.on2(), "Remove: on the one that took its place, not at the top");
         world(true); g = favs(null, "us:3", "de:1", "in:2"); work(); in(2); g.grid.focus(g.rows.get(1)); held = g.grid.sel(); held.streams = new JSONArray() { int length() { return 2; } }; g.playing = held; g.openMenu(held); in(9); tuned = g.tuned; g.menu.kids.get(g.menu.kids.size() - 1).requestFocus(); g.ok(); same("1 " + tuned, g.nexts + " " + g.tuned, "Try another link: the next one of what plays, not its second again");
@@ -396,7 +416,7 @@ public class GuideActivity extends Act {
         world(false); g = favs(null, "de:1"); same("Loading channels ", g.iTitle.text + " " + g.iMeta.text, "nothing here: it says it's loading"); all(); same("de:1", g.keys(), "then there it is"); same("de:1", g.grid.sel().key(), "highlighted"); g.later(); same("de:1", g.playing.key(), "and it plays");
         online.clear(); disk.clear(); young.clear(); g = favs(null, "de:1"); all(); same("No channels for this choice", g.iTitle.text, "nothing at all: it says so");
         g = favs(null); check(io.isEmpty(), "no favourites: nothing to fetch"); same("No channels for this choice", g.iTitle.text, "as before");
-        world(false); g = favs(null, "us:3"); g.openMenu(g.grid.sel()); g.ok(); same("No channels for this choice", g.iTitle.text, "your only one taken off: it says there are none"); g = guide("all"); g.grid.focus(g.rows.get(2)); g.openMenu(g.grid.sel()); g.ok(); check(g.favs.contains(g.on2()) && g.rows.indexOf(g.grid.sel()) == 2, "starred in another category: you stay there");
+        world(false); g = favs(null, "us:3"); g.openMenu(g.grid.sel()); g.ok(); same("No channels for this choice", g.iTitle.text, "your only one taken off: it says there are none"); same("", g.starred, "and its star goes with it"); g = guide("all"); g.grid.focus(g.rows.get(2)); g.openMenu(g.grid.sel()); g.ok(); check(g.favs.contains(g.on2()) && g.rows.indexOf(g.grid.sel()) == 2, "starred in another category: you stay there");
         // this country can't be reached: the others still come
         world(false); g = favs(null, "us:3", "de:1"); g.all.clear(); g.rows.clear(); g.grid.setRows(g.rows); main.clear(); io.clear(); g.load(); g.applyGroup(); check(io.isEmpty(), "its own list first"); g.ownIn = true; g.applyGroup(); all(); same("de:1", g.keys(), "it failed: then the others");
 
@@ -431,6 +451,7 @@ class Act {
     protected void onNewIntent(GuideActivity.Intent i) {} protected void onStop() {} protected void onStart() {} protected void onRestart() { onStart(); }
     public boolean onKeyDown(int code, GuideActivity.KeyEvent e) { return false; }
     public boolean onKeyUp(int code, GuideActivity.KeyEvent e) { return false; }
+    public boolean onKeyLongPress(int code, GuideActivity.KeyEvent e) { return false; }
 }
 '''
 moved = next(l for l in block(guide, "private void onFocusChanged() {").split("\n") if "findOn = null" in l)

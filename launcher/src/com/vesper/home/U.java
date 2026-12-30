@@ -68,6 +68,8 @@ final class U {
     static final String P_LIST_SHELVES = "list_shelves";
     /** See all before a row's first title instead of after its last (1.9.3, GitHub #10). Off until chosen, TV-wide. */
     static final String P_SEE_ALL_FIRST = "see_all_first";
+    /** Only whole cards in the rows (1.10, GitHub #29): no part of the next one in the margins. Off unless chosen. */
+    static final String P_WHOLE_CARDS = "whole_cards";
     /** Which row comes first on Home (1.9.3): a place in {@link ShelfStage#ORDERS}. TV-wide. */
     static final String P_SHELF_ORDER = "shelf_order";
     /** The streaming services' shelf on Home (1.9.2, GitHub #21); on until switched off. */
@@ -161,6 +163,7 @@ final class U {
     static final String STREMIO_ALT = "com.stremio.android";
     /** VesperTV, a separate app by another maker that happens to share the name (GitHub #9). */
     static final String VESPERTV = "com.nox.nox_iptv";
+    static final String JELLYFIN = "org.jellyfin.androidtv";
     /** Nuvio RS (NuvioTV Reshaped), and the name it had before; the official Nuvio's test builds have that one too. */
     static final String NUVIO_RS = "com.nuvioreshaped.tv", NUVIO_DEBUG = "com.nuviodebug.com";
     static final String NUVIO = NUVIO_ARC;
@@ -252,9 +255,15 @@ final class U {
             if (NUVIO_RS.equals(pkg)) return "Nuvio RS";
             if (isStremio(pkg)) return "Stremio";
             if (VESPERTV.equals(pkg)) return "VesperTV";
+            if (JELLYFIN.equals(pkg)) return "Jellyfin";
             if (scheme(pkg) != null) return "wuplay".equals(scheme(pkg)) ? "WuPlay" : "STRMR";
             return "Nuvio";
         }
+        /**
+         * A player that tells the TV what you're watching only once a switch of its own is on (1.10), so starting something
+         * in it isn't enough: Nuviofy, since its 2.1.7, not on a Fire TV (read in its code, 29 Dec 2026).
+         */
+        static boolean ownSwitch(String pkg) { return "casa.nuviofy.tv".equals(pkg); }
         /** A player with links of its own (1.9.3, GitHub #23), which open a title's page by its IMDb id: how those start. Null for the others. */
         static String scheme(String pkg) {
             if (pkg == null) return null;
@@ -364,14 +373,29 @@ final class U {
         return new ArrayList<>(found);
     }
 
-    /** All installed playback apps supported by "Open with…": Nuvio forks, Stremio, VesperTV, then WuPlay and STRMR. Auto picks the first. */
+    /** All installed playback apps supported by "Open with…": Nuvio forks, Stremio, VesperTV, then WuPlay, STRMR and Jellyfin. Auto picks the first. */
     static List<String> installedPlayerPkgs(Context c) {
         LinkedHashSet<String> all = new LinkedHashSet<>();
         all.addAll(installedNuvioPkgs(c));
         all.addAll(installedStremioPkgs(c));
         if (vesperTvTakesTitles(c)) all.add(VESPERTV);
         for (String scheme : new String[] {"wuplay", "strmr"}) addOwnLinkPkgs(c, scheme, all);
+        if (jellyfinSearch(c, "") != null) all.add(JELLYFIN);
         return new ArrayList<>(all);
+    }
+
+    /**
+     * Jellyfin's own search with these words in it; null when it isn't on this TV, or takes no search. It has no link to a film's
+     * page: that goes by the number the film has on someone's own server.
+     */
+    static Intent jellyfinSearch(Context c, String words) {
+        try {
+            Intent i = new Intent(Intent.ACTION_SEARCH).setPackage(JELLYFIN).putExtra(android.app.SearchManager.QUERY, words);
+            for (ResolveInfo ri : c.getPackageManager().queryIntentActivities(i, 0)) {
+                if (ri.activityInfo != null) return i.setClassName(JELLYFIN, ri.activityInfo.name);
+            }
+        } catch (Throwable ignored) {}
+        return null;
     }
 
     /** The app these links belong to, when the version on this TV says it takes them. */
@@ -406,6 +430,14 @@ final class U {
     }
 
     /** The player you chose, for as long as it's on this TV or there's no other; "" when Vesper picks. */
+    static void choosePlayer(Context c, String pkg) {
+        SharedPreferences.Editor ed = prefs(c).edit().putString(P_PLAYER_PKG, pkg);
+        // Only update the Continue Watching source when the user explicitly picks Auto or a Nuvio fork.
+        if (pkg.isEmpty() || isNuvioPkg(pkg)) ed.putString(P_NUVIO_PKG, pkg);
+        ed.apply();
+        clearNuvioCache();
+    }
+
     static String chosenPlayer(Context c) {
         String saved = saved(c, P_PLAYER_PKG);
         if (saved.isEmpty()) saved = saved(c, P_NUVIO_PKG);

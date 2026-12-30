@@ -147,6 +147,14 @@ final class NowPlaying {
         return lo == 0 ? all : cut(title, lo) + rest;
     }
 
+    /**
+     * The artist beside the title in the clock's capsule, or null: in a line under {@code both} wide that's too short for the
+     * two, the title alone says more than a bit of each ("Anoth…  ·  Que…", seen in Classic's fuller bar, 1.10).
+     */
+    static String beside(String title, String artist, float max, float both, Width w) {
+        return max < both && w.of(line(title, artist)) > max ? null : artist;
+    }
+
     /** The first {@code n} characters and …: never part of a character as you see it, no space or open bracket before the … */
     static String cut(String s, int n) {
         while (n > 0 && inside(s, n)) n--;

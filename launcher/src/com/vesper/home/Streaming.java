@@ -58,9 +58,12 @@ final class Streaming {
          * holds the TMDB key, so it stays in memory: an Intent gets the id, and the row is found again by it.
          */
         final String id, from;
+        /** And how many titles TMDB counts in all of it (1.10); 0: not known. */
+        final int total;
         Row(String title, List<Nuvio.Item> items) { this(title, items, null, null); }
-        Row(String title, List<Nuvio.Item> items, String id, String from) {
-            this.title = title; this.items = items; this.id = id; this.from = from;
+        Row(String title, List<Nuvio.Item> items, String id, String from) { this(title, items, id, from, 0); }
+        Row(String title, List<Nuvio.Item> items, String id, String from, int total) {
+            this.title = title; this.items = items; this.id = id; this.from = from; this.total = total;
         }
     }
 
@@ -572,7 +575,8 @@ final class Streaming {
     private static Row row(String title, String type, Service s, String region, String[] urls, JSONObject[] res, int n, String picked) {
         JSONArray a = res[n] == null ? null : res[n].optJSONArray("results");
         boolean more = a != null && SeeAll.offeredPages(a.length(), res[n].optInt("total_pages"));
-        return new Row(title, parseTmdb(a, type, s), more ? region + "." + n + (picked == null ? "" : "." + picked) : null, more ? urls[n] : null);
+        return new Row(title, parseTmdb(a, type, s), more ? region + "." + n + (picked == null ? "" : "." + picked) : null, more ? urls[n] : null,
+                more ? res[n].optInt("total_results") : 0);
     }
 
     /** See all (1.9.2): what TMDB has of a row after the {@code received} titles so far. Null: no answer, and no saved one. */
@@ -643,7 +647,9 @@ final class Streaming {
         // Is there text on its picture (1.9.3)? On Home's, and on its app's own, which Details shows.
         if (images != null) for (String own : new String[] {SpotSource.picture(it), it.art()}) {
             if (FilmPictures.known(own)) continue;
-            FilmPictures.learn(own, backdrops(images.optJSONArray("backdrops")), !own.equals(it.wide) && !TextUtils.isEmpty(it.episode));
+            final List<FilmPictures.Backdrop> all = backdrops(images.optJSONArray("backdrops"));
+            FilmPictures.learn(own, all, !own.equals(it.wide) && !TextUtils.isEmpty(it.episode));
+            FilmPictures.ROOM.execute(() -> FilmPictures.room(c, own, all)); // the logo doesn't wait for it, and nothing else either
             if (FilmPictures.known(own)) Log.d(TAG, FilmPictures.clean(own) == null ? "film picture: its own" : "film picture: text on it, one without comes");
         }
         JSONArray logos = images == null ? null : images.optJSONArray("logos");
@@ -759,13 +765,78 @@ final class Streaming {
                     JSONArray g = o.optJSONArray("genre_ids");
                     if (g != null) for (int i = 0; i < g.length(); i++) genres.add(g.optInt(i));
                 }
-                Set<Integer> gs = new HashSet<>(genres);
-                boolean grown = gs.contains(18) || gs.contains(80) || gs.contains(27) || gs.contains(53) || gs.contains(10768);
-                boolean familyFirst = !genres.isEmpty() && genres.get(0) == 10751;
-                it.kids = !grown && (gs.contains(10762) || gs.contains(16) || familyFirst);
+                it.kids = forKids(genres);
             } catch (Throwable ignored) {}
         }
     }
+
+    private static boolean forKids(List<Integer> genres) {
+        Set<Integer> gs = new HashSet<>(genres);
+        boolean grown = gs.contains(18) || gs.contains(80) || gs.contains(27) || gs.contains(53) || gs.contains(10768);
+        return !grown && (gs.contains(10762) || gs.contains(16) || !genres.isEmpty() && genres.get(0) == 10751); // Family first
+    }
+
+    /** What TMDB has of a title of the Nuvio account (1.10): as a card, and for a series which episodes there are. */
+    static final class AccountTitle {
+        Nuvio.Item item;
+        /** The numbers Nuvio can call it by: tt…, tmdb:… */
+        final Set<String> numbers = new HashSet<>();
+        /** How many episodes each season has, and the last one that aired: {season, episode}. */
+        final java.util.TreeMap<Integer, Integer> seasons = new java.util.TreeMap<>();
+        int[] last;
+    }
+
+    /**
+     * A film or series by the number Nuvio has for it. {@code ask}: TMDB may be asked again, else only what this TV has saved,
+     * however old, so Home never waits. Null for another kind of number, or without an answer. Background thread.
+     */
+    static AccountTitle accountTitle(Context c, String id, boolean series, boolean ask) {
+        String k = tmdbKey(c), api = "https://api.themoviedb.org/3/";
+        if (TextUtils.isEmpty(k)) return null;
+        long n = 0;
+        if (id.matches("tt\\d+")) {
+            String url = api + "find/" + id + "?api_key=" + k + "&external_source=imdb_id";
+            JSONObject o = ask ? cachedObj(c, url) : savedObj(c, url);
+            JSONArray r = o == null ? null : o.optJSONArray(series ? "tv_results" : "movie_results");
+            if (r != null && r.optJSONObject(0) != null) n = r.optJSONObject(0).optLong("id", 0);
+        } else if (id.matches("tmdb:\\d{1,9}")) {
+            n = Long.parseLong(id.substring(5));
+        }
+        String url = api + (series ? "tv/" : "movie/") + n + "?api_key=" + k + "&language=" + contentLanguage(c) + "&append_to_response=external_ids";
+        JSONObject d = n <= 0 ? null : ask ? cachedObj(c, url) : savedObj(c, url);
+        if (d == null) return null;
+        try {
+            List<Integer> genres = new ArrayList<>();
+            JSONArray g = d.optJSONArray("genres"), all = d.optJSONArray("seasons");
+            for (int i = 0; g != null && i < g.length(); i++) if (g.optJSONObject(i) != null) genres.add(g.optJSONObject(i).optInt("id"));
+            List<Nuvio.Item> one = parseTmdb(new JSONArray().put(d.put("genre_ids", new JSONArray(genres))), series ? "series" : "movie", null);
+            if (one.isEmpty()) return null;
+            AccountTitle t = new AccountTitle();
+            t.item = one.get(0);
+            t.item.matched(n, series);
+            t.item.wide = Art.backdrop(d.optString("backdrop_path", null));
+            t.item.kids = forKids(genres);
+            JSONObject other = d.optJSONObject("external_ids");
+            String imdb = id.startsWith("tt") ? id : other == null ? "" : other.optString("imdb_id", "");
+            if (imdb.startsWith("tt")) t.numbers.add(t.item.imdbId = imdb);
+            t.numbers.add("tmdb:" + n);
+            t.numbers.add(id);
+            for (int i = 0; all != null && i < all.length(); i++) {
+                JSONObject s = all.optJSONObject(i);
+                if (s != null && s.optInt("season_number") > 0) t.seasons.put(s.optInt("season_number"), s.optInt("episode_count"));
+            }
+            t.last = episode(d.optJSONObject("last_episode_to_air"));
+            if (t.last != null && t.last[0] == 0) { // a special aired last, which says nothing about the others: up to what comes next, or all of it
+                int[] next = episode(d.optJSONObject("next_episode_to_air"));
+                t.last = next != null && next[0] > 0 ? new int[] {next[0], next[1] - 1} : new int[] {Integer.MAX_VALUE, 0};
+            }
+            return t;
+        } catch (org.json.JSONException e) {
+            return null;
+        }
+    }
+
+    private static int[] episode(JSONObject o) { return o == null ? null : new int[] {o.optInt("season_number"), o.optInt("episode_number")}; }
 
     /** A recommendation from TMDB based on the most recent grown-up title you're watching (a different one each day). */
     static Nuvio.Item becauseYouWatched(Context c, List<Nuvio.Item> cw) {
@@ -1340,7 +1411,6 @@ final class Streaming {
         long collectionId;
         String collectionName;
         long creditId;
-        int voteCount;
         final List<CastMember> cast = new ArrayList<>();
         final List<Nuvio.Item> similar = new ArrayList<>();
     }
@@ -1576,7 +1646,6 @@ final class Streaming {
         String date = o.optString(series ? "first_air_date" : "release_date", "");
         d.year = date.length() >= 4 ? date.substring(0, 4) : it.year;
         double v = o.optDouble("vote_average", it.vote);
-        d.voteCount = o.optInt("vote_count", 0);
         if (v > 0) d.voteText = "\u2605 " + String.format(java.util.Locale.ROOT, "%.1f", v);
         if (series) {
             int seasons = o.optInt("number_of_seasons", 0);
@@ -2082,10 +2151,12 @@ final class Streaming {
         }
     }
 
-    // ---------------------------------------------------------------- open in player (Nuvio forks, Stremio, VesperTV, WuPlay, STRMR)
+    // ---------------------------------------------------------------- open in player (Nuvio forks, Stremio, VesperTV, WuPlay, STRMR, Jellyfin)
 
     /** Open in <player>: a film goes straight to its list of streams where that's known to work (1.9.2, {@link Streams}). */
     static boolean open(Context c, Nuvio.Item it) {
+        // from the Nuvio account: to Nuvio, where your place is, also with another app as your player (1.10)
+        if (it.account != null && U.isInstalled(c.getPackageManager(), it.pkg)) return openIn(c, it, it.pkg, true);
         return openIn(c, it, U.playerPkg(c), true);
     }
 
@@ -2102,14 +2173,16 @@ final class Streaming {
         }
     }
 
-    /** Nuvio, Stremio, VesperTV, WuPlay, STRMR, or the app picked as the player: an app a title's page opens in. */
+    /** Nuvio, Stremio, VesperTV, WuPlay, STRMR, Jellyfin, or the app picked as the player: an app a title's page opens in. */
     private static boolean isPlayer(Context c, String pkg) {
-        return U.isNuvioPkg(pkg) || U.isStremioPkg(pkg) || U.VESPERTV.equals(pkg) || U.Forks.scheme(pkg) != null || (pkg != null && pkg.equals(U.playerPkg(c)));
+        return U.isNuvioPkg(pkg) || U.isStremioPkg(pkg) || U.VESPERTV.equals(pkg) || U.JELLYFIN.equals(pkg) || U.Forks.scheme(pkg) != null || (pkg != null && pkg.equals(U.playerPkg(c)));
     }
 
-    /** Opens an app for {@code title}, or says why it didn't open. */
+    /** Opens an app for {@code title}, or says why it didn't open. Jellyfin opens with the title already searched. */
     static boolean openApp(Context c, String pkg, String title) {
         OPENING.drop();
+        Intent search = U.JELLYFIN.equals(pkg) && !TextUtils.isEmpty(title) ? U.jellyfinSearch(c, title) : null;
+        if (search != null && Apps.start(c, search)) { Apps.noteLaunch(c, pkg); return true; }
         if (Apps.launchPackage(c, pkg)) return true;
         sayNotOpened(c, pkg, title);
         return false;
@@ -2180,6 +2253,9 @@ final class Streaming {
             }, imdb -> went(app, it, target, vesperTv || it.tmdbId > 0 ? launchTitle(app, it, target, byImdb, imdb) : openApp(app, target, it.title)));
             return true;
         }
+        // from the Nuvio account: on that very film or episode (1.10). An app that can't use a TMDB number gets the page below
+        if (streams && it.account != null && !it.account.video.isEmpty() && target.equals(it.pkg) && takesStreams(c, target) && !(byImdb && it.account.id.startsWith("tmdb:"))
+                && startStreams(c, it.title, target, it.account)) return went(c, it, target, true);
         final boolean toStreams = streams && toStreams(c, it, target);
         final String own = byImdb ? Addons.imdbOf(it.imdbId) : null;
         if (toStreams ? !Streams.now(it) : byImdb && own == null) {
@@ -2199,6 +2275,7 @@ final class Streaming {
     /** The player came up, or didn't: only then is it in Recently opened (1.9.3). Gives back whether it did. */
     private static boolean went(Context c, Nuvio.Item it, String target, boolean opened) {
         if (opened && isPlayer(c, target)) Opened.note(c, it);
+        Events.note(c, opened ? Events.What.OPENED : Events.What.NOT_OPENED);
         return opened;
     }
 
@@ -2285,11 +2362,16 @@ final class Streaming {
 
     /** The start Nuvio's own Continue watching cards give it, to the screen of it that answers its links. */
     private static boolean startStreams(Context c, String title, String pkg, String imdb) {
+        return startStreams(c, title, pkg, new NuvioConnect.Spot(imdb, "movie", imdb, 0, 0));
+    }
+
+    private static boolean startStreams(Context c, String title, String pkg, NuvioConnect.Spot at) {
         android.content.pm.ResolveInfo r = c.getPackageManager().resolveActivity(
-                new Intent(Intent.ACTION_VIEW, Uri.parse("nuvio://movie/" + imdb)).setPackage(pkg), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+                new Intent(Intent.ACTION_VIEW, Uri.parse("nuvio://movie/" + at.id)).setPackage(pkg), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
         if (r == null || r.activityInfo == null) return false;
-        Intent i = new Intent().setClassName(pkg, r.activityInfo.name).putExtra("contentId", imdb).putExtra("contentType", "movie")
-                .putExtra("videoId", imdb).putExtra("name", title).putExtra("launchMode", "stream");
+        Intent i = new Intent().setClassName(pkg, r.activityInfo.name).putExtra("contentId", at.id).putExtra("contentType", at.type)
+                .putExtra("videoId", at.video).putExtra("name", title).putExtra("launchMode", "stream");
+        if (at.season > 0) i.putExtra("season", at.season).putExtra("episode", at.episode);
         if (!Apps.start(c, i)) return false;
         Apps.noteLaunch(c, pkg);
         return true;

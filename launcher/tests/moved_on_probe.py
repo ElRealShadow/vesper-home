@@ -35,7 +35,7 @@ def between(text, a, b):
 
 
 home, streaming, search, details = read("HomeActivity.java"), read("Streaming.java"), read("SearchSheet.java"), read("DetailsSheet.java")
-menu = read("GlassMenu.java")
+menu, u = read("GlassMenu.java"), read("U.java")
 pause = block(home, "@Override protected void onPause() {")
 resume = block(home, "@Override protected void onResume() {")
 stop = block(home, "@Override protected void onStop() {")
@@ -43,6 +43,8 @@ start = block(home, "@Override protected void onStart() {")
 
 
 PARTS = {
+    "//JELLYFIN": block(u, "    static Intent jellyfinSearch(Context c, String words) {"),
+    "//OPENAPP": block(streaming, "    static boolean openApp(Context c, String pkg, String title) {").replace("boolean openApp(", "boolean realApp("),
     "//OPENING": between(streaming, "    /** What's on its way to a player: the last Open only (1.9.2). */", "    /** When a film goes straight to its list of streams (1.9.2). Plain Java. */")
         + between(streaming, "    /** How long finding that id may keep you waiting;", "    /** The start Nuvio's own Continue watching cards give it,"),
     "//PHONE": block(search, "    private void phonePressed() {") + "\n" + block(search, "    private void codeShow() {")
@@ -107,9 +109,23 @@ class ViewGroup extends View {
     int getDescendantFocusability() { return 0; } void setDescendantFocusability(int f) {}
 }
 class FrameLayout extends ViewGroup { static class LayoutParams { LayoutParams(int w, int h) {} } }
-class DecelerateInterpolator { DecelerateInterpolator(float f) {} }
+class Motion { // as Motion itself does it, without Reduced motion
+    static void lists(View v) {}
+    static void open(View dark, View card, float from, int fadeMs, int growMs) { dark.animate().alpha(1f).setDuration(fadeMs).start(); }
+    static void close(View dark, View card, int ms, Runnable gone) { dark.animate().alpha(0f).setDuration(ms).withEndAction(gone).start(); }
+}
 class ImageView extends View { Object d; void setImageBitmap(Bitmap b) { d = b; } void setImageDrawable(Object o) { d = o; } Object getDrawable() { return d; } }
-class Apps { static class App { String pkg, label, category; } static final String WATCH = "watch"; static List<App> load(Context c) { return new ArrayList<>(); } }
+class Apps { static class App { String pkg, label, category; } static final String WATCH = "watch"; static List<App> load(Context c) { return new ArrayList<>(); }
+    static int launches; static void noteLaunch(Context c, String pkg) { launches++; }
+    static boolean start(Context c, Intent i) { Probe.opened.add(i.action + " " + i.extra + " in " + i.pkg + i.cls); return Probe.searchWorks; }
+    static boolean launchPackage(Context c, String pkg) { Probe.opened.add("just opens"); if (Probe.works) launches++; return Probe.works; } }
+/** Only what a search needs. */
+class Intent {
+    static final String ACTION_SEARCH = "search"; String action, pkg, cls = "", extra; Intent(String a) { action = a; }
+    Intent setPackage(String p) { pkg = p; return this; } Intent putExtra(String k, String v) { extra = k + "=" + v; return this; }
+    Intent setClassName(String p, String n) { pkg = p; cls = n; return this; }
+}
+class ActivityInfo { String name = "/.Startup"; } class ResolveInfo { ActivityInfo activityInfo; ResolveInfo(ActivityInfo a) { activityInfo = a; } }
 class Bitmap { final String url; Bitmap(String u) { url = u; } }
 class QrCode { static Bitmap toBitmap(String url, int px) { return new Bitmap(url); } }
 class V { static int dp(float f) { return (int) f; } }
@@ -119,7 +135,13 @@ class Context {
     PackageManager getPackageManager() { return new PackageManager(); }
 }
 class PackageInfo { String versionName = "1.1.1"; }
-class PackageManager { PackageInfo getPackageInfo(String p, int f) { return new PackageInfo(); } }
+class PackageManager {
+    PackageInfo getPackageInfo(String p, int f) { return new PackageInfo(); }
+    List<ResolveInfo> queryIntentActivities(Intent i, int f) {
+        if (Probe.takes == null) throw new RuntimeException("the TV gives no answer");
+        return !i.action.equals("search") || !i.pkg.equals("org.jellyfin.androidtv") || !Probe.takes ? new ArrayList<>() : Arrays.asList(new ResolveInfo(null), new ResolveInfo(new ActivityInfo()));
+    }
+}
 class TextUtils { static boolean isEmpty(CharSequence s) { return s == null || s.length() == 0; } }
 class R { static class string { static final int st_opening_in = 0, open_with = 1, phone_needs_network = 2; } }
 class Toast { static final int LENGTH_LONG = 1; }
@@ -128,7 +150,8 @@ class Say { static void show(Context c, String s, int n) { Probe.told.add(s); } 
 class Tr { static String s(int id, Object... a) { return id == R.string.phone_needs_network ? "no network" : ""; } }
 class U {
     static final Handler MAIN = new Handler(); static final Later IO = new Later();
-    static final int MATCH = -1; static final String VESPERTV = "com.nox.nox_iptv";
+    static final int MATCH = -1; static final String VESPERTV = "com.nox.nox_iptv", JELLYFIN = "org.jellyfin.androidtv";
+//JELLYFIN
     static String player = "com.nuvio.tv";
     static String playerPkg(Context c) { return player; } static String playerLabel(Context c, String p) { return p; }
     static List<String> installedPlayerPkgs(Context c) { return Arrays.asList("com.nuvio.tv", "com.stremio.one", VESPERTV); }
@@ -137,11 +160,13 @@ class U {
     static class Forks { static String scheme(String p) { return p.startsWith("app.wuplay") ? "wuplay" : null; } }
 }
 class Profiles { static void claimCwOnOpen(Context c, Nuvio.Item it) {} }
+class Events { static class What { static final Object OPENED = null, NOT_OPENED = null; } static void note(Object c, Object what) {} }
 class Opened { static void note(Context c, Nuvio.Item it) { Probe.noted.add(it.title); } }
 class Addons { static long tmdbOf(String s) { return s != null && s.startsWith("tmdb:") ? Long.parseLong(s.substring(5)) : 0; } static String imdbOf(String s) { return s != null && s.startsWith("tt") ? s.split(":")[0] : null; } }
+class NuvioConnect { static class Spot { final String id; String video = "v"; Spot(String i) { id = i; } } }
 class Nuvio {
     static class Item {
-        String type = "movie", title, imdbId; long tmdbId;
+        String type = "movie", title, imdbId, pkg; long tmdbId; NuvioConnect.Spot account;
         Item(String t, long id, String imdb) { title = t; tmdbId = id; imdbId = imdb; }
         String key() { return "null|" + title + "|null"; } long linkId() { return tmdbId; }
     }
@@ -168,26 +193,29 @@ class Streaming {
         static boolean takes(String p, String v) { return p.equals("com.nuvio.tv") || p.equals(Probe.KE); }
         static boolean byImdb(String p, String v) { return p.equals(Probe.KE); }
     }
-    static boolean isPlayer(Context c, String p) { return true; } static void sayNotOpened(Context c, String p, String t) {}
+    static boolean isPlayer(Context c, String p) { return true; } static void sayNotOpened(Context c, String p, String t) { Probe.told.add("not opened: " + t); }
     static boolean open(Context c, Nuvio.Item it) { return openIn(c, it, U.playerPkg(c), true); }
     static boolean openIn(Context c, Nuvio.Item it, String p) { return openIn(c, it, p, false); }
+    static boolean play(Context c, Nuvio.Item it, String p) { return openIn(c, it, p, true); }
     static void resolveTmdb(Context c, Nuvio.Item it) { if (it.tmdbId <= 0) it.tmdbId = 77; }
     static String resolveImdbId(Context c, Nuvio.Item it) { if (Probe.offline) throw new RuntimeException("no network"); return it.imdbId != null && it.imdbId.startsWith("tt") ? it.imdbId : "tt" + it.tmdbId; }
     static boolean went(String how) { Probe.opened.add(how); return Probe.works; }
     static boolean launchStremio(Context c, String p, String type, String imdb, String t) { return went("stremio " + t); }
     static boolean startStreams(Context c, String t, String p, String imdb) { return went("streams " + t); }
+    static boolean startStreams(Context c, String t, String p, NuvioConnect.Spot at) { return went("streams " + t + " at " + at.id); }
     static boolean launchTitle(Context c, Nuvio.Item it, String p, boolean byImdb, String imdb) { return went("page " + it.title + (imdb == null || U.VESPERTV.equals(p) ? "" : " by " + imdb)); }
-    static boolean openApp(Context c, String p, String t) { return went("app " + t); }
+    static boolean openApp(Context c, String p, String t) { return p.equals(U.JELLYFIN) ? realApp(c, p, t) : went("app " + t); }
+//OPENAPP
 //OPENING
 }
-class android { static class widget { static class Toast { static final int LENGTH_SHORT = 0; static Toast makeText(Context c, String s, int n) { return new Toast(); } void show() { Probe.said++; } } } }
+class android { static class app { static class SearchManager { static final String QUERY = "query"; } } static class widget { static class Toast { static final int LENGTH_SHORT = 0; static Toast makeText(Context c, String s, int n) { return new Toast(); } void show() { Probe.said++; } } } }
 
 class SearchSheet {
     interface Callbacks { void onOpenTitle(Nuvio.Item it); void onPhone(); void onDismiss(); void onOpenPerson(long id, String n, String p, String r); List<Apps.App> installedApps(); void onVoiceRequest(); }
     static final long PHONE_IDLE_MS = 10 * 60_000L; static final float PHONE_CODE = 100;
     final Context act; final Callbacks cb; final ImageView phoneCode = new ImageView();
     PhoneSetup phone; volatile int phoneSession; final Runnable phoneIdle = this::phoneStop; boolean open, listening;
-    final View voiceBtn = new View(), phoneBtn = new View(), phoneBox = new View(), found = new View();
+    final View voiceBtn = new View(), phoneBtn = new View(), phoneBox = new View(), found = new View(), about = new View();
     SearchSheet(HomeActivity a, FrameLayout root, Callbacks c) { act = a; cb = c; phoneBox.vis = View.GONE; phoneBtn.left = this::codeAway; }
     /** OK on Phone. */
     void press() { phoneBtn.requestFocus(); phonePressed(); }
@@ -222,7 +250,7 @@ class DetailsSheet {
     DetailsSheet(HomeActivity a, FrameLayout root, boolean b, Runnable d) { act = a; host = root; onDismiss = d; textOverlay.vis = View.GONE; }
     boolean isOpen() { return open; } boolean closedByBack() { return closedByBack; }
     void show(Nuvio.Item it) { openWith(new NavNode(it)); } void showPerson(long id, String n, String p, String r) {}
-    void bindPerson(NavNode n) {} void bindTitle(Nuvio.Item it) { loadToken++; playBtn.post(playBtn::requestFocus); }
+    void bindPerson(NavNode n) {} void noFilm() {} void faintFilm() {} void letGo() {} void bindTitle(Nuvio.Item it) { loadToken++; playBtn.post(playBtn::requestFocus); }
     /** OK on Open, a hold on it and OK on a player, and the story in full. */
     void pressOpen() { Streaming.open(act, current.item); }
     void hold() { showPlayerChooser(current.item); }
@@ -272,6 +300,7 @@ public class Probe {
     static void answers() { while (!U.IO.waiting.isEmpty()) answer(0); }
     static void fresh() { U.MAIN.run(700_000); answers(); U.MAIN.run(700_000); Streaming.dropOpening(); opened.clear(); noted.clear(); typed.clear(); told.clear(); said = 0; back = 0; offline = false; works = true; PhoneSetup.net = true; U.player = "com.nuvio.tv"; }
     static Nuvio.Item slow(String t, long id) { return new Nuvio.Item(t, id, null); }
+    static Nuvio.Item account(String id, String pkg) { Nuvio.Item it = series(known("A", 1)); it.account = new NuvioConnect.Spot(id); it.pkg = pkg; return it; }
     static Nuvio.Item known(String t, long id) { return new Nuvio.Item(t, id, "tt" + id); }
     static void newHome() { home = new HomeActivity(); home.build(); home.onResume(); fresh(); }
     static PhoneSetup server() { truth(PhoneSetup.up.size() == 1, "the phone's page answers, once"); return PhoneSetup.up.get(0); }
@@ -381,14 +410,23 @@ public class Probe {
         newHome(); U.player = KE; Streaming.open(home, series(new Nuvio.Item("A", 0, "tmdb:9"))); answers(); went("page A by tt9", "an add-on named it by its TMDB id only: the IMDb id of that one");
         newHome(); U.player = KE; offline = true; Streaming.open(home, series(slow("A", 1))); answers(); U.MAIN.run(9000); went("page A", "no network: the TMDB id after all, once");
         newHome(); U.player = KE; Streaming.open(home, series(slow("A", 1))); U.MAIN.run(2600); went("page A", "too slow: the same"); answers(); U.MAIN.run(9000); went("page A", "the late answer opens nothing");
+        // from the Nuvio account (1.10): that very episode, by Nuvio's own number, with nothing to look up; only in the app it's of
+        newHome(); Streaming.play(home, account("tt1:2:4", "com.nuvio.tv"), "com.nuvio.tv"); went("streams A at tt1:2:4", "that episode"); truth(noted.toString().equals("[A]") && U.IO.waiting.isEmpty(), "at once, and noted");
+        newHome(); Streaming.play(home, account("tmdb:1", "com.nuvio.tv"), "com.nuvio.tv"); went("streams A at tmdb:1", "by a TMDB number too");
+        newHome(); Streaming.play(home, account("tmdb:1", KE), KE); went("page A by tt1", "an app that knows no TMDB numbers: its page");
+        newHome(); Streaming.play(home, account("tt1", KE), KE); went("streams A at tt1", "but an IMDb number it knows");
+        newHome(); Nuvio.Item which = account("tt1", "com.nuvio.tv"); which.account.video = ""; Streaming.play(home, which, "com.nuvio.tv"); went("page A", "which episode isn't known: its page (Simkl's anime)");
+        newHome(); Streaming.play(home, account("tt1", "com.nuvio.other"), "com.nuvio.other"); went("page A", "a Nuvio app whose streams were never tried: its page");
+        newHome(); Streaming.openIn(home, account("tt1", "com.nuvio.tv"), "com.nuvio.tv"); went("page A", "Open with\u2026 is another wish: its page");
+        newHome(); works = false; Streaming.play(home, account("tt1", "com.nuvio.tv"), "com.nuvio.tv"); truth(opened.toString().equals("[streams A at tt1, page A]") && noted.isEmpty(), "doesn't come up: its page, else nothing");
         newHome(); U.player = KE; home.openDetails(series(slow("A", 1))); home.detailsSheet.pressOpen(); U.MAIN.run(100); home.onBackPressed(); answers(); U.MAIN.run(9000); went("", "Back meanwhile: nothing"); truth(noted.isEmpty(), "nor noted");
     }
 
     /** A player that doesn't come up: not in Recently opened (1.9.3). At once, after a lookup, and by the TV's own clock. */
     static void wontOpen() {
-        String[] players = {"com.nuvio.tv", KE, "com.stremio.one", "app.wuplay.androidtv", U.VESPERTV, "org.example.player"};
+        String[] players = {"com.nuvio.tv", KE, "com.stremio.one", "app.wuplay.androidtv", U.VESPERTV, U.JELLYFIN, "org.example.player"};
         for (String player : players) for (int film = 0; film < 2; film++) for (int known = 0; known < 2; known++) for (int ok = 0; ok < 2; ok++) {
-            newHome(); U.player = player; works = ok == 1;
+            newHome(); U.player = player; works = searchWorks = ok == 1;
             Nuvio.Item it = known == 1 ? known("A", 1) : slow("A", 1);
             boolean said = Streaming.open(home, film == 1 ? it : series(it)); int asked = U.IO.waiting.size();
             answers(); U.MAIN.run(9000);
@@ -398,8 +436,36 @@ public class Probe {
         }
         // too slow, then the page doesn't open either; and known by name only
         newHome(); works = false; Streaming.open(home, slow("A", 1)); U.MAIN.run(2600); answers(); U.MAIN.run(9000); truth(opened.size() == 1 && noted.isEmpty(), "after waiting: not noted");
-        for (String player : players) { newHome(); U.player = player; works = false; Streaming.open(home, new Nuvio.Item("A", 0, null)); answers(); U.MAIN.run(9000); truth(noted.isEmpty(), player + ": by name only: not noted"); }
-        works = true;
+        for (String player : players) { newHome(); U.player = player; works = searchWorks = false; Streaming.open(home, new Nuvio.Item("A", 0, null)); answers(); U.MAIN.run(9000); truth(noted.isEmpty(), player + ": by name only: not noted"); }
+        works = searchWorks = true;
+    }
+
+    static Boolean takes = true; static boolean searchWorks = true;
+
+    /** Jellyfin: no page to send a film to, so its own search with the title in it (after 1.10). */
+    static void jellyfin() {
+        String s = "search query=%s in org.jellyfin.androidtv/.Startup";
+        for (int way = 0; way < 6; way++) {
+            newHome(); U.player = way == 5 ? "com.nuvio.tv" : U.JELLYFIN; Apps.launches = 0;
+            Nuvio.Item it = way == 0 ? known("A: B & C", 1) : way == 1 ? series(slow("A: B & C", 1)) : way == 2 ? new Nuvio.Item("A: B & C", 0, null) : slow("A: B & C", 1);
+            truth(way == 5 ? Streaming.openIn(home, it, U.JELLYFIN) : Streaming.open(home, it), "it opens");
+            truth(U.IO.waiting.isEmpty(), "at once: nothing to look up"); U.MAIN.run(9000);
+            went(String.format(s, "A: B & C"), "the title as it is, once"); truth(noted.toString().equals("[A: B & C]") && Apps.launches == 1 && told.isEmpty(), "in Recently opened, and counted once");
+        }
+        // one that takes no search, a TV that doesn't say, and a card without a title: Jellyfin just opens
+        for (int way = 0; way < 3; way++) {
+            newHome(); U.player = U.JELLYFIN; Apps.launches = 0; takes = way == 0 ? Boolean.FALSE : way == 1 ? null : Boolean.TRUE;
+            truth(Streaming.openApp(home, U.JELLYFIN, way == 2 ? "" : "A"), "it opens"); went("just opens", "without a search"); truth(Apps.launches == 1, "counted once");
+        }
+        newHome(); truth(Streaming.realApp(home, "org.example.player", "A"), "another app"); went("just opens", "with Jellyfin on the TV too: only Jellyfin gets a search");
+        takes = false; truth(U.jellyfinSearch(home, "") == null, "not offered as a player either"); takes = null; truth(U.jellyfinSearch(home, "") == null, "nor then"); takes = true; truth(U.jellyfinSearch(home, "") != null, "this one is");
+        // the search doesn't start: Jellyfin opens; and when that fails too, it says so
+        newHome(); U.player = U.JELLYFIN; Apps.launches = 0; searchWorks = false; truth(Streaming.open(home, known("A", 1)), "opens after all");
+        went(String.format(s, "A") + ", just opens", "its search, else the app"); truth(Apps.launches == 1 && told.isEmpty(), "counted once, nothing said");
+        newHome(); U.player = U.JELLYFIN; works = false; truth(!Streaming.open(home, known("A", 1)), "nothing opens"); truth(told.toString().equals("[not opened: A]") && noted.isEmpty(), "and it says so, once");
+        works = searchWorks = true;
+        // a film still on its way to another player doesn't come after it
+        newHome(); Streaming.open(home, slow("B", 2)); Streaming.openIn(home, slow("A", 1), U.JELLYFIN); answers(); U.MAIN.run(9000); went(String.format(s, "A"), "only the last one you asked for");
     }
 
     // ---------------------------------------------------------------- the phone's page
@@ -480,6 +546,7 @@ public class Probe {
     public static void main(String[] a) {
         opening();
         wontOpen();
+        jellyfin();
         phone();
         System.out.println("PASS: you went on to something else, " + checks + " checks (a film on its way to its player, and the page on your phone)");
     }

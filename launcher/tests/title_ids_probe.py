@@ -61,6 +61,7 @@ class Apps { static boolean start(Context c, Intent i) { Probe.link = i.link; re
 class Addons {
 @ADDONS@
 }
+class NuvioConnect { static class Spot { String id; } }
 class Nuvio {
     static String duration(long ms) { return ""; }
 @ITEM@

@@ -21,7 +21,7 @@ language's `strings.xml` (and say so in the commit). Add a row before using a ne
 
 Vesper, Vesper Home, Ambient (Vesper's screensaver and ambient mode), Cinema Dock, Art-Frame, Frost, Crystal and
 Basalt (the finishes), Fire TV, Google TV,
-Android TV, Android, Shield, NVIDIA, Amazon, Amazon's Ambient Experience, Netflix, Nuvio, Stremio, TMDB, IMDb,
+Android TV, Android, Shield, NVIDIA, Amazon, Amazon's Ambient Experience, Netflix, Nuvio, Nuvio Connect, Simkl, MDBList, Stremio, TMDB, IMDb,
 ADB, QR, OK, m3u. Buttons Android names itself ("Media play pause") stay English.
 
 Polish declines the names: *Vespera* (genitive), *Vesperowi*, *Vesperem*. Other languages keep them as written
@@ -71,7 +71,8 @@ Polish declines the names: *Vespera* (genitive), *Vesperowi*, *Vesperem*. Other 
 | Search | Zoeken | Rechercher | Suchen | Cerca | Buscar | Buscar | Szukaj |
 | profile | profiel | profil | Profil | profilo | perfil | perfil | profil |
 | Who's watching? | Wie kijkt er? | Qui regarde ? | Wer schaut zu? | Chi guarda? | ¿Quién está viendo? | Quem está assistindo? | Kto ogląda? |
-| Setup checklist | Checklist om te beginnen | Liste de démarrage | Einrichtungsliste | Lista per iniziare | Lista de configuración | Lista de configuração | Lista konfiguracji |
+| Setup (the page and the questions) | Aan de slag | Configuration | Einrichtung | Configurazione | Configuración | Primeiros passos | Konfiguracja |
+| Film pictures | Filmbeelden | Images de films | Filmbilder | Immagini dei film | Imágenes de películas | Imagens de filmes | Obrazy z filmów |
 | Phone setup | Instellen met je telefoon | Configuration par téléphone | Einrichtung per Handy | Configurazione dal telefono | Configuración desde el móvil | Configuração pelo celular | Konfiguracja przez telefon |
 | backup | back-up | sauvegarde | Sicherung | backup | copia de seguridad | backup | kopia zapasowa |
 | restore | terugzetten | restaurer | wiederherstellen | ripristinare | restaurar | restaurar | przywrócić |
@@ -79,6 +80,12 @@ Polish declines the names: *Vespera* (genitive), *Vesperowi*, *Vesperem*. Other 
 | add-on (Stremio-compatible) | add-on | extension | Add-on | add-on | complemento | complemento | dodatek |
 | collection (Nuvio's) | collectie | collection | Sammlung | raccolta | colección | coleção | kolekcja |
 | folder (in a collection) | map | dossier | Ordner | cartella | carpeta | pasta | folder |
+| Connections (Settings page, 1.10) | Koppelingen | Connexions | Verbindungen | Collegamenti | Conexiones | Conexões | Połączenia |
+| Connected / Disconnect (Nuvio Connect) | Gekoppeld / Ontkoppelen | Connecté / Déconnecter | Verbunden / Trennen | Collegato / Scollega | Conectado / Desconectar | Conectado / Desconectar | Połączono / Odłącz |
+| One Watchlist with Nuvio | Eén Kijklijst met Nuvio | Une seule liste avec Nuvio | Eine Merkliste mit Nuvio | Un'unica lista con Nuvio | Una sola lista con Nuvio | Uma só lista com o Nuvio | Jedna lista z Nuvio |
+| Not linked (a person without a profile in Nuvio) | Niet gekoppeld | Non associé | Nicht verknüpft | Non associato | Sin vincular | Não vinculado | Niepowiązany |
+| Sign in | Aanmelden | Se connecter | Anmelden | Accedi | Iniciar sesión | Entrar | Zaloguj się |
+| PIN | pincode | code PIN | PIN | PIN | PIN | PIN | kod PIN |
 | Player app | Speler-app | Lecteur | Player-App | App di riproduzione | Reproductor | Player | Odtwarzacz |
 | API key | API-sleutel | clé API | API-Schlüssel | chiave API | clave API | chave de API | klucz API |
 | icon pack | iconenpakket | pack d'icônes | Icon-Paket | pacchetto di icone | paquete de iconos | pacote de ícones | pakiet ikon |

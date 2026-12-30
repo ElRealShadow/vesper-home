@@ -192,8 +192,8 @@
     <!-- en: Reduced motion -->
     <string name="set_look_reduced_motion">Ogranicz ruch</string>
 
-    <!-- en: Home changes in place: no gliding ring, card zoom, sliding shelves, smooth row scrolling or drifting backdrop -->
-    <string name="set_look_reduced_motion_help">Ekran główny zmienia się w miejscu: bez sunącej ramki, powiększania kart, przesuwania rzędów, płynnego przewijania i dryfującego tła</string>
+    <!-- en: Every page changes in place: no gliding ring, card zoom, sliding shelves, smooth row scrolling or drifting backdrop -->
+    <string name="set_look_reduced_motion_help">Każda strona zmienia się w miejscu: bez sunącej ramki, powiększania kart, przesuwania rzędów, płynnego przewijania i dryfującego tła</string>
 
     <!-- en: animation accessibility calm still movement -->
     <string name="set_look_reduced_motion_words">animacja animacje ułatwienia dostępu spokój bez ruchu ruch</string>
@@ -438,6 +438,15 @@
     <!-- en: overscan safe area cropped border padding edges -->
     <string name="set_layout_edge_words">overscan bezpieczny obszar ucięty obcięty ramka margines krawędzie</string>
 
+    <!-- en: Only whole cards -->
+    <string name="set_layout_whole_cards">Tylko całe karty</string>
+
+    <!-- en: Rows don\'t show part of the next card at the edge of the screen: one comes in as another goes out -->
+    <string name="set_layout_whole_cards_help">Rzędy nie pokazują fragmentu następnej karty przy krawędzi ekranu: jedna pojawia się, gdy inna znika</string>
+
+    <!-- en: half cut off poster row shelf peek partial edge -->
+    <string name="set_layout_whole_cards_words">połowa ucięty plakat rząd półka fragment krawędź</string>
+
     <!-- en: 24-hour clock -->
     <string name="set_layout_clock_24h">Zegar 24-godzinny</string>
 
@@ -603,15 +612,6 @@
     <!-- en: Only the cover -->
     <string name="song_top_cover_only">Tylko okładka</string>
 
-    <!-- en: Setup checklist -->
-    <string name="set_sources_checklist">Lista konfiguracji</string>
-
-    <!-- en: Check TMDB key, default home, Home button and Continue watching in one place -->
-    <string name="set_sources_checklist_help">Klucz TMDB, domyślny ekran główny, przycisk ekranu głównego i Oglądaj dalej w jednym miejscu</string>
-
-    <!-- en: getting started steps -->
-    <string name="set_sources_checklist_words">pierwsze kroki start kroki</string>
-
     <!-- en: Icon pack -->
     <string name="set_sources_icon_pack">Pakiet ikon</string>
 
@@ -633,8 +633,8 @@
     <!-- en: Player app -->
     <string name="set_sources_player">Odtwarzacz</string>
 
-    <!-- en: Default app for opening titles (Auto, any installed Nuvio fork, Stremio, WuPlay, STRMR or VesperTV 1.0.77 or newer) -->
-    <string name="set_sources_player_help">Domyślna aplikacja do otwierania tytułów (Automatycznie, dowolny zainstalowany fork Nuvio, Stremio, WuPlay, STRMR lub VesperTV w wersji 1.0.77 lub nowszej)</string>
+    <!-- en: Default app for opening titles (Auto, any installed Nuvio fork, Stremio, Jellyfin, WuPlay, STRMR or VesperTV 1.0.77 or newer) -->
+    <string name="set_sources_player_help">Domyślna aplikacja do otwierania tytułów (Automatycznie, dowolny zainstalowany fork Nuvio, Stremio, Jellyfin, WuPlay, STRMR lub VesperTV w wersji 1.0.77 lub nowszej)</string>
 
     <!-- en: open with default play -->
     <string name="set_sources_player_words">otwórz za pomocą domyślny odtwarzaj</string>
@@ -704,6 +704,240 @@
 
     <!-- en: nuvio permission progress -->
     <string name="set_sources_cw_access_words">nuvio uprawnienie postęp</string>
+
+    <!-- en: Nuvio Connect -->
+    <string name="set_sources_nuvio_connect">Nuvio Connect</string>
+
+    <!-- en: Only if you connect: Vesper then asks Nuvio for the lists of the people you choose -->
+    <string name="set_sources_nuvio_connect_help">Tylko po połączeniu: Vesper pyta wtedy Nuvio o listy wybranych przez ciebie osób</string>
+
+    <!-- en: account sign in log in email password sync phone person profile link connections watchlist library -->
+    <string name="set_sources_nuvio_connect_words">konto zaloguj logowanie e-mail hasło synchronizacja telefon osoba profil powiąż połączenia lista biblioteka</string>
+
+    <!-- en: For everyone on this TV -->
+    <string name="sec_conn_everyone">Dla wszystkich na tym telewizorze</string>
+
+    <!-- en: Where your titles come from -->
+    <string name="sec_cw_from">Skąd pochodzą twoje tytuły</string>
+
+    <!-- en: How many titles %s has for Continue watching now, and when you last watched one -->
+    <string name="cw_from_help">Ile tytułów %s ma teraz w Oglądaj dalej i kiedy ostatnio coś tam oglądano</string>
+
+    <!-- en: %s shares nothing with the TV now. Play something there to see whether it still does. -->
+    <string name="cw_from_quiet">%s nic teraz nie udostępnia telewizorowi. Odtwórz tam coś, aby sprawdzić, czy nadal to robi.</string>
+
+    <!-- en: Everyone’s own Continue watching -->
+    <string name="nc_what">Oglądaj dalej osobno dla każdej osoby</string>
+
+    <!-- en: Not connected -->
+    <string name="nc_off">Nie połączono</string>
+
+    <!-- en: Connected -->
+    <string name="nc_on">Połączono</string>
+
+    <!-- en: Sign in again -->
+    <string name="nc_again">Zaloguj się ponownie</string>
+
+    <!-- en: Nuvio ended the sign-in. What was last read stays until you’re back -->
+    <string name="nc_again_help">Nuvio zakończyło sesję. Ostatnio odczytane listy zostają, dopóki nie wrócisz</string>
+
+    <!-- en: Choose who is who -->
+    <string name="nc_choose_who">Wybierz, kto jest kim</string>
+
+    <!-- en: Type it here -->
+    <string name="nc_type_here">Wpisz tutaj</string>
+
+    <!-- en: Sign in with the Nuvio account you use on this TV. Your password goes straight to Nuvio and isn’t kept. Made by Vesper, not by Nuvio. -->
+    <string name="nc_text">Zaloguj się na konto Nuvio, którego używasz na tym telewizorze. Hasło trafia prosto do Nuvio i nie jest zapisywane. Stworzone przez Vespera, nie przez Nuvio.</string>
+
+    <!-- en: Email -->
+    <string name="nc_email">E-mail</string>
+
+    <!-- en: Password -->
+    <string name="nc_password">Hasło</string>
+
+    <!-- en: Easier: press Back and scan the code with your phone. -->
+    <string name="nc_tip">Łatwiej: naciśnij Wstecz i zeskanuj kod telefonem.</string>
+
+    <!-- en: Sign in -->
+    <string name="nc_sign_in">Zaloguj się</string>
+
+    <!-- The page on the phone behind the QR code to sign in with -->
+    <!-- en: Sign in with the Nuvio account you use on your TV. -->
+    <string name="ph_sub">Zaloguj się na konto Nuvio, którego używasz na telewizorze.</string>
+
+    <!-- en: What you type is protected before it leaves your phone. This page comes from your TV, so your phone may call it “not secure”. -->
+    <string name="ph_lock">To, co wpisujesz, jest szyfrowane, zanim opuści telefon. Ta strona pochodzi z telewizora, więc telefon może ją nazwać „niezabezpieczoną”.</string>
+
+    <!-- en: Signed in. The rest is on your TV. -->
+    <string name="ph_done">Zalogowano. Reszta jest na telewizorze.</string>
+
+    <!-- en: This page no longer works. Scan the code on your TV again. -->
+    <string name="ph_over">Ta strona już nie działa. Zeskanuj ponownie kod na telewizorze.</string>
+
+    <!-- en: Try again -->
+    <string name="nc_retry">Spróbuj ponownie</string>
+
+    <!-- en: Show password -->
+    <string name="nc_show">Pokaż hasło</string>
+
+    <!-- en: Hide password -->
+    <string name="nc_hide">Ukryj hasło</string>
+
+    <!-- en: Signing in… -->
+    <string name="nc_busy">Logowanie…</string>
+
+    <!-- en: That didn’t work. Check your email and password. No password yet? Set one on nuvio.tv. -->
+    <string name="nc_refused">Nie udało się. Sprawdź e-mail i hasło. Nie masz jeszcze hasła? Ustaw je na nuvio.tv.</string>
+
+    <!-- en: Nuvio doesn’t answer. -->
+    <string name="nc_down">Nuvio nie odpowiada.</string>
+
+    <!-- en: All profiles have a PIN in Nuvio, so there’s nothing to show here. -->
+    <string name="nc_all_pins">Wszystkie profile mają w Nuvio kod PIN, więc nie ma tu czego pokazać.</string>
+
+    <!-- en: This TV can’t keep that sign-in safe, so the account isn’t connected. -->
+    <string name="nc_unsafe">Ten telewizor nie może bezpiecznie przechować tego logowania, więc konto nie zostało połączone.</string>
+
+    <!-- en: Who are you? -->
+    <string name="nc_who_are_you">Kim jesteś?</string>
+
+    <!-- en: %1$s and %2$s -->
+    <string name="nc_and">%1$s i %2$s</string>
+
+    <!-- en one: %2$s has a PIN in Nuvio, so that profile stays out. -->
+    <!-- en other: %2$s have a PIN in Nuvio, so those profiles stay out. -->
+    <plurals name="nc_pin">
+        <item quantity="one">%2$s ma w Nuvio kod PIN, więc ten profil zostaje poza Vesperem.</item>
+        <item quantity="few">%2$s mają w Nuvio kod PIN, więc te profile zostają poza Vesperem.</item>
+        <item quantity="many">%2$s mają w Nuvio kod PIN, więc te profile zostają poza Vesperem.</item>
+        <item quantity="other">%2$s mają w Nuvio kod PIN, więc te profile zostają poza Vesperem.</item>
+    </plurals>
+
+    <!-- en: Who is who in Nuvio -->
+    <string name="sec_nc_who">Kto jest kim w Nuvio</string>
+
+    <!-- en: Who is %s in Nuvio? -->
+    <string name="nc_who_is">Kim w Nuvio jest %s?</string>
+
+    <!-- en: Not linked -->
+    <string name="nc_nobody">Niepowiązany</string>
+
+    <!-- en: Closed by a PIN -->
+    <string name="nc_closed">Zamknięty kodem PIN</string>
+
+    <!-- en: Choose again -->
+    <string name="nc_gone">Wybierz ponownie</string>
+
+    <!-- en: This TV -->
+    <string name="nc_this_tv">Ten telewizor</string>
+
+    <!-- en: Add %s -->
+    <string name="nc_add">Dodaj: %s</string>
+
+    <!-- en: Only in Nuvio -->
+    <string name="nc_only">Tylko w Nuvio</string>
+    <!-- en: Add someone else -->
+    <string name="nc_someone">Dodaj kogoś jeszcze</string>
+
+    <!-- en: That’s right -->
+    <string name="nc_right">Zgadza się</string>
+
+    <!-- en: Keep “Remember last profile” off in Nuvio, so it asks who’s watching after a switch -->
+    <string name="nc_ask_help">Zostaw w Nuvio wyłączone „Zapamiętaj ostatni profil”, by po przełączeniu pytało, kto ogląda</string>
+
+    <!-- en: One Watchlist with Nuvio -->
+    <string name="nc_one">Jedna lista z Nuvio</string>
+
+    <!-- en: Share your Watchlist with Nuvio? -->
+    <string name="nc_one_ask">Wspólna lista z Nuvio?</string>
+
+    <!-- en one: %d saved title is added to Nuvio -->
+    <!-- en other: %d saved titles are added to Nuvio -->
+    <plurals name="nc_one_along">
+        <item quantity="one">%d zapisany tytuł trafi też do Nuvio</item>
+        <item quantity="few">%d zapisane tytuły trafią też do Nuvio</item>
+        <item quantity="many">%d zapisanych tytułów trafi też do Nuvio</item>
+        <item quantity="other">%d tytułu trafi też do Nuvio</item>
+    </plurals>
+
+    <!-- en: Nothing saved here yet -->
+    <string name="nc_one_none">Nic tu jeszcze nie zapisano</string>
+
+    <!-- en: No, keep two lists -->
+    <string name="nc_one_no">Nie, zostaw dwie listy</string>
+
+    <!-- en: What you save or remove counts in both. Off: two lists again, and nothing changes in Nuvio -->
+    <string name="nc_one_help">To, co zapiszesz lub usuniesz, liczy się w obu. Wyłączone: znów dwie listy, a w Nuvio nic się nie zmienia</string>
+
+    <!-- en: Couldn’t remove it: Nuvio doesn’t answer. -->
+    <string name="nc_one_stays">Nie udało się usunąć: Nuvio nie odpowiada.</string>
+
+    <!-- en: Couldn’t remove it: sign in to Nuvio again first, in Settings. -->
+    <string name="nc_one_again">Nie udało się usunąć: najpierw zaloguj się ponownie do Nuvio, w Ustawieniach.</string>
+
+    <!-- en: Account -->
+    <string name="sec_nc_account">Konto</string>
+
+    <!-- en: Disconnect -->
+    <string name="nc_disconnect">Odłącz</string>
+
+    <!-- en: Signs out here and forgets who is who -->
+    <string name="nc_disconnect_help">Wylogowuje na tym telewizorze i zapomina, kto jest kim</string>
+
+    <!-- en: Disconnect from Nuvio? -->
+    <string name="nc_disconnect_ask">Odłączyć Nuvio?</string>
+
+    <!-- en: Continue watching comes from this TV again. What you saved in Vesper stays in your Watchlist. Nothing changes in Nuvio. -->
+    <string name="nc_disconnect_text">Oglądaj dalej znów pochodzi z tego telewizora. To, co zapisano w Vesperze, zostaje na Mojej liście. W Nuvio nic się nie zmienia.</string>
+
+    <!-- en: Simkl -->
+    <string name="set_sources_simkl">Simkl</string>
+
+    <!-- en: Only if you connect: Vesper then asks Simkl what you’re watching, and changes nothing there -->
+    <string name="set_sources_simkl_help">Tylko po połączeniu: Vesper pyta wtedy Simkl, co oglądasz, i niczego tam nie zmienia</string>
+
+    <!-- en: account sign in log in code qr phone tracker history link connections -->
+    <string name="set_sources_simkl_words">konto zaloguj logowanie kod qr telefon historia powiąż połączenia</string>
+
+    <!-- en: MDBList -->
+    <string name="set_sources_mdb">MDBList</string>
+
+    <!-- en: Only if you connect: Vesper then asks MDBList what you’re watching, and changes nothing there -->
+    <string name="set_sources_mdb_help">Tylko po połączeniu: Vesper pyta wtedy MDBList, co oglądasz, i niczego tam nie zmienia</string>
+
+    <!-- en: For %s -->
+    <string name="sec_conn_for">Dla: %s</string>
+
+    <!-- en: Continue watching from your %s account -->
+    <string name="sk_what">Oglądaj dalej z twojego konta na %s</string>
+
+    <!-- en: Scan the code with your phone and say yes there. Vesper only reads what you’re watching. -->
+    <string name="sk_text">Zeskanuj kod telefonem i wyraź tam zgodę. Vesper tylko odczytuje, co oglądasz.</string>
+
+    <!-- en: This takes the place of %s. -->
+    <string name="sk_instead">To zastąpi %s.</string>
+
+    <!-- en: No camera? Type this code at %s. -->
+    <string name="sk_type">Nie masz aparatu? Wpisz ten kod na %s.</string>
+
+    <!-- en: That code is over. Press OK on %s for a new one. -->
+    <string name="sk_over">Kod wygasł. Naciśnij OK przy %s, aby dostać nowy.</string>
+
+    <!-- en: %s doesn’t answer. -->
+    <string name="sk_down">%s nie odpowiada.</string>
+
+    <!-- en: Connected. Continue watching now comes from your %s account. -->
+    <string name="sk_done">Połączono. Oglądaj dalej pochodzi teraz z twojego konta %s.</string>
+
+    <!-- en: %s ended the sign-in. What was last read stays until you’re back. -->
+    <string name="sk_again_help">%s zakończyło sesję. Ostatnio odczytana lista zostaje, dopóki nie wrócisz.</string>
+
+    <!-- en: Disconnect, and Continue watching no longer comes from %s. Nothing changes in your account there. -->
+    <string name="sk_disconnect_text">Po odłączeniu Oglądaj dalej nie będzie już pochodzić z %s. Na twoim koncie nic się nie zmieni.</string>
+
+    <!-- en: Source: %s -->
+    <string name="sk_source">Źródło: %s</string>
 
     <!-- en: Add-ons -->
     <string name="set_sources_addons">Dodatki</string>
@@ -957,6 +1191,559 @@
     <!-- en: Cancel -->
     <string name="common_cancel">Anuluj</string>
 
+    <!-- en: The basics -->
+    <string name="su_basics">Podstawy</string>
+
+    <!-- en: If you like -->
+    <string name="su_like">Jeśli chcesz</string>
+
+    <!-- en: Film pictures -->
+    <string name="su_pictures">Obrazy z filmów</string>
+
+    <!-- en: They come from TMDB, a free film site. Vesper needs a key from there, once. -->
+    <string name="su_key">Pochodzą z TMDB, bezpłatnego serwisu filmowego. Vesper potrzebuje stamtąd klucza, tylko raz.</string>
+
+    <!-- en: Scan the code and your phone shows how. -->
+    <string name="su_key_scan">Zeskanuj kod, a telefon pokaże, jak go dostać.</string>
+
+    <!-- en: Skip for now -->
+    <string name="su_skip">Pomiń na razie</string>
+
+    <!-- en: Scan this with your phone -->
+    <string name="su_scan">Zeskanuj to telefonem</string>
+
+    <!-- en: On the same Wi-Fi as your TV -->
+    <string name="su_wifi">W tej samej sieci Wi-Fi co telewizor</string>
+
+    <!-- en: Nothing on your phone? Use the same Wi-Fi as the TV, and switch off mobile data and VPN. -->
+    <string name="su_no_phone">Nic nie widać na telefonie? Użyj tej samej sieci Wi-Fi co telewizor i wyłącz dane komórkowe oraz VPN.</string>
+
+    <!-- en: Or type it here. -->
+    <string name="su_or_type">Albo wpisz tutaj.</string>
+
+    <!-- en: TMDB doesn’t know this key. Did you copy all of it? -->
+    <string name="su_wrong">TMDB nie zna tego klucza. Czy skopiowano cały?</string>
+
+    <!-- en: TMDB doesn’t know your key. Put it in once more. -->
+    <string name="su_wrong_later">TMDB nie zna twojego klucza. Wpisz go jeszcze raz.</string>
+
+    <!-- en: Key saved -->
+    <string name="su_saved">Klucz zapisany</string>
+
+    <!-- en: It isn’t checked yet. You can go on; Vesper checks it later. -->
+    <string name="su_saved_text">Nie został jeszcze sprawdzony. Możesz iść dalej; Vesper sprawdzi go później.</string>
+
+    <!-- en: Go on -->
+    <string name="su_go_on">Dalej</string>
+
+    <!-- en: Which app plays your films? -->
+    <string name="su_which_app">Która aplikacja odtwarza filmy?</string>
+
+    <!-- en: Vesper finds them, this app plays them. -->
+    <string name="su_which_app_text">Vesper je znajduje, ta aplikacja je odtwarza.</string>
+
+    <!-- en: Vesper is ready -->
+    <string name="su_ready">Vesper jest gotowy</string>
+
+    <!-- en: Vesper finds films, %s plays them. -->
+    <string name="su_ready_app">Vesper znajduje filmy, %s je odtwarza.</string>
+
+    <!-- en: You can look around already. To watch, you need a film app, such as Nuvio or Stremio. -->
+    <string name="su_ready_no_app">Możesz się już rozejrzeć. Do oglądania potrzebna jest aplikacja z filmami, jak Nuvio lub Stremio.</string>
+
+    <!-- en: Shall we also connect your apps, and set up the Home button? -->
+    <string name="su_ask_both">Połączyć też twoje aplikacje i ustawić przycisk ekranu głównego?</string>
+
+    <!-- en: Shall we also connect your apps? -->
+    <string name="su_ask_apps">Połączyć też twoje aplikacje?</string>
+
+    <!-- en: Shall we also set up the Home button? -->
+    <string name="su_ask_home">Ustawić też przycisk ekranu głównego?</string>
+
+    <!-- en: You’ll find it later in %s. -->
+    <string name="su_later">Znajdziesz to później w: %s.</string>
+
+    <!-- en: Yes, go on -->
+    <string name="su_yes_on">Tak, dalej</string>
+
+    <!-- en: Not now -->
+    <string name="su_not_now">Nie teraz</string>
+
+    <!-- en: Yes -->
+    <string name="su_yes">Tak</string>
+
+    <!-- en: No -->
+    <string name="su_no">Nie</string>
+
+    <!-- en: Go to Home -->
+    <string name="su_to_home">Przejdź do ekranu głównego</string>
+
+    <!-- en: Show what you’re watching? -->
+    <string name="su_watch">Pokazywać, co oglądasz?</string>
+
+    <!-- en: It can also come from the apps on this TV, such as %s. You don’t have to sign in. Your TV asks if Vesper may see it: choose Allow. -->
+    <string name="su_watch_text">Może to też pochodzić z aplikacji na tym telewizorze, jak %s. Nie trzeba się logować. Telewizor pyta, czy Vesper może to widzieć: wybierz „Zezwól”.</string>
+
+    <!-- en: New in Vesper %s -->
+    <string name="su_new">Nowość w Vesperze %s</string>
+
+    <!-- en: Connect the apps you already use -->
+    <string name="su_new_title">Połącz aplikacje, których używasz</string>
+
+    <!-- en: What you’re watching comes together on Home. You can skip any app. -->
+    <string name="su_new_text">To, co oglądasz, zbiera się na ekranie głównym. Każdą aplikację możesz pominąć.</string>
+
+    <!-- en: You watch with -->
+    <string name="su_with">Oglądasz w</string>
+
+    <!-- en: You keep track with -->
+    <string name="su_track">Zapisujesz, co oglądasz, w</string>
+
+    <!-- en: Link your profiles: everyone’s own Continue watching and Watchlist -->
+    <string name="su_new_nuvio">Powiąż profile: każdy ma własne Oglądaj dalej i Moja lista</string>
+
+    <!-- en: What you’re watching there, on Home too -->
+    <string name="su_new_stremio">To, co tam oglądasz, także na ekranie głównym</string>
+
+    <!-- en: Your films can open there -->
+    <string name="su_new_opens">Filmy mogą się tam otwierać</string>
+
+    <!-- en: Continue watching from your account -->
+    <string name="su_new_site">Oglądaj dalej z twojego konta</string>
+
+    <!-- en: The same, from %s -->
+    <string name="su_new_same">To samo, z %s</string>
+
+    <!-- en: On this TV -->
+    <string name="su_on_tv">Na tym telewizorze</string>
+
+    <!-- en: Show me how -->
+    <string name="su_show">Pokaż, jak</string>
+
+    <!-- en: Do you have a Nuvio account? -->
+    <string name="su_nuvio">Masz konto Nuvio?</string>
+
+    <!-- en: Then you can link each Nuvio profile to a profile in Vesper. Everyone has their own Continue watching, and the Watchlist can be the same in both. -->
+    <string name="su_nuvio_text">Wtedy możesz powiązać każdy profil w Nuvio z profilem w Vesperze. Każdy ma własne Oglądaj dalej, a Moja lista może być w obu ta sama.</string>
+
+    <!-- en: Scan the code on your TV -->
+    <string name="su_pic_scan">Zeskanuj kod na telewizorze</string>
+
+    <!-- en: Sign in on your phone -->
+    <string name="su_pic_sign">Zaloguj się na telefonie</string>
+
+    <!-- en: Link the profiles -->
+    <string name="su_pic_who">Powiąż profile</string>
+
+    <!-- en: Say yes on your phone -->
+    <string name="su_pic_yes">Wyraź zgodę na telefonie</string>
+
+    <!-- en: It’s on Home -->
+    <string name="su_pic_home">Jest na ekranie głównym</string>
+
+    <!-- en: %s keeps a list of what you’re watching -->
+    <string name="su_pic_keeps">%s pamięta, co oglądasz</string>
+
+    <!-- en: Your TV asks: choose Allow -->
+    <string name="su_pic_allow">Telewizor pyta: wybierz „Zezwól”</string>
+
+    <!-- en: Choose a film in Vesper -->
+    <string name="su_pic_film">Wybierz film w Vesperze</string>
+
+    <!-- en: Press “%s” -->
+    <string name="su_pic_open">Naciśnij „%s”</string>
+
+    <!-- en: It’s found: press OK -->
+    <string name="su_pic_found">Znaleziono: naciśnij OK</string>
+
+    <!-- en: Yes, connect -->
+    <string name="su_yes_connect">Tak, połącz</string>
+
+    <!-- en: Yes, show it -->
+    <string name="su_yes_show">Tak, pokaż</string>
+
+    <!-- en: No, next -->
+    <string name="su_no_next">Nie, następna</string>
+
+    <!-- en: No, thanks -->
+    <string name="su_no_thanks">Nie, dziękuję</string>
+
+    <!-- en: No, keep %s -->
+    <string name="su_keep">Nie, zostaje %s</string>
+
+    <!-- en: Yes, %s -->
+    <string name="su_yes_app">Tak, %s</string>
+
+    <!-- en: Do you watch with %s? -->
+    <string name="su_do_you">Oglądasz w %s?</string>
+
+    <!-- en: Open your films in %s? -->
+    <string name="su_open_ask">Otwierać filmy w %s?</string>
+
+    <!-- en: %s works too -->
+    <string name="su_too">%s też działa</string>
+
+    <!-- en: What you’re watching there comes on Home too, and OK carries on in %s. You don’t have to sign in. -->
+    <string name="su_stremio_text">To, co tam oglądasz, trafia też na ekran główny, a OK wznawia w %s. Nie trzeba się logować.</string>
+
+    <!-- en: Open %s once on this TV -->
+    <string name="su_once">Otwórz %s raz na tym telewizorze</string>
+
+    <!-- en: %s is on your Home -->
+    <string name="su_on_your_home">%s jest na ekranie głównym</string>
+
+    <!-- en: What you’re watching there comes along by itself now. You don’t have to do anything. -->
+    <string name="su_by_itself">To, co tam oglądasz, pojawia się teraz samo. Nie musisz nic robić.</string>
+
+    <!-- en: %s is connected -->
+    <string name="su_is_on">Połączono: %s</string>
+
+    <!-- en: The films you choose in Vesper can open there from now on, in place of %s. Jellyfin looks for them on your own server. -->
+    <string name="su_jellyfin_text">Filmy wybrane w Vesperze mogą się odtąd otwierać tam zamiast w %s. Jellyfin szuka ich na twoim własnym serwerze.</string>
+
+    <!-- en: You can also choose each time: hold OK on a film for “%s”. -->
+    <string name="su_both">Możesz też wybierać za każdym razem: przytrzymaj OK na filmie: „%s”.</string>
+
+    <!-- en: Simkl or MDBList -->
+    <string name="su_sites">Simkl lub MDBList</string>
+
+    <!-- en: Connect Simkl or MDBList? -->
+    <string name="su_sites_ask">Połączyć Simkl lub MDBList?</string>
+
+    <!-- en: These sites keep track of what you watch, if your film app tells them. Continue watching can then come from there, in place of the list from %s. You only need this if Continue watching stays empty, or if you watch in several apps. -->
+    <string name="su_sites_text">Te serwisy zapamiętują, co oglądasz, jeśli przekazuje im to twoja aplikacja z filmami. Oglądaj dalej może wtedy pochodzić stamtąd zamiast z listy %s. Potrzebujesz tego tylko wtedy, gdy Oglądaj dalej jest puste albo gdy oglądasz w kilku aplikacjach.</string>
+
+    <!-- en: These sites keep track of what you watch. Continue watching then comes from there, in place of the list from %s. With Nuvio connected, you don’t need them. -->
+    <string name="su_sites_linked">Te serwisy zapamiętują, co oglądasz. Oglądaj dalej pochodzi wtedy stamtąd zamiast z listy %s. Nuvio jest połączone, więc nie są potrzebne.</string>
+
+    <!-- en: For %s alone. Everyone at home can do it for themselves. -->
+    <string name="su_alone">Tylko dla: %s. W domu każdy może to zrobić dla siebie.</string>
+
+    <!-- en: Connect %s -->
+    <string name="su_connect">Połącz %s</string>
+
+    <!-- en: Connected, %s -->
+    <string name="su_linked">Połączono, %s</string>
+
+    <!-- en: Connected, only you -->
+    <string name="su_linked_you">Połączono, tylko ty</string>
+
+    <!-- en: On Home -->
+    <string name="su_on_home">Na ekranie głównym</string>
+
+    <!-- en: Nothing on Home yet -->
+    <string name="su_not_home">Na ekranie głównym jeszcze nic</string>
+
+    <!-- en: Plays your films -->
+    <string name="su_plays">Odtwarza filmy</string>
+
+    <!-- en: Nothing connected yet -->
+    <string name="su_nothing_yet">Jeszcze nic nie połączono</string>
+
+    <!-- en: Your apps -->
+    <string name="su_your_apps">Twoje aplikacje</string>
+
+    <!-- en: See what’s connected, change it or connect more: Nuvio, Stremio, Jellyfin, Simkl and MDBList. -->
+    <string name="su_your_apps_text">Zobacz, co jest połączone, zmień to lub połącz więcej: Nuvio, Stremio, Jellyfin, Simkl i MDBList.</string>
+
+    <!-- en: What else is new -->
+    <string name="su_else">Co jeszcze nowego</string>
+
+    <!-- en: From the apps on this TV -->
+    <string name="su_apps">Z aplikacji na tym telewizorze</string>
+
+    <!-- en: From %s -->
+    <string name="su_site">Z %s</string>
+
+    <!-- en one: %1$d title from %2$s -->
+    <!-- en other: %1$d titles from %2$s -->
+    <plurals name="su_found">
+        <item quantity="one">%1$d tytuł z %2$s</item>
+        <item quantity="few">%1$d tytuły z %2$s</item>
+        <item quantity="many">%1$d tytułów z %2$s</item>
+        <item quantity="other">%1$d tytułu z %2$s</item>
+    </plurals>
+
+    <!-- en one: %d title from your apps -->
+    <!-- en other: %d titles from your apps -->
+    <plurals name="su_found_apps">
+        <item quantity="one">%d tytuł z twoich aplikacji</item>
+        <item quantity="few">%d tytuły z twoich aplikacji</item>
+        <item quantity="many">%d tytułów z twoich aplikacji</item>
+        <item quantity="other">%d tytułu z twoich aplikacji</item>
+    </plurals>
+
+    <!-- en: In Continue watching, on Home. OK carries on where you stopped. -->
+    <string name="su_found_text">W Oglądaj dalej, na ekranie głównym. OK wznawia od miejsca przerwania.</string>
+
+    <!-- en: Nothing shared yet -->
+    <string name="su_nothing">Jeszcze nic nie udostępniono</string>
+
+    <!-- en: Watch something in %s, and it comes on Home by itself. You can go on now. -->
+    <string name="su_nothing_text">Obejrzyj coś w %s, a samo pojawi się na ekranie głównym. Możesz teraz iść dalej.</string>
+
+    <!-- en: Looking for what you’re watching… -->
+    <string name="su_looking">Szukam tego, co oglądasz…</string>
+
+    <!-- en: Vesper may not see this -->
+    <string name="su_refused">Vesper nie może tego widzieć</string>
+
+    <!-- en: You can still allow it in %s. -->
+    <string name="su_refused_text">Nadal możesz na to zezwolić w: %s.</string>
+
+    <!-- en: Sign in to Nuvio -->
+    <string name="su_sign_in">Zaloguj się do Nuvio</string>
+
+    <!-- en: Scan the code and sign in there. Your password goes to Nuvio and isn’t kept. -->
+    <string name="su_sign_in_text">Zeskanuj kod i zaloguj się tam. Hasło trafia do Nuvio i nie jest przechowywane.</string>
+
+    <!-- en: Made by Vesper, not by Nuvio. -->
+    <string name="su_by_vesper">Stworzone przez Vespera, nie przez Nuvio.</string>
+
+    <!-- en: These people are in Nuvio. -->
+    <string name="su_who_text">Te osoby są w Nuvio.</string>
+
+    <!-- en: Add the other Nuvio profiles? -->
+    <string name="su_others">Dodać pozostałe profile z Nuvio?</string>
+
+    <!-- en: %s then get their own profile in Vesper on this TV. -->
+    <string name="su_others_text">%s: każda z tych osób będzie mieć własny profil w Vesperze na tym telewizorze.</string>
+
+    <!-- en: Yes, everyone -->
+    <string name="su_everyone">Tak, wszyscy</string>
+
+    <!-- en: Only me -->
+    <string name="su_only_me">Tylko ja</string>
+
+    <!-- en: Choose the same person. -->
+    <string name="su_same">Wybierz tę samą osobę.</string>
+
+    <!-- en: Not in Nuvio -->
+    <string name="su_not_there">Nie ma w Nuvio</string>
+
+    <!-- en: Add %s too? -->
+    <string name="su_add">Dodać też: %s?</string>
+
+    <!-- en: %s then gets their own profile in Vesper on this TV. -->
+    <string name="su_add_text">%s: ta osoba będzie mieć własny profil w Vesperze na tym telewizorze.</string>
+
+    <!-- en: Is this right? -->
+    <string name="su_right">Czy to się zgadza?</string>
+
+    <!-- en: Everyone keeps their name, Watchlist and look. -->
+    <string name="su_right_text">Każdy zachowuje imię, listę i wygląd.</string>
+
+    <!-- en: is %s in Nuvio -->
+    <string name="su_is">to %s w Nuvio</string>
+
+    <!-- en: is new here -->
+    <string name="su_is_new">to ktoś nowy tutaj</string>
+
+    <!-- en: has a Home here -->
+    <string name="su_has_home">ma tu ekran główny</string>
+
+    <!-- en: isn’t linked and stays as is -->
+    <string name="su_unlinked">zostaje bez powiązania, jak dotąd</string>
+
+    <!-- en: Vesper has room for %d people. -->
+    <string name="su_full">Vesper ma miejsce dla %d osób.</string>
+
+    <!-- en: Change something -->
+    <string name="su_change">Zmień coś</string>
+    <!-- en: Add someone else? -->
+    <string name="su_someone">Dodać kogoś jeszcze?</string>
+    <!-- en: Everyone can have their own profile in Vesper, linked to one in Nuvio. First choose “Add Profile” in Nuvio. -->
+    <string name="su_someone_text">Każdy może mieć własny profil w Vesperze, powiązany z profilem w Nuvio. Najpierw wybierz „Dodaj profil” w Nuvio.</string>
+    <!-- en: %s has no Nuvio profile yet -->
+    <string name="su_none">%s nie ma jeszcze profilu w Nuvio</string>
+    <!-- en: First choose “Add Profile” in Nuvio. %s then gets their own Continue watching from there. -->
+    <string name="su_none_text">Najpierw wybierz „Dodaj profil” w Nuvio. Potem %s zobaczy tu własne Oglądaj dalej z Nuvio.</string>
+    <!-- en: Not everyone has a Nuvio profile yet -->
+    <string name="su_none_all">Nie wszyscy mają jeszcze profil w Nuvio</string>
+    <!-- en: First choose “Add Profile” in Nuvio, for %s. They then get their own Continue watching from there. -->
+    <string name="su_none_all_text">Najpierw wybierz „Dodaj profil” w Nuvio dla: %s. Potem te osoby zobaczą tu własne Oglądaj dalej z Nuvio.</string>
+    <!-- en: has no Nuvio profile yet -->
+    <string name="su_none_yet">nie ma jeszcze profilu w Nuvio</string>
+    <!-- en: I’ve done that -->
+    <string name="su_did">Gotowe</string>
+    <!-- en: Asking Nuvio… -->
+    <string name="su_asking">Sprawdzanie w Nuvio…</string>
+    <!-- en: There’s no new profile in Nuvio yet. -->
+    <string name="su_no_new">W Nuvio nie ma jeszcze nowego profilu.</string>
+    <!-- en: Or later, in %s. -->
+    <string name="su_later_in">Albo później, w: %s.</string>
+
+    <!-- en: Use this Nuvio account instead? -->
+    <string name="su_other">Przełączyć na to konto Nuvio?</string>
+
+    <!-- en: This takes the place of the account that’s there now, for everyone on this TV. -->
+    <string name="su_other_text">Zastąpi obecne konto, dla wszystkich na tym telewizorze.</string>
+
+    <!-- en: Everyone has a PIN -->
+    <string name="su_all_pins">Wszyscy mają kod PIN</string>
+
+    <!-- en: What you save or remove in Vesper or Nuvio counts in both. -->
+    <string name="su_one_text">To, co zapiszesz lub usuniesz w Vesperze albo w Nuvio, liczy się w obu.</string>
+
+    <!-- en: Everyone keeps their own list. -->
+    <string name="su_one_own">Każda osoba zachowuje własną listę.</string>
+
+    <!-- en: Yes, share it -->
+    <string name="su_one_yes">Tak, wspólna</string>
+
+    <!-- en: Better if Nuvio shows your Simkl or MDBList library -->
+    <string name="su_one_note">Lepiej, jeśli Nuvio pokazuje Twoją bibliotekę z Simkl lub MDBList</string>
+
+    <!-- en: Should Home open Vesper? -->
+    <string name="su_home">Czy przycisk ekranu głównego ma otwierać Vespera?</string>
+
+    <!-- en: Without it, you open Vesper from your apps. -->
+    <string name="su_home_text">Bez tego otwierasz Vespera z listy aplikacji.</string>
+
+    <!-- en: Your phone shows how -->
+    <string name="su_phone">Telefon pokaże, jak to zrobić</string>
+
+    <!-- en: Your TV has to be on Wi-Fi for this. You can stop at any time. -->
+    <string name="su_phone_text">Telewizor musi być w sieci Wi-Fi. Możesz przerwać w każdej chwili.</string>
+
+    <!-- en: Choose Vesper Home -->
+    <string name="su_choose">Wybierz Vesper Home</string>
+
+    <!-- en: On the next screen, choose Vesper Home. -->
+    <string name="su_choose_text">Na następnym ekranie wybierz Vesper Home.</string>
+
+    <!-- en: One more switch -->
+    <string name="su_switch">Jeszcze jeden przełącznik</string>
+
+    <!-- en: Switch on “Vesper Home button” on the next screen. Android warns you there; Vesper doesn’t read your screen. -->
+    <string name="su_switch_text">Na następnym ekranie włącz „Przycisk ekranu głównego Vespera”. Android pokaże tam ostrzeżenie; Vesper nie czyta ekranu.</string>
+
+    <!-- en: That’s it -->
+    <string name="su_done">To wszystko</string>
+
+    <!-- en: From TMDB -->
+    <string name="su_from_tmdb">Z TMDB</string>
+
+    <!-- en: Check your key -->
+    <string name="su_check_key">Sprawdź swój klucz</string>
+
+    <!-- en: Opens Vesper -->
+    <string name="su_opens">Otwiera Vespera</string>
+
+    <!-- en: With a computer -->
+    <string name="su_computer">Z komputerem</string>
+
+    <!-- en: Not set up -->
+    <string name="su_not_set">Nie ustawiono</string>
+
+    <!-- en: People -->
+    <string name="su_people">Osoby</string>
+
+    <!-- en: Everyone their own Home, the same people as in Nuvio if you like. -->
+    <string name="su_people_text">Dla każdego własny ekran główny, jeśli chcesz z tymi samymi osobami co w Nuvio.</string>
+
+    <!-- en one: %d person -->
+    <!-- en other: %d people -->
+    <plurals name="su_people_n">
+        <item quantity="one">%d osoba</item>
+        <item quantity="few">%d osoby</item>
+        <item quantity="many">%d osób</item>
+        <item quantity="other">%d osoby</item>
+    </plurals>
+
+    <!-- en: Hide this on Home -->
+    <string name="su_hide">Ukryj na ekranie głównym</string>
+
+    <!-- en: Home greets you instead of asking to set up Vesper. You can still do it here. -->
+    <string name="su_hide_text">Ekran główny wita cię, zamiast prosić o konfigurację Vespera. Tutaj nadal możesz to zrobić.</string>
+
+    <!-- en: Only you -->
+    <string name="su_only_you">Tylko ty</string>
+
+    <!-- en: Change anything in %s. -->
+    <string name="su_change_in">Wszystko możesz zmienić w: %s.</string>
+
+    <!-- en: Everyone you’ve linked has their own Home here, with their own Continue watching. Your Watchlist can be the same in both. -->
+    <string name="su_nuvio_on">Każda połączona osoba ma tu własny ekran główny i własne Oglądaj dalej. Moja lista może być w obu ta sama.</string>
+
+    <!-- en: Everyone their own Home -->
+    <string name="su_on_who">Każdy ma własny ekran główny</string>
+
+    <!-- en: Their own Continue watching -->
+    <string name="su_on_own">Własne Oglądaj dalej</string>
+
+    <!-- en: One Watchlist, if you like -->
+    <string name="su_on_list">Jedna Moja lista, jeśli chcesz</string>
+
+    <!-- en: %s plays your films -->
+    <string name="su_plays_yours">%s odtwarza twoje filmy</string>
+
+    <!-- en: Continue watching comes from %1$s now, in place of the list from %2$s. -->
+    <string name="su_in_place">Oglądaj dalej pochodzi teraz z %1$s zamiast z listy %2$s.</string>
+
+    <!-- en: The films you choose in Vesper can open there. Jellyfin looks for them on your own server. -->
+    <string name="su_jellyfin_can">Filmy wybrane w Vesperze mogą się tam otwierać. Jellyfin szuka ich na twoim własnym serwerze.</string>
+
+    <!-- en: What you’re watching comes from your account there, also when you watched it on something else. -->
+    <string name="su_site_on">To, co oglądasz, pochodzi z twojego konta, także gdy oglądasz na innym urządzeniu.</string>
+
+    <!-- en: %1$s isn’t on this TV. Once it is, you’ll find this again in %2$s. -->
+    <string name="su_not_here">Na tym telewizorze nie ma aplikacji %1$s. Gdy się pojawi, znajdziesz to ponownie w: %2$s.</string>
+
+    <!-- en: Change anything, or see this again, in %s. -->
+    <string name="su_see_again">Wszystko zmienisz i zobaczysz ponownie w: %s.</string>
+
+    <!-- en: Connect your apps -->
+    <string name="su_guide">Połącz aplikacje</string>
+
+    <!-- en: Nuvio, Stremio, Jellyfin, then Simkl or MDBList: what each one adds, and how. -->
+    <string name="su_guide_text">Nuvio, Stremio, Jellyfin, potem Simkl lub MDBList: co daje każda z nich i jak to zrobić.</string>
+
+    <!-- en: Open Vesper from your Fire TV apps. For the Home button you need a computer: %s. -->
+    <string name="su_fire">Otwieraj Vespera z aplikacji Fire TV. Do przycisku ekranu głównego potrzebny jest komputer: %s.</string>
+
+    <!-- en: In Nuvio, switch off “Remember last profile”. Otherwise it opens as whoever watched last. -->
+    <string name="su_tip">W Nuvio wyłącz „Zapamiętaj ostatni profil”. Inaczej otworzy się na profilu ostatniej osoby.</string>
+
+    <!-- en: What’s in Nuvio comes to Home by itself. The first time takes a moment. -->
+    <string name="su_coming">To, co masz w Nuvio, samo pojawi się na ekranie głównym. Za pierwszym razem chwilę to potrwa.</string>
+
+    <!-- en: Have a TMDB key? -->
+    <string name="pk_have">Masz klucz TMDB?</string>
+
+    <!-- en: Paste it here -->
+    <string name="pk_paste">Wklej go tutaj</string>
+
+    <!-- en: No key yet? It’s free -->
+    <string name="pk_none">Nie masz jeszcze klucza? Jest bezpłatny</string>
+
+    <!-- en: %s at TMDB and confirm your email. -->
+    <string name="pk_step1">%s w TMDB i potwierdź swój e-mail.</string>
+
+    <!-- en: Make an account -->
+    <string name="pk_account">Załóż konto</string>
+
+    <!-- en: %s and fill in the form, for your own use of Vesper. -->
+    <string name="pk_step2">%s i wypełnij formularz, do własnego użytku Vespera.</string>
+
+    <!-- en: Open the key page -->
+    <string name="pk_page">Otwórz stronę klucza</string>
+
+    <!-- en: Copy one of the two keys there (either works), come back here and paste it. -->
+    <string name="pk_step3">Skopiuj tam jeden z dwóch kluczy (działa każdy), wróć tutaj i wklej go.</string>
+
+    <!-- en: Doesn’t the form work on your phone? Use a computer at home and open the address on your TV. -->
+    <string name="pk_computer">Formularz nie działa na telefonie? Użyj komputera w domu i otwórz adres widoczny na telewizorze.</string>
+
+    <!-- en: Had Vesper on another TV? %s -->
+    <string name="pk_backup">Vesper był na innym telewizorze? %s</string>
+
+    <!-- en: Put your backup back -->
+    <string name="pk_restore">Przywróć kopię zapasową</string>
+
+    <!-- en: Saved. The rest is on your TV. -->
+    <string name="pk_done">Zapisano. Reszta jest na telewizorze.</string>
+
     <!-- en: TV screensaver -->
     <string name="screensaver_title">Wygaszacz ekranu telewizora</string>
 
@@ -1122,11 +1909,14 @@
     <!-- en: %d min -->
     <string name="unit_minutes">%d min</string>
 
-    <!-- en: Setup checklist -->
-    <string name="page_setup">Lista konfiguracji</string>
+    <!-- en: Setup -->
+    <string name="page_setup">Konfiguracja</string>
 
-    <!-- en: TMDB key, default home, Home button and Continue watching. -->
-    <string name="page_setup_about">Klucz TMDB, domyślny ekran główny, przycisk ekranu głównego i Oglądaj dalej.</string>
+    <!-- en: What Vesper needs, and what’s nice to have. -->
+    <string name="page_setup_about">Czego Vesper potrzebuje i co warto mieć.</string>
+
+    <!-- en: getting started steps setup checklist -->
+    <string name="page_setup_words">początek kroki lista konfiguracja ustaw</string>
 
     <!-- en: Look & feel -->
     <string name="page_look">Wygląd</string>
@@ -1203,6 +1993,9 @@
     <!-- en: Player & Continue watching -->
     <string name="topic_player">Odtwarzacz i Oglądaj dalej</string>
 
+    <!-- en: Connections -->
+    <string name="topic_connections">Połączenia</string>
+
     <!-- en: Storage -->
     <string name="topic_storage">Pamięć</string>
 
@@ -1262,6 +2055,9 @@
 
     <!-- en: Back Overview -->
     <string name="hint_back_overview">Wstecz Przegląd</string>
+
+    <!-- en: Back Connections -->
+    <string name="hint_back_connections">Wstecz Połączenia</string>
 
     <!-- en: OK Select -->
     <string name="hint_ok_select">OK Wybierz</string>
@@ -1419,9 +2215,6 @@
     <!-- en: Pill -->
     <string name="dock_pill">Pigułka</string>
 
-    <!-- en: %1$d / %2$d done -->
-    <string name="check_done">Gotowe: %1$d / %2$d</string>
-
     <!-- en: No icon pack apps on this TV: install one (they\'re Android apps), then pick it here -->
     <string name="icons_none_installed">Brak pakietów ikon na tym telewizorze: zainstaluj jakiś (to aplikacje na Androida), potem wybierz go tutaj</string>
 
@@ -1535,9 +2328,6 @@
 
     <!-- en: Projector changes -->
     <string name="sec_projector_changes">Zmiany w projektorze</string>
-
-    <!-- en: Customize -->
-    <string name="sec_customize">Dostosuj</string>
 
     <!-- en: People on this TV -->
     <string name="sec_people">Osoby na tym telewizorze</string>
@@ -1770,65 +2560,11 @@
     <!-- en: Checking for updates… -->
     <string name="upd_checking">Sprawdzanie aktualizacji…</string>
 
-    <!-- en: 1. TMDB API key -->
-    <string name="check_1">1. Klucz API TMDB</string>
-
-    <!-- en: Scan a QR code on your phone to paste either your TMDB API Key or Read Access Token -->
-    <string name="check_1_help">Zeskanuj kod QR telefonem, by wkleić API Key lub Read Access Token z TMDB</string>
-
-    <!-- en: 2. Default home app -->
-    <string name="check_2">2. Domyślny ekran główny</string>
-
-    <!-- en: Let Android boot straight into Vesper (no computer or debugging needed) -->
-    <string name="check_2_help">Android uruchomi się od razu z Vesperem (bez komputera i debugowania)</string>
-
-    <!-- en: 3. Home button (Accessibility) -->
-    <string name="check_3">3. Przycisk ekranu głównego</string>
-
     <!-- en: Makes the remote\'s Home button always open Vesper -->
     <string name="check_3_help">Przycisk ekranu głównego na pilocie zawsze otwiera Vespera</string>
 
-    <!-- en: 4. Continue watching access -->
-    <string name="check_4">4. Dostęp do Oglądaj dalej</string>
-
-    <!-- en: Lets Vesper show what you\'re watching in Nuvio, VesperTV, Jellyfin apps and other TV apps that share it -->
-    <string name="check_4_help">Vesper pokaże, co oglądasz w Nuvio, VesperTV, aplikacjach Jellyfin i innych aplikacjach, które to udostępniają</string>
-
-    <!-- en: ✓ Saved -->
-    <string name="check_saved">✓ Zapisano</string>
-
-    <!-- en: Scan QR -->
-    <string name="check_scan_qr">Skanuj QR</string>
-
-    <!-- en: Set default -->
-    <string name="check_set_default">Ustaw domyślny</string>
-
-    <!-- en: ✓ On -->
-    <string name="check_on">✓ Włączone</string>
-
     <!-- en: Turn on -->
     <string name="check_turn_on">Włącz</string>
-
-    <!-- en: ✓ Allowed -->
-    <string name="check_allowed">✓ Dozwolone</string>
-
-    <!-- en one: ✓ Allowed · %d title -->
-    <!-- en other: ✓ Allowed · %d titles -->
-    <plurals name="check_allowed_titles">
-        <item quantity="one">✓ Dozwolone · %d tytuł</item>
-        <item quantity="few">✓ Dozwolone · %d tytuły</item>
-        <item quantity="many">✓ Dozwolone · %d tytułów</item>
-        <item quantity="other">✓ Dozwolone · %d tytułu</item>
-    </plurals>
-
-    <!-- en: Film artwork and the time when nobody’s using the TV -->
-    <string name="check_saver_help">Kadry z filmów i godzina, gdy nikt nie korzysta z telewizora</string>
-
-    <!-- en: Hide setup checklist -->
-    <string name="check_hide">Ukryj listę konfiguracji</string>
-
-    <!-- en: Hides it from the menu and stops opening it by itself. It stays in Backup & updates -->
-    <string name="check_hide_help">Usuwa ją z menu i nie otwiera się już sama. Zostaje w: Kopia zapasowa i aktualizacje</string>
 
     <!-- en: Enable the Home button -->
     <string name="a11y_title">Włącz przycisk ekranu głównego</string>
@@ -1865,6 +2601,9 @@
 
     <!-- en: Allowed — nothing shared yet. Start something in Nuvio, Jellyfin, or another TV app -->
     <string name="cw_allowed_nothing">Dozwolone — na razie nic nie udostępniono. Zacznij coś oglądać w Nuvio, Jellyfin lub innej aplikacji TV</string>
+
+    <!-- en: Switch on “Row on the TV home screen” in %s (2.1.7 or newer), and what you’re watching comes on Home. -->
+    <string name="cw_player_switch">Włącz „Rząd na ekranie głównym telewizora” w %s (od wersji 2.1.7), a to, co oglądasz, pojawi się na ekranie głównym.</string>
 
     <!-- en: %1$d from %2$s · %3$d from other apps -->
     <string name="cw_detail_both">%1$d z %2$s · %3$d z innych aplikacji</string>
@@ -1980,20 +2719,17 @@
     <!-- en: Local releases and titles made in your country come from TMDB, so this needs a free TMDB key. -->
     <string name="region_needs_tmdb">Lokalne premiery i tytuły z twojego kraju pochodzą z TMDB, więc potrzebny jest darmowy klucz TMDB.</string>
 
-    <!-- en: Paste TMDB API Key or Read Access Token -->
-    <string name="tmdb_hint">Wklej API Key lub Read Access Token z TMDB</string>
+    <!-- en: Your TMDB key -->
+    <string name="tmdb_hint">Twój klucz TMDB</string>
 
-    <!-- en: Accepts either TMDB\'s short API Key or long Read Access Token. Tip: Phone setup (QR) is much faster. -->
-    <string name="tmdb_message">Przyjmuje krótki API Key lub długi Read Access Token z TMDB. Wskazówka: Konfiguracja przez telefon (QR) jest dużo szybsza.</string>
+    <!-- en: TMDB shows two keys, a short one and a long one. Either works. It’s much easier with your phone. -->
+    <string name="tmdb_message">TMDB pokazuje dwa klucze, krótki i długi. Działa każdy z nich. Z telefonem jest dużo łatwiej.</string>
 
     <!-- en: TMDB key cleared -->
     <string name="tmdb_cleared">Usunięto klucz TMDB</string>
 
     <!-- en: Checking TMDB key… -->
     <string name="tmdb_checking">Sprawdzanie klucza TMDB…</string>
-
-    <!-- en: TMDB rejected that key — double-check you copied it cleanly -->
-    <string name="tmdb_rejected">Klucz odrzucony przez TMDB — sprawdź, czy został dokładnie skopiowany</string>
 
     <!-- en: TMDB key verified and saved -->
     <string name="tmdb_verified">Klucz TMDB sprawdzony i zapisany</string>
@@ -2012,6 +2748,9 @@
 
     <!-- en: Scan with your phone camera (same Wi-Fi) and follow the steps under Home button -->
     <string name="phone_sub_home">Zeskanuj aparatem telefonu (ta sama sieć Wi-Fi) i wykonaj kroki w części Przycisk ekranu głównego</string>
+
+    <!-- en: Scan with your phone camera (same Wi-Fi) and choose your file from Nuvio under Nuvio collections -->
+    <string name="phone_sub_collections">Zeskanuj aparatem telefonu (ta sama sieć Wi-Fi) i wybierz plik z Nuvio w części Kolekcje z Nuvio</string>
 
     <!-- en: Waiting for your phone… Press Done when you\'re finished. -->
     <string name="phone_waiting">Oczekiwanie na telefon… Gdy skończysz, naciśnij Gotowe.</string>
@@ -2301,11 +3040,23 @@
     <!-- en: Make it yours -->
     <string name="hm_setup_title">Urządź go po swojemu</string>
 
-    <!-- en: Four short steps, or look around first -->
-    <string name="hm_setup_line">Cztery krótkie kroki, a możesz też najpierw się rozejrzeć</string>
+    <!-- en: Film pictures first. The rest whenever you like. -->
+    <string name="hm_setup_line">Najpierw obrazy z filmów. Reszta, kiedy zechcesz.</string>
 
     <!-- en: Set up Vesper -->
     <string name="hm_setup_button">Skonfiguruj Vespera</string>
+
+    <!-- en: Home button -->
+    <string name="hm_off_label">Przycisk ekranu głównego</string>
+
+    <!-- en: Switched off by the TV -->
+    <string name="hm_off_title">Wyłączony przez telewizor</string>
+
+    <!-- en: Home on your remote may open the TV\'s own screen now -->
+    <string name="hm_off_line">Przycisk na pilocie może teraz otwierać ekran samego telewizora</string>
+
+    <!-- en: Turn it on again -->
+    <string name="hm_off_button">Włącz ponownie</string>
 
     <!-- en: More info (hold OK for Details or Open) -->
     <string name="hm_more_info_desc">Więcej informacji (przytrzymaj OK: Szczegóły lub Otwórz)</string>
@@ -2385,8 +3136,8 @@
     <!-- en: See all -->
     <string name="hm_see_all">Zobacz wszystkie</string>
 
-    <!-- en: At the top left -->
-    <string name="hm_pill_title">Lewy górny róg</string>
+    <!-- en: At the top -->
+    <string name="hm_pill_title">U góry</string>
 
     <!-- en: Clock & weather in Settings -->
     <string name="hm_pill_settings">Zegar i pogoda w ustawieniach</string>
@@ -2436,8 +3187,8 @@
     <!-- en: Hide from Continue watching -->
     <string name="hm_cw_hide">Ukryj w Oglądaj dalej</string>
 
-    <!-- en: Hidden from Continue watching -->
-    <string name="hm_cw_hidden">Ukryto w Oglądaj dalej</string>
+    <!-- en: Hidden · Back to undo -->
+    <string name="hm_cw_hidden">Ukryto · Wstecz, by cofnąć</string>
 
     <!-- en: Recently opened -->
     <string name="hm_opened">Ostatnio otwierane</string>
@@ -3053,9 +3804,6 @@
 
     <!-- en: %s. Press Done on your TV. -->
     <string name="ps_restored_note">%s. Naciśnij Gotowe na telewizorze.</string>
-
-    <!-- en: TMDB rejected that key — double-check you copied your API Key cleanly. -->
-    <string name="ps_tmdb_rejected">Klucz odrzucony przez TMDB — sprawdź, czy API Key został dokładnie skopiowany.</string>
 
     <!-- en: TMDB key is empty. -->
     <string name="ps_tmdb_empty">Klucz TMDB jest pusty.</string>
@@ -3882,8 +4630,11 @@
     <!-- en: Removing… -->
     <string name="wl_removing">Usuwanie…</string>
 
-    <!-- en: ✓ Saved -->
-    <string name="wl_saved">✓ Zapisano</string>
+    <!-- en: Saved -->
+    <string name="wl_saved">Zapisano</string>
+
+    <!-- en: Not saved: your Watchlist is full. It has room for %d titles. -->
+    <string name="wl_full">Nie zapisano: Moja lista jest pełna. Mieści %d tytułów.</string>
 
     <!-- en: Open -->
     <string name="ds_open">Otwórz</string>
@@ -3921,14 +4672,8 @@
     <!-- en: No synopsis available. -->
     <string name="ds_no_synopsis">Brak opisu.</string>
 
-    <!-- en one: %2$s vote -->
-    <!-- en other: %2$s votes -->
-    <plurals name="ds_votes">
-        <item quantity="one">%2$s głos</item>
-        <item quantity="few">%2$s głosy</item>
-        <item quantity="many">%2$s głosów</item>
-        <item quantity="other">%2$s głosu</item>
-    </plurals>
+    <!-- en: more -->
+    <string name="ds_more">więcej</string>
 
     <!-- en: %1$s as %2$s -->
     <string name="ds_cast_as">%1$s jako %2$s</string>
@@ -4263,20 +5008,23 @@
     <!-- en: Back closes -->
     <string name="wn_back_closes">Wstecz zamyka</string>
 
-    <!-- en: Put the rows in your own order: press them one after another in Settings, under Shelves & lists. -->
-    <string name="wn_order">Ustaw rzędy w swojej kolejności: naciskaj je po kolei w Ustawieniach, na stronie Rzędy i listy.</string>
+    <!-- en: Ambient -->
+    <string name="wn_ambient">Ambient</string>
 
-    <!-- en: One of your collections can take the place of the streaming services. Choose it in Settings, under Shelves & lists. -->
-    <string name="wn_classic">Jedna z kolekcji może zająć miejsce serwisów streamingowych. Wybierz ją w Ustawieniach, na stronie Rzędy i listy.</string>
+    <!-- en: Vesper works with Nuvio, Stremio, Jellyfin, Simkl and MDBList. Connect yours in Settings › Setup. -->
+    <string name="wn_apps">Vesper działa z Nuvio, Stremio, Jellyfin, Simkl i MDBList. Połącz je w: Ustawienia › Konfiguracja.</string>
 
-    <!-- en: Ambient can show the album cover, large, instead of film pictures. Switch it in Settings, under Music. -->
-    <string name="wn_music">Ambient może pokazać dużą okładkę albumu zamiast kadrów z filmów. Zmienisz to w Ustawieniach, na stronie Muzyka.</string>
+    <!-- en: Link each Nuvio profile to a profile in Vesper. Continue watching and the Watchlist can then be the same in both. -->
+    <string name="wn_link">Powiąż każdy profil w Nuvio z profilem w Vesperze. Oglądaj dalej i Moja lista mogą być wtedy w obu takie same.</string>
 
-    <!-- en: Recent apps has the ones you used last, the latest first. Hold OK on the gear at the top of Home. -->
-    <string name="wn_recent">Ostatnie aplikacje to lista ostatnio używanych, od najnowszej. Przytrzymaj OK na kole zębatym u góry ekranu głównego.</string>
+    <!-- en: It holds 300 titles now. The newest 40 are on Home. With more than that, “See all” in the row opens them all. -->
+    <string name="wn_saved">Mieści teraz 300 tytułów. 40 najnowszych jest na ekranie głównym. Gdy jest ich więcej, „Zobacz wszystkie” w rzędzie otwiera całość.</string>
 
-    <!-- en: Less scrolling: each page shows a few subjects, with what’s set. Press OK on one to open it, and Back to return. -->
-    <string name="wn_settings">Mniej przewijania: każda strona pokazuje kilka tematów i to, co ustawiono. Naciśnij OK, aby otworzyć temat, i Wstecz, aby wrócić.</string>
+    <!-- en: A picture went by too soon? Left goes back, Right goes on. The TV’s own screensaver still ends with any button. -->
+    <string name="wn_look">Obraz zniknął za szybko? W lewo wraca, w prawo idzie dalej. Wygaszacz ekranu telewizora nadal kończy każdy przycisk.</string>
+
+    <!-- en: Hid a title by mistake? Press Back within about four seconds, before any other button, and it’s there again. -->
+    <string name="wn_undo">Ukryto tytuł przez pomyłkę? Naciśnij Wstecz w ciągu około czterech sekund, przed innym przyciskiem, a wróci.</string>
 
     <!-- en: OK to open -->
     <string name="aa_ok_open">OK: otwórz</string>
@@ -4355,6 +5103,18 @@
 
     <!-- en: Couldn\'t load more from %s right now. -->
     <string name="sa_more_failed">Nie udało się teraz wczytać więcej tytułów: %s.</string>
+
+    <!-- en one: %d title -->
+    <!-- en other: %d titles -->
+    <plurals name="sa_titles">
+        <item quantity="one">%d tytuł</item>
+        <item quantity="few">%d tytuły</item>
+        <item quantity="many">%d tytułów</item>
+        <item quantity="other">%d tytułu</item>
+    </plurals>
+
+    <!-- en: %d+ titles -->
+    <string name="sa_titles_more">%d+ tytułów</string>
 
     <!-- en: %s left -->
     <string name="nv_left">Zostało %s</string>

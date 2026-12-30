@@ -145,6 +145,9 @@ final class Shade extends FrameLayout {
         return v < 0 ? 0 : Math.min(255, v);
     }
 
+    /** How dark the left side is at {@code x}, 0 to 1 of the width: nothing any more from 62% on. */
+    static float left(float x) { return 0.86f * (1f - ease(0f, 0.62f, x)); }
+
     /**
      * The dark fade in the background colour. Left: strong at the edge, gone by 62% of the width, so the
      * subject of the artwork stays lit. Top: a light touch for the top bar. Bottom: from the middle down,
@@ -153,7 +156,7 @@ final class Shade extends FrameLayout {
     static Bitmap bakeBase(int w, int h, int bg) {
         int rgb = bg & 0x00FFFFFF;
         float[] left = new float[w];
-        for (int x = 0; x < w; x++) left[x] = 0.86f * (1f - ease(0f, 0.62f, x / (w - 1f)));
+        for (int x = 0; x < w; x++) left[x] = left(x / (w - 1f));
         int[] px = new int[w * h];
         for (int y = 0; y < h; y++) {
             float fy = y / (h - 1f);

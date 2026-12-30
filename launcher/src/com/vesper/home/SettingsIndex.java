@@ -25,7 +25,7 @@ final class SettingsIndex {
         final String id, cat;
         /** The row that has to be on first for this one to show (another Def's id). */
         final String parent;
-        /** Only on some devices: "shield", "xgimi", "hdmi" (a TV with HDMI inputs), "collections" (Nuvio's are here) or "games" (VesperTV shares them); null for all. */
+        /** Only on some devices: "shield", "xgimi", "hdmi" (a TV with HDMI inputs), "services" (Home has a place for their shelf), "games" (VesperTV shares them), "simkl" or "mdb" (Vesper has a number at that {@link Tracker}); null for all. */
         final String only;
         /**
          * Its texts in strings.xml (1.7.0): the title, help line, other words people search with, and what to tell
@@ -179,6 +179,8 @@ final class SettingsIndex {
     static final Def POSTER_LABELS = def("layout.poster_labels", "look", R.string.set_layout_poster_labels,
             R.string.set_layout_poster_labels_help, R.string.set_layout_poster_labels_words);
     static final Def EDGE = def("layout.edge", "look", R.string.set_layout_edge, 0, R.string.set_layout_edge_words);
+    static final Def WHOLE_CARDS = def("layout.whole_cards", "look", R.string.set_layout_whole_cards,
+            R.string.set_layout_whole_cards_help, R.string.set_layout_whole_cards_words);
     static final Def REDUCED_MOTION = def("look.reduced_motion", "look", R.string.set_look_reduced_motion,
             R.string.set_look_reduced_motion_help, R.string.set_look_reduced_motion_words);
     static final Def INTRO = def("layout.intro", "look", R.string.set_layout_intro,
@@ -192,13 +194,13 @@ final class SettingsIndex {
     /** Only with one shelf at a time (1.9.2), off until chosen. */
     static final Def LIST_SHELVES = add(new Def("layout.list_shelves", "layout", R.string.set_layout_list_shelves, new int[] {R.string.set_layout_list_shelves},
             R.string.set_layout_list_shelves_help, R.string.set_layout_list_shelves_words, "layout.one_shelf", R.string.set_needs_layout_one_shelf, null));
-    /** The streaming services' shelf (1.9.2, GitHub #21): in both layouts. */
-    static final Def SERVICES = def("layout.services", "layout", R.string.set_layout_services, R.string.set_layout_services_help, R.string.set_layout_services_words);
+    /** The streaming services' shelf (1.9.2, GitHub #21): in both layouts, but not in Classic with a collection in its place (1.10). */
+    static final Def SERVICES = add(new Def("layout.services", "layout", R.string.set_layout_services, new int[] {R.string.set_layout_services},
+            R.string.set_layout_services_help, R.string.set_layout_services_words, null, 0, "services"));
     /** Which row comes first (1.9.3, asked on Reddit): in both layouts. */
     static final Def SHELF_ORDER = def("layout.shelf_order", "layout", R.string.set_layout_shelf_order, R.string.set_layout_shelf_order_help, R.string.set_layout_shelf_order_words);
-    /** Which of your Nuvio collections show (1.9.3, GitHub #21), or which one in Classic (1.9.4): only with a file of them. */
-    static final Def COLLECTIONS = add(new Def("layout.collections", "layout", R.string.set_layout_collections, new int[] {R.string.set_layout_collections},
-            R.string.set_layout_collections_help, R.string.set_layout_collections_words, null, 0, "collections"));
+    /** Which of your Nuvio collections show (1.9.3, GitHub #21), or which one in Classic (1.9.4), and the QR code to add them (1.10). */
+    static final Def COLLECTIONS = def("layout.collections", "layout", R.string.set_layout_collections, R.string.set_layout_collections_help, R.string.set_layout_collections_words);
     /** Where a row's See all card stands (1.9.3, GitHub #10): on Home and on the streaming pages, in both layouts. */
     static final Def SEE_ALL = def("layout.see_all", "layout", R.string.set_layout_see_all, R.string.set_layout_see_all_help, R.string.set_layout_see_all_words);
     /** Only with the Cinema Dock (1.9.2): Square, as it always was, Round, Wide or Pill. */
@@ -291,6 +293,14 @@ final class SettingsIndex {
     static final Def NUVIO_LIVE = add(new Def("livetv.nuvio", "sources", R.string.set_livetv_nuvio,
             new int[] {R.string.set_livetv_nuvio},
             R.string.set_livetv_nuvio_help, R.string.set_livetv_nuvio_words, "livetv.opens", R.string.set_needs_livetv_opens, null));
+    /** Its own page is one step further: {@link #NUVIO} (1.10). */
+    static final Def NUVIO_CONNECT = def("sources.nuvio_connect", "sources", R.string.set_sources_nuvio_connect,
+            R.string.set_sources_nuvio_connect_help, R.string.set_sources_nuvio_connect_words);
+    static final Def SIMKL = add(new Def("sources.simkl", "sources", R.string.set_sources_simkl, new int[] {R.string.set_sources_simkl},
+            R.string.set_sources_simkl_help, R.string.set_sources_simkl_words, null, 0, "simkl"));
+    /** {@link Tracker#MDBLIST}. */
+    static final Def MDB = add(new Def("sources.mdb", "sources", R.string.set_sources_mdb, new int[] {R.string.set_sources_mdb},
+            R.string.set_sources_mdb_help, R.string.set_sources_simkl_words, null, 0, "mdb"));
     static final Def HIDDEN_ITEMS = def("sources.hidden_items", "sources", R.string.set_sources_hidden_items,
             R.string.set_sources_hidden_items_help, R.string.set_sources_hidden_items_words);
 
@@ -315,13 +325,11 @@ final class SettingsIndex {
     static final Def UNINSTALL = def("device.uninstall", "device", R.string.set_device_uninstall,
             R.string.set_device_uninstall_help, R.string.set_device_uninstall_words);
 
-    // ---- Backup & updates (single home for Phone setup QR, TMDB key, Setup checklist and updates)
+    // ---- Backup & updates (single home for Phone setup QR, TMDB key, updates)
     static final Def BACKUP_CARD = def("backup.phone", "backup", R.string.set_backup_phone,
             R.string.set_backup_phone_help, R.string.set_backup_phone_words);
     static final Def TMDB_KEY = def("sources.tmdb_key", "backup", R.string.set_sources_tmdb_key,
             R.string.set_sources_tmdb_key_help, R.string.set_sources_tmdb_key_words);
-    static final Def CHECKLIST = def("sources.checklist", "backup", R.string.set_sources_checklist,
-            R.string.set_sources_checklist_help, R.string.set_sources_checklist_words);
     static final Def AUTO_UPDATE = def("backup.auto_update", "backup", R.string.set_backup_auto_update,
             R.string.set_backup_auto_update_help, R.string.set_backup_auto_update_words);
     static final Def WHATS_NEW = def("backup.whats_new", "backup", R.string.set_backup_whats_new,
@@ -372,7 +380,7 @@ final class SettingsIndex {
     static final List<Topic> TOPICS = Collections.unmodifiableList(Arrays.asList(
             new Topic("glass", "look", R.string.topic_theme_icons, FINISH, THEME, ART_COLOURS, ICON_PACK),
             new Topic("backdrop", "look", R.string.topic_backdrop, ATMOSPHERE, BACKDROP, WALLPAPERS, EVENING, BRIGHT),
-            new Topic("size", "look", R.string.topic_size_motion, UI_SIZE, POSTER_LABELS, EDGE, REDUCED_MOTION, INTRO),
+            new Topic("size", "look", R.string.topic_size_motion, UI_SIZE, POSTER_LABELS, EDGE, WHOLE_CARDS, REDUCED_MOTION, INTRO),
             new Topic("dock", "layout", R.string.topic_dock_apps, DOCK, DOCK_SHAPE, APPS_FIRST, HDMI),
             new Topic("shelves", "layout", R.string.topic_shelves, ONE_SHELF, LIST_SHELVES, SERVICES, SHELF_ORDER, COLLECTIONS, SEE_ALL),
             new Topic("clock", "layout", R.string.sec_clock_weather, WEATHER, TEMP_UNIT, WEATHER_PLACE, CLOCK_24H, CLOCK_DATE),
@@ -384,13 +392,21 @@ final class SettingsIndex {
             new Topic("addons", "spotlight", R.string.topic_addons, ADDONS, SHELF_LISTS, GAMES),
             new Topic("player", "sources", R.string.topic_player, PLAYER, FILL, FILL_APPS, OPENED, CW_ACCESS, HIDDEN_ITEMS),
             new Topic("livetv", "sources", R.string.sec_livetv, LIVE_HOME, LIVE_OPENS, GUIDE, PLAYLIST, NUVIO_LIVE),
+            new Topic("connections", "sources", R.string.topic_connections, NUVIO_CONNECT, SIMKL, MDB),
             new Topic("storage", "device", R.string.topic_storage, CACHES, BIGGEST),
             new Topic("tweaks", "device", R.string.topic_tv_changes, DNS, POWER, ANIMATION, TV_RECS, NETWORK)));
+
+    /** Nuvio Connect's page: who is who, and the account (1.10). It opens from its row on Connections, and Back goes there. */
+    static final Topic NUVIO = new Topic("nuvio", "sources", R.string.set_sources_nuvio_connect);
+    /** Setup › Your apps (1.10): how each one is now. What's in it is set elsewhere, so Search doesn't look here. */
+    static final Topic APPS = new Topic("apps", "setup", R.string.su_your_apps);
+    /** The page {@code t} opened from; null for a category's own. */
+    static Topic from(Topic t) { return t == NUVIO ? topicOf(NUVIO_CONNECT) : null; }
 
     /** The short page with this id; null for none. */
     static Topic topic(String id) {
         for (Topic t : TOPICS) if (t.id.equals(id)) return t;
-        return null;
+        return NUVIO.id.equals(id) ? NUVIO : APPS.id.equals(id) ? APPS : null;
     }
 
     /** The short page {@code d} is on, or itself opens as a result of Search; null when that's a category's own page. */
@@ -423,7 +439,7 @@ final class SettingsIndex {
 
     /** A category of the rail as a result of its own: Search settings shows it after the settings it holds. */
     static Def page(String catId, int label, int subtitle) {
-        return new Def("page." + catId, catId, label, new int[] {}, subtitle, 0, null, 0, null);
+        return new Def("page." + catId, catId, label, new int[] {}, subtitle, "setup".equals(catId) ? R.string.page_setup_words : 0, null, 0, null);
     }
 
     /** A short page as a result of its own, the same way (1.9.4). */
@@ -531,7 +547,7 @@ final class SettingsIndex {
 
     /**
      * The best {@code max} results for {@code query} among {@code all}, best first; equal ones keep their order.
-     * {@code device} names what this TV is and has, by spaces: "shield", "xgimi", "hdmi" (HDMI inputs), "collections", or "" (a
+     * {@code device} names what this TV is and has, by spaces: "shield", "xgimi", "hdmi" (HDMI inputs), "services", or "" (a
      * setting only some devices have is left out elsewhere).
      */
     static List<Def> find(List<Def> all, String query, String device, int max) {
@@ -601,7 +617,7 @@ final class SettingsIndex {
             if (d.moved() && d.tags().size() != d.tagIds.length) bad.add(d.id + ": tags");
             if ((d.parent == null) != (d.needs() == null)) bad.add(d.id + ": parent and needs go together");
             if (d.parent != null && (d.parent.equals(d.id) || byId(d.parent) == null)) bad.add(d.id + ": parent");
-            if (d.only != null && !d.only.matches("shield|xgimi|hdmi|collections|games")) bad.add(d.id + ": only");
+            if (d.only != null && !d.only.matches("shield|xgimi|hdmi|services|games|simkl|mdb")) bad.add(d.id + ": only");
             List<String> texts = new ArrayList<>(Arrays.asList(d.title(), d.help(), d.words(), d.needs()));
             texts.addAll(d.tags());
             for (String text : texts) {

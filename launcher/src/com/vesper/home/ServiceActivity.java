@@ -15,10 +15,9 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -43,7 +42,14 @@ import java.util.List;
  * of the folder's lists, from your own add-ons ({@link Folders}).
  */
 public class ServiceActivity extends Activity {
-    private static final float TOP_H = 264;
+    /** Where the rows start: under a service's (or a folder's) title block; See all's one line leaves two rows of posters the room. */
+    private static final float TOP_H = 264, LINE_TOP_H = 112;
+    /** Where the title block starts, and the air between its last line and what's below it. */
+    private static final float INFO_TOP = 62, AIR = 20, LINE_AIR = 10;
+    /** The shade behind See all's line, in a picture this many pixels high. */
+    private static final int LINE_PX = 96;
+    /** The room around a poster, for its ring. */
+    private static final int CARD_PAD = 3;
     /** Your Screen edge margin, as on Home (1.9.2; it was 48 here whatever you chose). */
     private float EDGE = 64;
     /** The gap between the title block and the rows: rows going up fade out in it, and are gone under the title (1.9.1). */
@@ -60,7 +66,7 @@ public class ServiceActivity extends Activity {
     static { ASK.allowCoreThreadTimeOut(true); }
 
     /** See all before the titles of a row (1.9.3); as it was when this page opened. */
-    private boolean seeAllFirst;
+    private boolean seeAllFirst, wholeCards;
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         return U.isNetflixButton(e) || super.dispatchKeyEvent(e);
@@ -70,6 +76,10 @@ public class ServiceActivity extends Activity {
     private FrameLayout root;
     private HeroWall wall;
     private Shade shade;
+    /** Behind the text at the top, on a bright picture: Home's (Tone). */
+    private ImageView textShade;
+    /** See all: the title at the top is one line, a name with its details, not a block with a logo. */
+    private boolean oneLine;
     private LinearLayout info, grid;
     private ImageView titleLogo;
     private TextView kicker, titleText, meta, status;
@@ -91,8 +101,13 @@ public class ServiceActivity extends Activity {
     private final List<View> gridCards = new ArrayList<>();
     private final List<Poster> posters = new ArrayList<>();
     private LinearLayout gridRow;
-    private TextView gridEnd;
+    private TextView gridEnd, badgeCount;
     private int focusAt = -1, openedProfileRev, openedRestoreGen;
+    /** See all of the Watchlist: whole at once, and it changes along with it ({@link #loadSaved}). */
+    private boolean saved;
+    private int savedTurn;
+    /** It changed under an open menu: read again when that goes. */
+    private boolean savedLater;
     /** The column Up and Down stay in, also back up from a short last row: that of the last title you chose otherwise. */
     private int gridCol;
 
@@ -102,10 +117,12 @@ public class ServiceActivity extends Activity {
         V.init(this);
         EDGE = V.edge(this);
         seeAllFirst = U.prefs(this).getBoolean(U.P_SEE_ALL_FIRST, false);
+        wholeCards = U.prefs(this).getBoolean(U.P_WHOLE_CARDS, false);
         svc = Streaming.find(getIntent().getStringExtra("service"));
         listKey = getIntent().getStringExtra(EXTRA_LIST);
         if (listKey != null) { // See all: an add-on list, not a service
             svc = null;
+            saved = SpotSource.WL.equals(listKey);
             listName = getIntent().getStringExtra(EXTRA_NAME);
             listFrom = getIntent().getStringExtra(EXTRA_FROM);
             if (listName == null) listName = "";
@@ -117,6 +134,8 @@ public class ServiceActivity extends Activity {
             if (listName == null) listName = "";
         }
         final boolean seeAll = listKey != null || rowId != null;
+        oneLine = seeAll;
+        final float top = seeAll ? LINE_TOP_H : TOP_H;
         folder = Folders.folder(this, getIntent().getStringExtra(EXTRA_FOLDER));
         if (folder != null && !seeAll) {
             svc = null;
@@ -131,6 +150,7 @@ public class ServiceActivity extends Activity {
             openedProfileRev = Profiles.revision(this);
             openedRestoreGen = Backup.restoreGeneration();
             U.prefs(this).registerOnSharedPreferenceChangeListener(profileWatch);
+            if (saved) NuvioConnect.prefs(this).registerOnSharedPreferenceChangeListener(profileWatch); // one list with Nuvio is kept there
         }
 
         root = new FrameLayout(this);
@@ -140,12 +160,23 @@ public class ServiceActivity extends Activity {
         // Full-bleed cinema backdrop + lockstep ambient Shade vignette (matches HomeActivity)
         wall = new HeroWall(this);
         wall.setDriftMs(26000);
+        wall.setDriftOff(Motion.reduced(this));
         wall.setTone(V.eveningNow(this) ? 1f : 0f);
         root.addView(wall, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
 
         shade = new Shade(this);
         root.addView(shade, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         shade.set(V.BG, null);
+
+        textShade = new ImageView(this);
+        textShade.setScaleType(ImageView.ScaleType.FIT_XY);
+        textShade.setImageBitmap(seeAll ? Bitmap.createBitmap(Tone.linePixels(LINE_PX, 0x0A0C10), 1, LINE_PX, Bitmap.Config.ARGB_8888)
+                : Bitmap.createBitmap(Tone.scrimPixels(Tone.SCRIM_PX_W, Tone.SCRIM_PX_H, 0x0A0C10),
+                Tone.SCRIM_PX_W, Tone.SCRIM_PX_H, Bitmap.Config.ARGB_8888));
+        textShade.setAlpha(0f);
+        // Home's, from the left; See all's line can run to the right edge, so its own is as wide as the screen
+        root.addView(textShade, seeAll ? U.flp(U.MATCH, V.dp(V.still(2 * (top - LINE_AIR))), Gravity.TOP)
+                : U.flp(V.dp(Tone.SCRIM_W_DP), V.dp(Tone.SCRIM_HIGH_DP), Gravity.BOTTOM | Gravity.START));
 
         // Soft bottom shelf scrim so poster rows always pop cleanly over bright artwork
         View shelfScrim = new View(this);
@@ -179,6 +210,9 @@ public class ServiceActivity extends Activity {
         final String pageName = svc == null || seeAll ? listName : svc.name;
         TextView svcName = V.text(this, pageName, 11.5f, 700, V.TEXT);
         svcName.setShadowLayer(V.dpf(4), 0, V.dpf(1), 0x80000000);
+        svcName.setSingleLine(true); // a list's name can be long: dots, so the number behind it keeps its place (1.10)
+        svcName.setEllipsize(TextUtils.TruncateAt.END);
+        svcName.setMaxWidth(V.dp(260));
         badge.addView(svcName, lpm(U.WRAP, U.WRAP, 9, 0, 0, 0));
 
         View sep = new View(this);
@@ -187,7 +221,13 @@ public class ServiceActivity extends Activity {
 
         final TextView badgeSub = V.caps(this, rowId != null || folder != null ? listFrom : svc != null ? Tr.s(R.string.sv_on, U.playerLabel(this, U.playerPkg(this)))
                 : Tr.s(R.string.hm_from_addon, listFrom), 8, U.alpha(V.TEXT, 0.72f));
+        HomeActivity.oneLine(badgeSub);
+        badgeSub.setMaxWidth(V.dp(210));
+        U.gone(badgeSub, saved);
         badge.addView(badgeSub);
+        badgeCount = V.caps(this, "", 8, U.alpha(V.TEXT, 0.72f)); // See all: how many titles (sayCount)
+        badgeCount.setVisibility(View.GONE);
+        badge.addView(badgeCount, lpm(U.WRAP, U.WRAP, 5, 0, 0, 0));
 
         FrameLayout.LayoutParams bp = U.flp(U.WRAP, V.dp(28), Gravity.TOP | Gravity.START);
         bp.leftMargin = V.px(EDGE);
@@ -199,31 +239,35 @@ public class ServiceActivity extends Activity {
         info = U.col(this);
         kicker = V.caps(this, "", 9, V.accent());
         kicker.setShadowLayer(V.dpf(8), 0, V.dpf(1.5f), 0xB3000000);
-        info.addView(kicker);
+        if (!seeAll) info.addView(kicker);
 
         titleLogo = V.image(this, ImageView.ScaleType.FIT_START);
         titleLogo.setAdjustViewBounds(true);
         titleLogo.setMaxHeight(V.dp(V.still(80)));
         titleLogo.setMaxWidth(V.dp(V.still(400)));
         titleLogo.setVisibility(View.GONE);
-        info.addView(titleLogo, lpm(U.WRAP, U.WRAP, 0, 7, 0, 0));
+        if (!seeAll) info.addView(titleLogo, lpm(U.WRAP, U.WRAP, 0, 7, 0, 0));
 
-        titleText = V.text(this, "", V.still(38), 800, V.TEXT);
+        titleText = V.text(this, "", V.still(seeAll ? 25 : 38), 800, V.TEXT);
         titleText.setLetterSpacing(-0.025f);
-        titleText.setMaxLines(2);
+        titleText.setMaxLines(seeAll ? 1 : 2);
         titleText.setEllipsize(TextUtils.TruncateAt.END);
         titleText.setLineSpacing(0, 0.94f);
-        titleText.setMaxWidth(V.dp(V.still(500)));
+        if (!seeAll) titleText.setMaxWidth(V.dp(V.still(500)));
         titleText.setShadowLayer(V.dpf(12), 0, V.dpf(2.5f), 0xBF000000);
-        info.addView(titleText, lpm(U.WRAP, U.WRAP, 0, 6, 0, 0));
+        LinearLayout.LayoutParams np = lpm(U.WRAP, U.WRAP, 0, seeAll ? 0 : 6, 0, 0);
+        if (seeAll) np.weight = 1; // a long name ends in dots before its details do
+        info.addView(titleText, np);
 
         meta = V.text(this, "", 12.5f, 500, U.alpha(V.TEXT, 0.86f));
         meta.setShadowLayer(V.dpf(8), 0, V.dpf(1.5f), 0xB3000000);
-        info.addView(meta, lpm(U.WRAP, U.WRAP, 0, 8, 0, 0));
+        if (seeAll) meta.setSingleLine(true);
+        if (seeAll) info.setOrientation(LinearLayout.HORIZONTAL); // on one baseline
+        info.addView(meta, seeAll ? lpm(U.WRAP, U.WRAP, 14, 0, 0, 0) : lpm(U.WRAP, U.WRAP, 0, 8, 0, 0));
 
-        FrameLayout.LayoutParams ip = U.flp(U.WRAP, V.dp(V.still(TOP_H - 72)), Gravity.TOP | Gravity.START);
-        ip.leftMargin = V.px(EDGE);
-        ip.topMargin = V.dp(V.still(62));
+        FrameLayout.LayoutParams ip = U.flp(U.WRAP, V.dp(V.still(top - INFO_TOP - (seeAll ? LINE_AIR : AIR))), Gravity.TOP | Gravity.START);
+        ip.leftMargin = ip.rightMargin = V.px(EDGE);
+        ip.topMargin = V.dp(V.still(INFO_TOP));
         info.setGravity(Gravity.BOTTOM);
         root.addView(info, ip);
 
@@ -231,7 +275,7 @@ public class ServiceActivity extends Activity {
         // (it starts in the gap above them, the first row stays where it was)
         final int fade = V.dp(V.still(FADE));
         // room for a service row's title above its posters; See all has none: each row rests where the first one does
-        scroll = new AnchoredScroll(this, V.dp(seeAll ? 20 : 30));
+        scroll = new AnchoredScroll(this, V.dp(seeAll ? 20 : 33));
         scroll.setFocusable(false); // only its posters: a menu over it blocks those, and Down went to the list itself
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setVerticalFadingEdgeEnabled(true);
@@ -239,16 +283,16 @@ public class ServiceActivity extends Activity {
         scroll.setOutlineProvider(ViewOutlineProvider.BOUNDS); // nothing of it above its top edge: root lets it draw outside
         scroll.setClipToOutline(true);
         grid = U.col(this);
-        grid.setPadding(0, fade + V.dp(6), 0, V.dp(190)); // the last row comes up as far as the others, at Compact too
+        grid.setPadding(0, fade + V.dp(6), 0, V.dp(seeAll ? 220 : 190)); // the last row comes up as far as the others, at Compact too (See all: AnchoredScroll.ended)
         scroll.addView(grid, new FrameLayout.LayoutParams(U.MATCH, U.WRAP));
         FrameLayout.LayoutParams sp = U.flp(U.MATCH, U.MATCH, Gravity.TOP);
-        sp.topMargin = V.dp(V.still(TOP_H)) - fade; // at Large the rows get the room, with their captions
+        sp.topMargin = V.dp(V.still(top)) - fade; // at Large the rows get the room, with their captions
         root.addView(scroll, sp);
 
         status = V.dim(V.text(this, Tr.s(R.string.sv_loading, pageName), 11, 500, V.TEXT), 0.7f);
         FrameLayout.LayoutParams stp = U.flp(U.WRAP, U.WRAP, Gravity.TOP | Gravity.START);
         stp.leftMargin = V.px(EDGE);
-        stp.topMargin = V.dp(V.still(TOP_H + 20));
+        stp.topMargin = V.dp(V.still(top + 20));
         root.addView(status, stp);
 
         details = new DetailsSheet(this, root, false, () -> {
@@ -258,8 +302,8 @@ public class ServiceActivity extends Activity {
         glassMenu.near = new GlassMenu.Near() { // next to what you hold (1.9.2)
             @Override public boolean now() { return true; }
             @Override public float corner(View item) { return V.dpf(13); }
-            @Override public float ring() { return V.dpf(1.5f); }
-            @Override public int pad(View item) { return 0; }
+            @Override public float ring() { return V.ring(); }
+            @Override public int pad(View item) { return V.dp(CARD_PAD); }
         };
 
         setContentView(root);
@@ -272,23 +316,19 @@ public class ServiceActivity extends Activity {
             loadFolder();
             return;
         }
-        if (svc == null) { // See all: the list's name, then its saved titles at once, then the add-on's pages
-            kicker.setText(folder != null ? listFrom : Tr.s(R.string.hm_from_addon, listFrom));
-            titleText.setText(listName);
+        if (svc == null) { // See all (its name is in the pill): the list's saved titles at once, then the add-on's pages
             loadList();
             return;
         }
         // Start on the service's own backdrop and logo
         Img.load(this, svc.hero, HomeActivity.WALL_W, bm -> { if (bm != null && shown < 0) showBack(bm); });
-        if (rowId != null) { // See all of one row: its name and the service's, then the titles
-            kicker.setText(svc.name);
-            titleText.setText(listName);
+        if (rowId != null) { // See all of one row
             loadRow();
             return;
         }
         kicker.setText(Tr.s(R.string.sv_streaming_on, U.playerLabel(this, U.playerPkg(this))));
         titleText.setText(svc.name);
-        if (svc.logo != null) Img.load(this, svc.logo, V.dp(340), bm -> {
+        if (svc.logo != null) loadLogo(svc.logo, bm -> {
             if (bm != null && shown < 0) { titleLogo.setImageBitmap(bm); titleLogo.setVisibility(View.VISIBLE); titleText.setVisibility(View.GONE); }
         });
         Streaming.load(this, svc.key, rs -> {
@@ -337,20 +377,27 @@ public class ServiceActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        NightDim.apply(this, U.prefs(this).getBoolean(U.P_REDUCED_MOTION, false)); // Home's Night dim, on this window too (1.9.1)
+        NightDim.apply(this, Motion.reduced(this)); // Home's Night dim, on this window too (1.9.1)
+        if (wall == null) return;
+        wall.setDriftOff(Motion.reduced(this)); // switched in Settings, or by another profile, meanwhile
+        Motion.lists(root);
     }
 
     @Override protected void onDestroy() {
         super.onDestroy();
         if (listKey != null || rowId != null) U.prefs(this).unregisterOnSharedPreferenceChangeListener(profileWatch);
+        if (saved) NuvioConnect.prefs(this).unregisterOnSharedPreferenceChangeListener(profileWatch);
         U.MAIN.removeCallbacks(showPending);
         Img.cancel(this); // See all's posters still on their way
         shown = Integer.MAX_VALUE; // a backdrop or logo still on its way finds no title to go with
         if (wall != null) wall.release();
     }
 
-    /** See all: any change to Home's settings may be another profile or a restore; only those close it. */
-    private final SharedPreferences.OnSharedPreferenceChangeListener profileWatch = (p, key) -> closeOnProfileChange();
+    /** See all: any change to Home's settings may be another profile or a restore; only those close it. And the Watchlist can change. */
+    private final SharedPreferences.OnSharedPreferenceChangeListener profileWatch = (p, key) -> {
+        closeOnProfileChange();
+        if (saved && key != null && (key.equals(Watchlist.PREF_KEY) || key.startsWith(OneList.LIST))) loadSaved();
+    };
 
     private void closeOnProfileChange() {
         if (listKey == null && rowId == null || isFinishing()) return;
@@ -390,7 +437,7 @@ public class ServiceActivity extends Activity {
         if (idx.isEmpty()) return null;
         TextView h = V.text(this, r.title, 12, 700, V.TEXT);
         h.setShadowLayer(V.dpf(8), 0, V.dpf(1.5f), 0xB3000000);
-        LinearLayout.LayoutParams hp = lpm(U.WRAP, U.WRAP, 0, grid.getChildCount() == 0 ? 0 : 12, 0, 0);
+        LinearLayout.LayoutParams hp = lpm(U.WRAP, U.WRAP, 0, grid.getChildCount() == 0 ? 0 : 8, 0, 0);
         hp.leftMargin = V.px(EDGE);
         grid.addView(h, hp);
 
@@ -423,10 +470,14 @@ public class ServiceActivity extends Activity {
      * it: it isn't a title itself. -1: at the end, where the page keeps the one you came from.
      */
     private View addSeeAll(LinearLayout row, final Streaming.Row r, final int first) {
-        int ph = V.dp(130), pw = Math.round(ph * 2f / 3f), pad = V.dp(3);
+        int ph = V.dp(130), pw = Math.round(ph * 2f / 3f), pad = V.dp(CARD_PAD);
         final boolean atStart = first >= 0;
         final int at = folderRows, col = atStart ? 0 : r.items.size();
-        View card = framed(HomeActivity.seeAllFace(this, 10, 10.5f), pw, ph, Tr.s(R.string.hm_see_all) + ", " + r.title, null, 0, () -> {
+        View face = HomeActivity.seeAllFace(this, 10, 10.5f);
+        ImageView icon = (ImageView) ((ViewGroup) face).getChildAt(0);
+        icon.setColorFilter(pageColour());
+        seeAllIcons.add(icon);
+        View card = framed(face, pw, ph, Tr.s(R.string.hm_see_all) + ", " + r.title, null, () -> {
             if (atStart) showSoon(first);
             if (folder != null) folderFocus(at, col);
         });
@@ -444,15 +495,19 @@ public class ServiceActivity extends Activity {
 
     /** A row of posters at the bottom of the page: a service's titled one, or a row of the See all grid. */
     private LinearLayout newRow() {
-        HorizontalScrollView hs = new HomeActivity.AnchoredRow(this);
+        HomeActivity.AnchoredRow hs = new HomeActivity.AnchoredRow(this);
         hs.setHorizontalScrollBarEnabled(false);
         hs.setHorizontalFadingEdgeEnabled(true);
         hs.setFadingEdgeLength(V.dp(24));
+        hs.wholeCards(wholeCards, V.px(EDGE));
+        hs.setSmoothScrollingEnabled(!Motion.reduced(this)); // off: only whole cards don't fade either
         hs.setFocusable(false);
         hs.setClipToPadding(false);
         LinearLayout row = U.row(this);
         row.setGravity(Gravity.TOP); // posters in one line, also where a caption has no year
-        row.setPadding(V.px(EDGE), V.dp(14), V.px(EDGE), V.dp(14));
+        int frame = V.dp(CARD_PAD); // around each poster: the picture itself starts under the first letter of the row's name (1.10)
+        // a titled row: a little air under its title, and the next one close below
+        row.setPadding(V.px(EDGE) - frame, V.dp(pager != null ? 14 : 17), V.px(EDGE) - frame, V.dp(pager != null ? 14 : 8));
         row.setClipChildren(false);
         row.setClipToPadding(false);
         hs.addView(row);
@@ -467,13 +522,19 @@ public class ServiceActivity extends Activity {
         U.MAIN.postDelayed(showPending, 180);
     }
 
+    private void holdMenu(String title, String[] options, GlassMenu.Pick pick) {
+        glassMenu.show(title, options, pick);
+        glassMenu.onClose(() -> U.MAIN.post(() -> { if (savedLater && !glassMenu.isOpen()) loadSaved(); }));
+    }
+
     /** Title {@code i} as a poster at the end of {@code row} (with its caption); the poster, which takes focus. */
     private View addPoster(LinearLayout row, final int i, boolean lastInRow) {
-        final int lblMode = U.prefs(this).getInt(U.P_POSTER_LABELS, 1);
-        int ph = V.dp(130), pw = Math.round(ph * 2f / 3f), pad = V.dp(3);
+        // Poster labels on the highlighted one: its name is at the top of the page already; always on, they stay
+        final boolean labels = U.prefs(this).getInt(U.P_POSTER_LABELS, 1) == 2;
+        int ph = V.dp(130), pw = Math.round(ph * 2f / 3f), pad = V.dp(CARD_PAD);
         final Nuvio.Item it = items.get(i);
-        final LinearLayout captionBox = lblMode == 0 ? null : buildPosterCaption(it, pw + pad * 2, lblMode);
-        final View card = posterCard(it, row.getChildCount(), pw, ph, captionBox, lblMode, () -> {
+        final LinearLayout captionBox = labels ? buildPosterCaption(it) : null;
+        final View card = posterCard(it, row.getChildCount(), pw, ph, captionBox, () -> {
             showSoon(i);
             if (pager != null) gridFocus(i); // See all: its posters' pictures, and the next page near the end
             else if (folder != null) folderFocus(posters.get(i).row, posters.get(i).col);
@@ -491,13 +552,13 @@ public class ServiceActivity extends Activity {
             String[] opts = multi
                     ? new String[] {Tr.s(R.string.details), openLbl, Tr.s(R.string.open_with), saved ? Tr.s(R.string.wl_remove) : Tr.s(R.string.wl_add)}
                     : new String[] {Tr.s(R.string.details), openLbl, saved ? Tr.s(R.string.wl_remove) : Tr.s(R.string.wl_add)};
-            glassMenu.show(it.title, opts, which -> {
+            holdMenu(it.title, opts, which -> {
                 if (which == 0) details.show(it);
                 else if (which == 1) Streaming.open(this, it);
                 else if (multi && which == 2) {
                     String[] pLabels = new String[players.size()];
                     for (int pi = 0; pi < players.size(); pi++) pLabels[pi] = U.playerLabel(this, players.get(pi));
-                    glassMenu.show(Tr.s(R.string.open_with), pLabels, pi -> Streaming.openIn(this, it, players.get(pi)));
+                    holdMenu(Tr.s(R.string.open_with), pLabels, pi -> Streaming.openIn(this, it, players.get(pi)));
                 } else if (saved) {
                     Watchlist.remove(this, it, null); // as the menu said
                 } else {
@@ -523,10 +584,10 @@ public class ServiceActivity extends Activity {
         return card;
     }
 
-    private LinearLayout buildPosterCaption(Nuvio.Item it, int widthPx, int lblMode) {
+    private LinearLayout buildPosterCaption(Nuvio.Item it) {
         LinearLayout cap = U.col(this);
         cap.setPadding(V.dp(3), 0, V.dp(3), 0);
-        cap.setAlpha(lblMode == 2 ? 0.88f : 0f);
+        cap.setAlpha(0.88f);
         TextView title = V.text(this, it.title == null ? "" : it.title, 10, 600, V.TEXT);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
@@ -542,7 +603,7 @@ public class ServiceActivity extends Activity {
     }
 
     /** Tall poster card with concentric outer white focus ring (zero clipping). */
-    private View posterCard(Nuvio.Item it, int col, int w, int h, final View captionBox, final int lblMode, Runnable onFocus) {
+    private View posterCard(Nuvio.Item it, int col, int w, int h, final View captionBox, Runnable onFocus) {
         final FrameLayout card = new FrameLayout(this);
         card.setBackground(V.shape(0xFF161922, 10, 0));
         V.round(card, 10);
@@ -554,14 +615,15 @@ public class ServiceActivity extends Activity {
         t.setMaxLines(3);
         card.addView(t, U.flp(U.MATCH, U.WRAP, Gravity.CENTER, 6, 0, 6, 0));
         String art = it.posterTall != null ? it.posterTall : it.cardArt();
+        Cover.ready(iv, w, h, it.title, it.year);
         // See all, or a folder with many lists: its picture once its row comes into view
         if (pager != null || folder != null) posters.add(new Poster(iv, t, art, w, pager != null ? pager.row(posters.size()) : folderRows, col));
-        else Img.load(this, art, w, b -> { if (b != null) { iv.setImageBitmap(b); t.setVisibility(View.GONE); } });
-        return framed(card, w, h, it.title, captionBox, lblMode, onFocus);
+        else Img.load(this, art, w, b -> { Cover.answer(iv, b); t.setVisibility(View.GONE); });
+        return framed(card, w, h, it.title, captionBox, onFocus);
     }
 
     /** {@code card} with its ring, its zoom and its caption while it's highlighted: a poster, or See all. */
-    private View framed(View card, int w, int h, String says, final View captionBox, final int lblMode, Runnable onFocus) {
+    private View framed(View card, int w, int h, String says, final View captionBox, Runnable onFocus) {
         final FrameLayout wrap = new FrameLayout(this);
         wrap.setFocusable(true);
         wrap.setFocusableInTouchMode(true);
@@ -570,21 +632,15 @@ public class ServiceActivity extends Activity {
         wrap.addView(card, new FrameLayout.LayoutParams(w, h, Gravity.CENTER));
 
         final View ring = new View(this);
-        GradientDrawable rg = V.shape(0, 13, 0);
-        rg.setStroke(V.dp(1.5f), V.FOCUS);
-        ring.setBackground(rg);
+        ring.setBackground(new EdgeRing(V.dpf(13), V.dp(CARD_PAD)));
         ring.setAlpha(0f);
         wrap.addView(ring, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
 
         wrap.setContentDescription(says);
         wrap.setOnFocusChangeListener((v, has) -> {
-            v.animate().scaleX(has ? 1.07f : 1f).scaleY(has ? 1.07f : 1f).setDuration(V.FOCUS_MS)
-                    .setInterpolator(new DecelerateInterpolator()).start();
-            ring.animate().alpha(has ? 1f : 0f).setDuration(V.FOCUS_MS).start();
-            if (captionBox != null) {
-                float targetAlpha = has ? 1f : (lblMode == 2 ? 0.84f : 0f);
-                captionBox.animate().alpha(targetAlpha).setDuration(150).start();
-            }
+            Motion.zoom(v, has ? 1.07f : 1f, V.FOCUS_MS);
+            Motion.fade(ring, has ? 1f : 0f, V.FOCUS_MS);
+            if (captionBox != null) Motion.fade(captionBox, has ? 1f : 0.84f, 150);
             if (has) onFocus.run();
         });
         return wrap;
@@ -735,6 +791,10 @@ public class ServiceActivity extends Activity {
 
     /** The list's saved titles at once (read off the main thread), then the add-on's pages as the highlight nears the end. */
     private void loadList() {
+        if (saved) {
+            loadSaved();
+            return;
+        }
         final Context app = getApplicationContext();
         U.IO.execute(() -> {
             final Addons.HomeList h = folder != null ? Folders.list(app, folder.key, listKey) : Addons.homeList(app, listKey);
@@ -753,6 +813,44 @@ public class ServiceActivity extends Activity {
                 for (int k : pager.start(keys, saved.length())) items.add(its.get(k));
                 gridAppend(0);
                 more(); // at once when the saved titles fill less than the rows it looks ahead (or none at all)
+            });
+        });
+    }
+
+    /**
+     * The Watchlist: all of it at once. Again when it changed while it's open (removed here, saved on a phone): what's shown is
+     * what's on it, and the highlight stays on its title, or in its place when that's gone. Not under an open menu: that goes
+     * back to the card you held. Nothing left: back to Home.
+     */
+    private void loadSaved() {
+        final Context app = getApplicationContext();
+        final int turn = ++savedTurn;
+        U.IO.execute(() -> {
+            final List<Nuvio.Item> its = Watchlist.load(app);
+            U.MAIN.post(() -> {
+                if (turn != savedTurn || isFinishing() || isDestroyed()) return;
+                savedLater = glassMenu.isOpen();
+                if (savedLater) return;
+                if (its.isEmpty()) {
+                    finish();
+                    return;
+                }
+                boolean same = its.size() == items.size();
+                for (int i = 0; same && i < its.size(); i++) same = Watchlist.same(its.get(i), items.get(i));
+                if (same) return;
+                Nuvio.Item on = focusAt >= 0 && focusAt < items.size() ? items.get(focusAt) : null;
+                for (int i = 0; on != null && i < its.size(); i++) if (Watchlist.same(its.get(i), on)) { focusAt = i; break; }
+                pager = new SeeAll(false, across());
+                pager.whole(its.size());
+                for (Poster p : posters) Img.forget(p.iv);
+                posters.clear();
+                gridCards.clear();
+                gridRow = null;
+                grid.removeAllViews();
+                items = new ArrayList<>(its);
+                shown = -1;
+                gridAppend(0);
+                more(); // nothing: but the last rows stay together
             });
         });
     }
@@ -792,7 +890,7 @@ public class ServiceActivity extends Activity {
 
     /** As many posters as fit between this TV's margins, at its interface size ({@link #addPoster} has their size). */
     private int across() {
-        return SeeAll.across(U.W, V.px(EDGE), Math.round(V.dp(130) * 2f / 3f) + V.dp(3) * 2, V.dp(7));
+        return SeeAll.across(U.W, V.px(EDGE), Math.round(V.dp(130) * 2f / 3f) + V.dp(CARD_PAD) * 2, V.dp(7));
     }
 
     /** Puts the titles from {@code from} on in the grid: a short last row is filled up first. */
@@ -813,9 +911,19 @@ public class ServiceActivity extends Activity {
         V.unclip(grid);
         if (from == 0 && !gridCards.isEmpty()) {
             status.setVisibility(View.GONE);
-            final View first = gridCards.get(0);
-            first.post(first::requestFocus);
+            lastFocusedCard = gridCards.get(Math.max(0, Math.min(focusAt, gridCards.size() - 1))); // the first, or where you were
+            final View first = lastFocusedCard;
+            if (!details.isOpen()) first.post(first::requestFocus);
         }
+        sayCount();
+    }
+
+    /** How many titles the list has (1.10, GitHub #28), at the top left behind where it comes from: {@link SeeAll#titles}. */
+    private void sayCount() {
+        int n = pager.titles(row == null ? 0 : row.total);
+        if (n == 0) return;
+        badgeCount.setText((saved ? "" : "\u00b7  ") + (n > 0 ? Tr.n(R.plurals.sa_titles, n) : Tr.s(R.string.sa_titles_more, -n)));
+        badgeCount.setVisibility(View.VISIBLE);
     }
 
     /**
@@ -855,21 +963,21 @@ public class ServiceActivity extends Activity {
                 Img.load(this, p.art, p.w, Img.Lane.SHOWN, this, p.iv, b -> {
                     if (!p.on) return;
                     p.in = true;
-                    if (b == null) return;
-                    p.iv.setImageBitmap(b);
+                    Cover.answer(p.iv, b);
                     p.name.setVisibility(View.GONE);
                 });
             } else if (p.on && (!p.in && !near || SeeAll.drop(p.row, focusRow, pager != null ? SeeAll.KEEP_ROWS : SeeAll.KEEP_LISTS))) {
                 p.on = p.in = false;
                 Img.forget(p.iv);
                 p.iv.setImageDrawable(null);
-                p.name.setVisibility(View.VISIBLE);
+                if (!Cover.up(p.iv)) p.name.setVisibility(View.VISIBLE);
             }
         }
     }
 
     /** Asks the add-on (or TMDB) for the next page when it's time ({@link SeeAll#due}): one at a time, off the main thread. */
     private void more() {
+        if (pager != null) scroll.end(pager.done());
         if (pager == null || list == null && row == null || !pager.due(focusAt)) return;
         final int skip = pager.ask();
         final Addons.HomeList h = list;
@@ -938,47 +1046,14 @@ public class ServiceActivity extends Activity {
         final Nuvio.Item it = items.get(i);
         kicker.setText("series".equals(it.type) ? Tr.s(R.string.one_series) : Tr.s(R.string.film));
         int tLen = it.title == null ? 0 : it.title.length();
-        titleText.setTextSize(TypedValue.COMPLEX_UNIT_PX, V.dpf(V.still(tLen > 28 ? 30f : 38f)));
+        titleText.setTextSize(TypedValue.COMPLEX_UNIT_PX, V.dpf(V.still(oneLine ? 25f : tLen > 28 ? 30f : 38f)));
         titleText.setText(it.title);
-        titleText.setVisibility(View.VISIBLE);
-        titleLogo.setVisibility(View.GONE);
-        titleLogo.setImageDrawable(null);
+        if (!oneLine) showLogo(i, it);
 
-        final Img.Cb logoCb = bm -> {
-            if (shown != i || bm == null || GuideActivity.darkLogo(bm)) return; // black on dark: the name stays (1.9.2)
-            titleLogo.setImageBitmap(bm);
-            titleLogo.setVisibility(View.VISIBLE);
-            titleText.setVisibility(View.GONE);
-        };
-        if (!TextUtils.isEmpty(it.logo)) {
-            Img.load(this, it.logo, V.dp(380), Img.Lane.HERO, this, logoSlot, logoCb);
-        } else if (it.tmdbId > 0) {
-            final Context app = getApplicationContext();
-            U.IO.execute(() -> {
-                String l = Streaming.tmdbLogo(app, it);
-                if (l != null) U.MAIN.post(() -> {
-                    it.logo = l;
-                    if (shown == i) Img.load(this, l, V.dp(380), Img.Lane.HERO, this, logoSlot, logoCb); // else it'd push out the next title's
-                });
-            });
-        }
-        // Prefetch next item's logo
-        if (i + 1 < items.size()) {
-            final Nuvio.Item nx = items.get(i + 1);
-            if (TextUtils.isEmpty(nx.logo) && nx.tmdbId > 0) {
-                final Context app = getApplicationContext();
-                U.IO.execute(() -> {
-                    String l = Streaming.tmdbLogo(app, nx);
-                    if (l != null) nx.logo = l;
-                });
-            }
-        }
-
-        String m = it.meta();
+        String m = behindName(it);
         meta.setText(TextUtils.isEmpty(m) ? "" : m);
         U.gone(meta, TextUtils.isEmpty(m));
-        info.setAlpha(0.35f);
-        info.animate().alpha(1f).setDuration(240).setInterpolator(new DecelerateInterpolator()).withLayer().start();
+        Motion.fadeIn(info, 0.35f, 240);
         final String art = Img.sized(it.art(), HomeActivity.tmdbWallSize());
         final Img.Cb own = bm -> {
             if (shown != i) return;
@@ -989,7 +1064,7 @@ public class ServiceActivity extends Activity {
                 if (hb != null) showBack(hb);
                 else { // the plain backdrop, and no colour: an older title's, still on its way, never lands on it (Codex)
                     if (wall != null) wall.release();
-                    showColour(null, ++colourTurn);
+                    showColour(null, 0f, ++colourTurn);
                 }
             });
         };
@@ -1009,46 +1084,135 @@ public class ServiceActivity extends Activity {
         });
     }
 
+    /**
+     * What's said of a title: all of it. On See all's one line a long name goes first: how long it is and the age rating are
+     * left out then, and after those a genre at a time.
+     */
+    private String behindName(Nuvio.Item it) {
+        String m = it.meta();
+        if (oneLine) for (String g = it.genre; !lineFits(m); g = DetailsSheet.oneLess(g)) {
+            m = it.meta(g, false);
+            if (TextUtils.isEmpty(g)) break;
+        }
+        return m;
+    }
+
+    /** See all's line: how wide the name is with these details behind it, and whether that leaves the name whole. */
+    private float lineWide(String details) {
+        float px = titleText.getPaint().measureText(titleText.getText().toString());
+        return TextUtils.isEmpty(details) ? px : px + V.dp(14) + meta.getPaint().measureText(details);
+    }
+
+    private boolean lineFits(String details) { return lineWide(details) <= U.W - 2 * V.px(EDGE) - V.dp(1); }
+
+    /** Title {@code i}'s logo in place of its name, once it's there. */
+    private void showLogo(final int i, final Nuvio.Item it) {
+        titleText.setVisibility(View.VISIBLE);
+        titleLogo.setVisibility(View.GONE);
+        titleLogo.setImageDrawable(null);
+
+        final Img.Cb logoCb = bm -> {
+            if (shown != i || bm == null) return; // none, or black on dark: the name stays (1.9.2)
+            titleLogo.setImageBitmap(bm);
+            titleLogo.setVisibility(View.VISIBLE);
+            titleText.setVisibility(View.GONE);
+        };
+        if (!TextUtils.isEmpty(it.logo)) {
+            loadLogo(it.logo, logoCb);
+        } else if (it.tmdbId > 0) {
+            final Context app = getApplicationContext();
+            U.IO.execute(() -> {
+                String l = Streaming.tmdbLogo(app, it);
+                if (l != null) U.MAIN.post(() -> {
+                    it.logo = l;
+                    if (shown == i) loadLogo(l, logoCb); // else it'd push out the next title's
+                });
+            });
+        }
+        // Prefetch next item's logo
+        if (i + 1 < items.size()) {
+            final Nuvio.Item nx = items.get(i + 1);
+            if (TextUtils.isEmpty(nx.logo) && nx.tmdbId > 0) {
+                final Context app = getApplicationContext();
+                U.IO.execute(() -> {
+                    String l = Streaming.tmdbLogo(app, nx);
+                    if (l != null) nx.logo = l;
+                });
+            }
+        }
+    }
+
     private final HomeActivity.BackdropFailures wideFailures = new HomeActivity.BackdropFailures();
     /** The highlighted title's big picture and logo come before the posters, as on Home; the next title's replace them. */
     private final Object backSlot = new Object(), logoSlot = new Object();
 
+    private void loadLogo(String url, Img.Cb cb) {
+        LogoFit.name(this, url, V.dp(V.still(400)), V.dp(V.still(80)), false, Img.Lane.HERO, this, logoSlot, cb);
+    }
+
     private void showBack(final Bitmap bm) {
         if (wall != null) {
-            wall.show(bm);
+            wall.show(bm, Motion.reduced(this) ? 1 : 0); // 0: the usual cross-fade
             if (root.getBackground() != null) root.setBackground(null);
         }
         final int turn = ++colourTurn; // an older title's colour, worked out later, never wins
         // Colours from artwork off: the page stays neutral, as Home does
-        if (!U.prefs(this).getBoolean("art_colours", true)) { showColour(null, turn); return; }
-        final Bitmap sample = bm;
+        final boolean colours = U.prefs(this).getBoolean("art_colours", true);
+        final float to = oneLine ? lineEnd() : 0f;
         U.ART.execute(() -> {
-            final Integer c = ArtColor.extract(sample);
-            U.MAIN.post(() -> showColour(c, turn));
+            final Integer c = colours ? ArtColor.extract(bm) : null;
+            final int[] some = HomeActivity.sample(bm);
+            final float dark = oneLine ? Tone.line(some, Tone.SAMPLE_W, Tone.SAMPLE_H, to) : Tone.page(some, Tone.SAMPLE_W, Tone.SAMPLE_H);
+            U.MAIN.post(() -> showColour(c, dark, turn));
         });
+    }
+
+    /** How far See all's line runs, 0 to 1 of the screen: its name, and what's behind it. */
+    private float lineEnd() {
+        return Math.min(1f, (V.px(EDGE) + lineWide(meta.getText().toString())) / U.W);
     }
 
     private int colourTurn;
 
-    private void showColour(Integer c, int turn) {
+    /** The picture's colour (null: none), and how much extra shade its text needs. */
+    private Integer artColour;
+    private final List<ImageView> seeAllIcons = new ArrayList<>();
+
+    private int pageColour() { return artColour != null ? ArtColor.asAccent(artColour) : V.accent(); }
+
+    private void showColour(Integer c, float dark, int turn) {
         if (turn != colourTurn || isDestroyed()) return;
-        if (shade != null) shade.set(V.BG, c != null ? ArtColor.asGlow(c) : null);
-        if (kicker != null) kicker.setTextColor(c != null ? ArtColor.asAccent(c) : V.accent());
+        artColour = c;
+        Motion.fade(textShade, dark, 700);
+        for (ImageView icon : seeAllIcons) icon.setColorFilter(pageColour());
+        if (shade != null) shade.set(V.BG, c != null ? ArtColor.asGlow(c) : null, null, Motion.ms(this, 700));
+        kicker.setTextColor(pageColour());
     }
 
     /** Vertical scroller that keeps the focused row's title at the top of the rows area. */
     static final class AnchoredScroll extends ScrollView {
         private final int above;
+        /** See all, with nothing more to come: the last rows that fit on the screen stay on it together, and the highlight goes down to them. */
+        private boolean ended;
         AnchoredScroll(Context c, int above) { super(c); this.above = above; }
+        /** Whether that's so. The highlight can be on the last row already, waiting for more: the rows above come back then, once all is in its place. */
+        void end(boolean now) {
+            if (now == ended) return;
+            ended = now;
+            if (now) post(() -> { if (findFocus() != null) bring(findFocus()); });
+        }
         /** The highlight to {@code next}, gliding along as for Android's own Up and Down. One not in its place yet is scrolled to once it is. */
         void go(View next) {
-            if (next.isLaidOut()) {
-                Rect r = new Rect();
-                next.getDrawingRect(r);
-                offsetDescendantRectToMyCoords(next, r);
-                smoothScrollBy(0, computeScrollDeltaToGetChildRectOnScreen(r));
-            }
+            if (next.isLaidOut()) bring(next);
             next.requestFocus();
+        }
+        private void bring(View v) {
+            Rect r = new Rect();
+            v.getDrawingRect(r);
+            offsetDescendantRectToMyCoords(v, r);
+            int by = computeScrollDeltaToGetChildRectOnScreen(r);
+            if (isSmoothScrollingEnabled()) smoothScrollBy(0, by);
+            else scrollBy(0, by);
         }
         @Override public boolean arrowScroll(int direction) {
             if ((direction == FOCUS_DOWN || direction == FOCUS_UP)
@@ -1061,7 +1225,13 @@ public class ServiceActivity extends Activity {
             if (getChildCount() == 0) return 0;
             int max = Math.max(0, getChildAt(0).getHeight() - getHeight());
             int target = Math.max(0, Math.min(max, r.top - getVerticalFadingEdgeLength() - above));
+            if (ended) target = Math.min(target, atTheEnd((ViewGroup) getChildAt(0)));
             return target - getScrollY();
+        }
+        private int atTheEnd(ViewGroup rows) {
+            int[] tops = new int[rows.getChildCount()];
+            for (int i = 0; i < tops.length; i++) tops[i] = rows.getChildAt(i).getTop();
+            return tops.length == 0 ? 0 : SeeAll.atTheEnd(tops, rows.getChildAt(tops.length - 1).getBottom(), getHeight());
         }
         /** Only the top fades: the rows run off the bottom of the screen as they are. */
         @Override protected float getBottomFadingEdgeStrength() { return 0f; }

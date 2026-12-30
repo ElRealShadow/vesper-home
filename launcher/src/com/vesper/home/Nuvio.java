@@ -2,6 +2,7 @@ package com.vesper.home;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.media.tv.TvContract;
 import android.net.Uri;
@@ -9,6 +10,7 @@ import android.text.TextUtils;
 import android.util.Log;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -51,8 +53,13 @@ final class Nuvio {
         long matchId;          // TMDB id found by title
         String matchType;      // "movie" or "tv"
         boolean guessed;       // matchId was found by name only, so it may be a namesake's (set by Streaming.classify and resolveTmdb)
+        boolean byName;        // the same of a title on your Watchlist: its saved tmdbId opens it, and isn't sent to Nuvio (1.10)
         boolean addonArt;      // its pictures came from an add-on or another app, so their links may hold a key: see Watchlist.save
+        boolean arrived;       // came in with a whole list at once, so it's nobody's new title (StremioRow, 1.10)
+        String by;             // who was on when it was first seen, where that can be a moment ago (StremioRow, 1.10)
+        boolean given;         // kept because someone gave it to this person (LastLists, 1.10): their own list doesn't have it
         boolean shareOnly;     // only the share watched is known, not minutes: see Resume.shareOnly (set by read)
+        NuvioConnect.Spot account; // from the Nuvio account, not from the TV's list, and where it opens (NuvioConnect, 1.10)
         String wide;           // TMDB's large backdrop, for a title its app named exactly: full screen before the app's own picture (set by Streaming.classify)
 
         String art() { return filled(poster) ? poster : filled(thumb) ? thumb : wide; }
@@ -66,13 +73,16 @@ final class Nuvio {
 
         String key() { return pkg + "|" + title + "|" + episode; }
 
-        String meta() {
+        String meta() { return meta(genre, true); }
+
+        /** With these of its genres; {@code all} false: without how long it is and the age rating. */
+        String meta(String genres, boolean all) {
             List<String> parts = new ArrayList<>();
             if (!TextUtils.isEmpty(year)) parts.add(year);
-            if (!TextUtils.isEmpty(genre)) parts.add(genre);
-            if (minutesKnown() && durationMs > 60000) parts.add(duration(durationMs));
-            else if (!TextUtils.isEmpty(runtime)) parts.add(runtime);
-            if (!TextUtils.isEmpty(contentRating)) parts.add(contentRating);
+            if (!TextUtils.isEmpty(genres)) parts.add(genres);
+            if (all && minutesKnown() && durationMs > 60000) parts.add(duration(durationMs));
+            else if (all && !TextUtils.isEmpty(runtime)) parts.add(runtime);
+            if (all && !TextUtils.isEmpty(contentRating)) parts.add(contentRating);
             if (!TextUtils.isEmpty(rating)) parts.add(rating);
             return TextUtils.join("  ·  ", parts);
         }
@@ -156,7 +166,13 @@ final class Nuvio {
         String error;
         /** The TV's own Continue watching list was really read, or this TV can't share one: an empty one is empty then (1.9.2). */
         boolean looked;
+        /** The TV's Continue watching list was really read just now, with your access; {@link #looked} also says yes where there is none (1.10). */
+        boolean read;
         final Set<String> channels = new HashSet<>();
+        /** {@link NuvioConnect#turn} from before it was read: with another number now, it isn't theirs any more (1.10). */
+        int turn;
+        /** Stremio may still be filling its row: Home looks again in a moment (1.10). */
+        boolean again;
     }
 
     /** Pure Watch Next resume routing & button-label helpers (host-JVM testable). */
@@ -306,17 +322,21 @@ final class Nuvio {
 
         List<Item> nuvioNext = new ArrayList<>(), otherNext = new ArrayList<>();
         boolean failed = false;
+        boolean answered = false;
         final Set<String> sharing = new HashSet<>(); // also the apps left out below: Recently opened never comes for one of these (1.9.2)
+        final Map<String, Long> last = new HashMap<>(); // and when you last watched in them, for Settings
         try {
             cur = c.getContentResolver().query(TvContract.WatchNextPrograms.CONTENT_URI, null, null, null, null);
+            answered = cur != null;
             if (cur != null) {
                 while (cur.moveToNext()) {
                     Item it = read(cur, true);
                     if (it == null) continue;
                     if (it.pkg != null) sharing.add(it.pkg);
+                    it.engaged = getLong(cur, "last_engagement_time_utc_millis");
+                    if (it.pkg != null && !((it.episode == null || it.episode.isEmpty()) && HomeActivity.barelyStarted(it))) last.merge(it.pkg, it.engaged, Math::max); // Home leaves such a film out
                     final boolean mine = active.equals(it.pkg), build = !mine && U.isNuvioPkg(it.pkg);
                     if (!mine && !build && !mayFill(it.pkg, fillOff)) continue;
-                    it.engaged = getLong(cur, "last_engagement_time_utc_millis");
                     (mine ? nuvioNext : build ? otherBuildsNext : otherNext).add(it);
                 }
             }
@@ -329,8 +349,17 @@ final class Nuvio {
         } finally {
             if (cur != null) cur.close();
         }
+        // Stremio's own row (1.10), as if it was in that list. As your player it comes with Fill in from other apps off too, as Nuvio does
+        StremioRow.Row stremio = StremioRow.load(c, !fillOff.contains(U.STREMIO) && (fillFromOthers || U.STREMIO.equals(U.playerPkg(c))));
+        if (stremio.shares) sharing.add(U.STREMIO);
+        r.again = stremio.again;
+        if (!fillFromOthers) otherNext.clear();
+        otherNext.addAll(stremio.titles);
         r.looked = Opened.looked(Opened.listHere(c), Opened.allowed(c), failed);
+        r.read = answered && !failed && Opened.allowed(c);
         Opened.noteSharing(c, sharing);
+        for (Item it : stremio.titles) last.merge(U.STREMIO, it.engaged, Math::max);
+        Opened.noteLast(c, last);
         r.from = active;
         String standIn = nuvioNext.isEmpty() && U.nuvioByItself(c) ? standIn(otherBuildsNext) : null;
         if (standIn != null) {
@@ -354,8 +383,8 @@ final class Nuvio {
                     r.picks.add(it);
                 }
             }
-            r.continueWatching.addAll(otherNext);
         }
+        r.continueWatching.addAll(otherNext);
         return r;
     }
 
@@ -382,6 +411,8 @@ final class Nuvio {
                 Integer n = out.get(pkg);
                 out.put(pkg, n == null ? 1 : n + 1);
             }
+            int stremio = StremioRow.now(c).size(); // in a row of its own (1.10)
+            if (stremio > 0) out.put(U.STREMIO, stremio);
             return out;
         } catch (Throwable t) {
             return null;
@@ -410,7 +441,7 @@ final class Nuvio {
 
     /**
      * The other apps that add titles to Continue watching now, Nuvio builds and Vesper left out: the ones "Apps that
-     * fill in" lists. Only Android's Continue watching list (Watch Next) counts, and only rows Home would show: an app
+     * fill in" lists. Only Android's Continue watching list (Watch Next) and Stremio's row count, and only rows Home would show: an app
      * with home-screen rows alone, or only titles Home leaves out, adds nothing (Shield, 14 Dec: such apps were
      * listed). Empty when the TV's list can't be read. Off the main thread.
      */
@@ -430,6 +461,7 @@ final class Nuvio {
         } finally {
             if (cur != null) cur.close();
         }
+        rows.addAll(StremioRow.now(c)); // in a row of its own (1.10)
         return adding(rows);
     }
 
@@ -450,6 +482,74 @@ final class Nuvio {
         return out;
     }
 
+    /** Settings: where Home's Continue watching comes from. An app that went quiet has 0 titles, and still when you last watched there. */
+    static final class Source {
+        /** The app; null: your account, by {@link #name}. */
+        final String pkg, name;
+        final int titles;
+        /** When you last watched something in it; 0: nobody said. */
+        final long last;
+
+        Source(String pkg, String name, int titles, long last) {
+            this.pkg = pkg;
+            this.name = name;
+            this.titles = titles;
+            this.last = last;
+        }
+    }
+
+    /** That, from {@code r} as {@link #load} just read it, for whoever is on. Off the main thread. */
+    static List<Source> sources(Context c, Result r) {
+        Result mine = new Result();
+        mine.from = r.from;
+        mine.continueWatching.addAll(r.continueWatching);
+        if (r.again) { // just turned on: Home waits a moment before it takes its titles, the number is known already
+            mine.continueWatching.removeIf(it -> U.STREMIO.equals(it.pkg));
+            mine.continueWatching.addAll(StremioRow.now(c));
+        }
+        NuvioConnect.into(c, mine);
+        final String account = NuvioConnect.source(c), player = U.playerPkg(c);
+        final Set<String> off = Apps.fillOff(U.prefs(c).getString(U.P_FILL_OFF, ""));
+        final boolean fill = U.prefs(c).getBoolean(U.P_HERO_FILL, true), tracked = NuvioConnect.tracked(c);
+        Map<String, Long> quiet = new java.util.TreeMap<>();
+        for (Map.Entry<String, Long> e : Opened.last(c).entrySet()) {
+            String pkg = e.getKey();
+            boolean counts = U.isNuvioPkg(pkg) ? account == null && pkg.equals(r.from) : counts(pkg, player, off, fill, tracked);
+            if (counts && U.isInstalled(c.getPackageManager(), pkg)) quiet.put(pkg, e.getValue());
+        }
+        return sources(mine.continueWatching, account, quiet);
+    }
+
+    /** Whether Home would show what {@code pkg} (not a Nuvio app) shares: not with Fill in off, but for Stremio as your player; nor your player's next to Simkl or MDBList, which take its place. Pure. */
+    static boolean counts(String pkg, String player, Set<String> off, boolean fill, boolean tracked) {
+        return mayFill(pkg, off) && (fill || U.STREMIO.equals(pkg) && pkg.equals(player)) && !(tracked && pkg.equals(player));
+    }
+
+    /** {@code quiet}: the apps that had something before, and until when. The newest first, the ones with nothing now last. Pure. */
+    static List<Source> sources(List<Item> rows, String account, Map<String, Long> quiet) {
+        Map<String, List<Item>> by = new java.util.LinkedHashMap<>(); // "": the account's
+        if (account != null) by.put("", new ArrayList<Item>());
+        for (String pkg : quiet.keySet()) by.put(pkg, new ArrayList<Item>());
+        for (Item it : rows) {
+            String from = it.account != null ? "" : it.pkg;
+            if (from == null || it.title == null || from.isEmpty() && account == null) continue;
+            List<Item> its = by.get(from);
+            if (its == null) by.put(from, its = new ArrayList<>());
+            its.add(it);
+        }
+        List<Source> out = new ArrayList<>();
+        for (Map.Entry<String, List<Item>> e : by.entrySet()) {
+            Long was = quiet.get(e.getKey());
+            long last = was == null ? 0 : was;
+            for (Item it : e.getValue()) last = Math.max(last, it.engaged);
+            HomeActivity.tidyContinue(e.getValue());
+            if (e.getValue().isEmpty() && was == null && !e.getKey().isEmpty()) continue; // never had anything to carry on with
+            out.add(new Source(e.getKey().isEmpty() ? null : e.getKey(), e.getKey().isEmpty() ? account : null, e.getValue().size(), last));
+        }
+        Collections.sort(out, (a, b) -> (a.titles == 0) != (b.titles == 0) ? (a.titles == 0 ? 1 : -1) : Long.compare(b.last, a.last));
+        return out;
+    }
+
     private static void dedupe(List<Item> list) {
         Set<String> seen = new HashSet<>();
         List<Item> out = new ArrayList<>();
@@ -458,7 +558,7 @@ final class Nuvio {
         list.addAll(out);
     }
 
-    private static Item read(Cursor c, boolean watchNext) {
+    static Item read(Cursor c, boolean watchNext) {
         Item it = new Item();
         it.watchNext = watchNext;
         if (watchNext) it.watchNextType = getInt(c, "watch_next_type", -1);
@@ -534,13 +634,13 @@ final class Nuvio {
         return it;
     }
 
-    private static String get(Cursor c, String col) {
+    static String get(Cursor c, String col) {
         int i = c.getColumnIndex(col);
         if (i < 0) return null;
         try { return c.getString(i); } catch (Throwable t) { return null; }
     }
 
-    private static int getInt(Cursor c, String col, int def) {
+    static int getInt(Cursor c, String col, int def) {
         int i = c.getColumnIndex(col);
         if (i < 0) return def;
         try { return c.isNull(i) ? def : c.getInt(i); } catch (Throwable t) { return def; }
@@ -561,8 +661,10 @@ final class Nuvio {
     /** Opens a title via its publishing app's own resume link first, never hijacking other apps into Nuvio/Stremio. */
     static boolean open(Context c, Item it) {
         if (it == null) return false;
+        if (it.account != null) return Streaming.open(c, it); // on the very episode, by its own number (1.10)
         // Claimed for the profile once per open: here, or in Streaming.openIn when the player link is used.
         if (!TextUtils.isEmpty(it.intentUri) && openOwnLink(c, it)) {
+            Events.note(c, Events.What.OPENED);
             Streaming.dropOpening(); // not the one before it too (1.9.2)
             Profiles.claimCwOnOpen(c, it);
             return true;
@@ -574,14 +676,37 @@ final class Nuvio {
         return Streaming.openApp(c, !TextUtils.isEmpty(it.pkg) ? it.pkg : U.playerPkg(c), it.title);
     }
 
+    /**
+     * What Vesper starts of a card's link; null: nothing (1.10). Another app wrote it and Vesper starts it, with what only
+     * Vesper may. So it opens none of Vesper's own screens and no settings page, and hides no second target. (Rights to files
+     * Android takes out by itself.) It's for {@code pkg}, the app that published the card. Any other app only gets an ordinary
+     * link, to a page on the web or in that app, and picks the screen for it itself: not a file, and nothing to install or
+     * remove.
+     */
+    static Intent follow(Context c, Intent i, String pkg) {
+        i.setSelector(null);
+        if (Apps.ownPage(i.getAction())) return null; // Apps.start may have a page of Amazon's for it
+        PackageManager pm = c.getPackageManager();
+        String to = i.getComponent() != null ? i.getComponent().getPackageName() : i.getPackage();
+        if (to == null && pkg != null) {
+            // Keep plain links inside the app that published them.
+            Intent probe = new Intent(i).setPackage(pkg);
+            if (!pm.queryIntentActivities(probe, 0).isEmpty()) return probe;
+        }
+        if (to == null || !to.equals(pkg)) {
+            String scheme = i.getScheme();
+            if (!Intent.ACTION_VIEW.equals(i.getAction()) || scheme == null
+                    || Arrays.asList("content", "file", "package").contains(scheme)) return null;
+            if (to != null) i.setComponent(null).setPackage(to);
+            else if (i.resolveActivity(pm) != null) to = i.resolveActivity(pm).getPackageName();
+        }
+        return c.getPackageName().equals(to) ? null : i;
+    }
+
     private static boolean openOwnLink(Context c, Item it) {
         try {
-            Intent i = Intent.parseUri(it.intentUri, Intent.URI_INTENT_SCHEME);
-            if (i.getPackage() == null && i.getComponent() == null && it.pkg != null) {
-                // Keep plain links inside the app that published them.
-                Intent probe = new Intent(i).setPackage(it.pkg);
-                if (!c.getPackageManager().queryIntentActivities(probe, 0).isEmpty()) i = probe;
-            }
+            Intent i = follow(c, Intent.parseUri(it.intentUri, Intent.URI_INTENT_SCHEME), it.pkg);
+            if (i == null) return false; // its app opens instead
             if (Apps.start(c, i)) {
                 Apps.noteLaunch(c, it.pkg);
                 return true;

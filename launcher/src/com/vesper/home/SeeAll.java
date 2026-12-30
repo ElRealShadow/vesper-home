@@ -99,6 +99,16 @@ final class SeeAll {
         return to < count ? to : done ? count - 1 : at;
     }
 
+    /**
+     * How far the grid scrolls at its end: as many of the last rows as fit in {@code height} stay on screen together,
+     * the first of them where the highlighted row always rests. {@code tops}: where each row starts; {@code bottom}: the end of the last.
+     */
+    static int atTheEnd(int[] tops, int bottom, int height) {
+        int i = 0;
+        while (i < tops.length - 1 && bottom - (tops[i] - tops[0]) > height) i++;
+        return tops[i] - tops[0];
+    }
+
     /** Whether the posters of {@code row} are wanted on screen with the highlight on {@code focusRow}. */
     static boolean load(int row, int focusRow) {
         return row >= focusRow - LOAD_ABOVE && row <= focusRow + LOAD_BELOW;
@@ -120,7 +130,7 @@ final class SeeAll {
     private final Set<String> shown = new HashSet<>();
     /** Titles on screen; entries the add-on sent so far (its "skip"). */
     private int count, received;
-    private boolean asking, done, failed;
+    private boolean asking, done, failed, whole;
 
     /** {@code paged}: the add-on pages this list (Stremio.Catalog.skip). {@code across}: posters in a row ({@link #across}). */
     SeeAll(boolean paged, int across) {
@@ -136,6 +146,13 @@ final class SeeAll {
         List<Integer> out = add(keys);
         received = Math.max(0, raw);
         return out;
+    }
+
+    /** A list that's here whole (the Watchlist): each of its {@code size} titles is shown, past {@link #MOST} too, and nothing is asked for. */
+    void whole(int size) {
+        whole = true;
+        count = received = size;
+        done = true;
     }
 
     /** Whether to ask for the next page now, with the highlight on title {@code at} (-1: none yet). */
@@ -191,6 +208,19 @@ final class SeeAll {
 
     int count() {
         return count;
+    }
+
+    /**
+     * How many titles the page says the list has (1.10, GitHub #28): the number itself; below 0, that many "or more"; 0:
+     * nothing to say yet. {@code total}: what TMDB counts, sent along with a row's first page; an add-on never says
+     * (0), so its list has its number once the end is on screen. Until then, or when the rest couldn't be loaded, it's what's
+     * there so far in tens, so it doesn't look like a final number. {@link #MOST} is as far as See all goes.
+     */
+    int titles(int total) {
+        if (whole) return count;
+        if (Math.max(total, count) >= MOST) return -MOST;
+        if (total > 0) return total;
+        return done && !failed ? count : -(count / 10 * 10);
     }
 
     private List<Integer> add(List<String> keys) {

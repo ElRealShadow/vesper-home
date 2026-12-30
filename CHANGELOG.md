@@ -7,6 +7,7 @@ Release history for **Vesper Home** (`com.vesper.home`).
 
 | Version | Date | Summary |
 |---|---|---|
+| [v1.10.0](#v1100) | 30 Dec 2026 | A guide that connects the apps you already use, one page for each: Nuvio, Stremio, Jellyfin, Simkl and MDBList. Everyone's own Continue watching from their own Nuvio profile, one Watchlist with Nuvio if you want it, a setup that asks one question at a time, everyone's own row there at once after a switch, Nuvio asks who's watching when someone else opens it, what you're watching in Stremio, a bigger film title in Classic, Nuvio collections by QR code right where you choose them, a Watchlist of 300 titles, how many titles a list has, a switch for only whole cards, film pictures that leave room for the words, Left and Right in Ambient, Jellyfin as player, Home ends a screensaver |
 | [v1.9.4](#v194) | 28 Dec 2026 | Press the rows of Home in the order you want, Nuvio collections included, a collection and larger text in Classic, See all first starts on See all, a new version as a small pill on Home, the album cover in Ambient, Settings in short pages, recent apps on TVs that have none, lighter behind a film, your TV's details for a bug report |
 | [v1.9.3](#v193) | 27 Dec 2026 | Choose which Nuvio collections show, their rows' own names, See all first or last, the order of the rows, find a channel by name, favourites from every country in one list, up to three playlists in one list, ten add-on lists, today's games from VesperTV, film pictures without text, a new first screen, four more Nuvio apps straight to their streams, WuPlay and STRMR as player |
 | [v1.9.2](#v192) | 26 Dec 2026 | Nuvio collections as shelves on Home, the Home button and the screensaver on a Fire TV, See all on the streaming pages, dock shapes, typing on your phone in Search, a shelf for each list, a switch for the streaming services, films straight to their streams in Nuvio, Recently opened, menus next to what you hold, larger small print, a VPN mark |
@@ -34,6 +35,223 @@ Release history for **Vesper Home** (`com.vesper.home`).
 | [v1.1.1](#v111) | 5 Dec 2026 | Custom icons for Vesper tiles, safe uninstall, setup checklist, update check |
 | [v1.1.0](#v110) | 5 Dec 2026 | Phone setup (QR), °C / °F, Nuvio fork detection |
 | [v1.0.0](#v100) | 3 Dec 2026 | First release |
+
+---
+
+## v1.10.0
+
+*30 December 2026*
+
+This update adds **Nuvio Connect**. You sign in to Nuvio once and link each Nuvio profile to a profile in Vesper. Everyone then sees their own Continue watching on Home, including what they watched on a phone. You can also share your Watchlist with Nuvio, so what you save or remove in one changes in the other too. If you're the only one using the TV, it works the same way.
+
+### Connect the apps you already use
+
+The first time you open Vesper after this update, it shows what can be connected, and what already is. **Show me how** has a page for each app: what it adds, and how to connect it.
+
+- **Nuvio:** scan a code, sign in on your phone, say who's who. Everyone gets their own Continue watching, and one Watchlist if you like.
+- **Stremio:** choose **Allow** when the TV asks, and what you're watching there is on Home. No sign-in.
+- **Jellyfin:** what you're watching there comes along the same way, and your films can open in it.
+- **Simkl or MDBList:** scan a code and say yes on your phone, and Continue watching comes from there.
+
+Good to know:
+
+- The top of each page says how far you are, such as **1 of 4**. An app that isn't on this TV has a page too, so you know what it would add. **No, next** passes one by, and **Later** leaves all of it for another day.
+- It comes by itself once. After that it's in **Settings → Setup → Connect your apps**.
+- The last page says what's connected, and has **What else is new** after the update.
+- Not on a Fire TV: Stremio's page, as nothing is shared there that Vesper can see. Nor when you've switched Stremio's titles off yourself.
+- No film app on the TV yet? Then the usual short What's new comes.
+
+### Nuvio Connect
+
+With Nuvio Connect, everyone's **Continue watching** comes from their own Nuvio profile, including what they watched on a phone. You set it up under **Settings → Apps & Live TV → Connections → Nuvio Connect**: scan the QR code, sign in on your phone with your Nuvio account, then choose everyone's Nuvio profile on the TV. **OK** on a title opens that film or episode in Nuvio.
+
+Good to know:
+
+- It's off until you connect. Nobody has to: without it everything works as below.
+- What's in Nuvio comes to Home by itself, first for whoever is on and then for the others. The first time takes a moment.
+- Stop a film in Nuvio on your phone, and it's on Home without pressing anything, usually within 15 seconds. If you share your Watchlist, what you save on your phone follows within a minute or so.
+- You need a TMDB key in Vesper and a Nuvio account with a password. No password yet? Set one at nuvio.tv first.
+- No people in Vesper yet, and more than one profile in Nuvio? Say who you are, and choose: everyone gets their own Home, or only you.
+- Is someone missing in Nuvio? Add them there with **Add Profile**, then choose **I've done that** in Vesper. Vesper finds the new profile and links it. You can do this later too, on Nuvio Connect's page in Settings.
+- Someone new in Vesper, while Nuvio is connected? It asks who they are in Nuvio right away.
+- A Nuvio profile with a PIN stays out. If you put a PIN on it later, its row goes from Vesper too.
+- Your row has the last two months, twelve titles at most. For a series you're up to date with, the next episode comes when it has aired.
+- It shows what was watched in Nuvio itself, not what a tracking service knows from elsewhere. Anime that Nuvio knows by a number of its own isn't in the row.
+- For this row Vesper only reads: it changes nothing in Nuvio, and other apps' titles stay in the row.
+- What you play still counts for whoever is on in Nuvio. It asks who's watching after a switch, as below, as long as **Remember Last Profile** is off there.
+- No phone at hand? **Type it here** signs you in with the remote.
+- Your phone locks what you type before it sends it to the TV. From there your password goes to Nuvio, once, and isn't kept. **Disconnect** takes the sign-in and the lists off this TV.
+- Vesper made this, not Nuvio.
+
+### One Watchlist with Nuvio
+
+Your Watchlist in Vesper and your library in Nuvio can be one list. A film you save in Nuvio on your phone is then on your Watchlist on the TV, and the other way round. Vesper asks once, when you connect: **Yes, share it**, or **No, keep two lists**.
+
+Good to know:
+
+- One answer counts for everyone you've just connected, and everyone keeps their own list. Changed your mind? Each person has their own switch, on Nuvio Connect's page in Settings.
+- With one list, what you save or remove in Vesper is saved or removed in Nuvio's library too, and the other way round. What you had saved in Vesper goes along; what was in Nuvio already isn't touched.
+- Vesper shows the newest 300. The rest is still in Nuvio.
+- What you've finished or stopped watching in Nuvio stays in its library, but not on the Watchlist.
+- Saving works without internet, and goes to Nuvio later. Removing something that's in Nuvio has to wait until Nuvio answers.
+- Does your library in Nuvio come from another service, like Simkl or MDBList? Then keep the lists apart: Vesper only knows the library Nuvio keeps itself.
+- Films and series only. A title that Nuvio knows by neither its IMDb nor its TMDB number, like some anime, stays in Nuvio. And one that Vesper only knows by its name stays in Vesper.
+- Switch it off or disconnect, and they're two lists again: yours is what you saved in Vesper, and nothing changes in Nuvio.
+
+### Setting up, one question at a time
+
+**Set up Vesper** now asks one question at a time, and you can skip most of them. You start with your TMDB key, which you can paste on your phone after scanning a QR code. If you have more than one film app, you pick the one that opens your films. After that Vesper works, and the rest is optional.
+
+Good to know:
+
+- It starts with what Vesper needs: your free TMDB key, and which app plays your films if you have more than one. Your phone shows the way to the key in three steps.
+- Then, if you like: your apps, with the same pages as above, and the Home button.
+- Vesper asks TMDB about your key at once, and tells you if it's wrong. No answer? Then it's saved, and checked later.
+- **Settings → Setup** is there to stay. It shows how each part is now, and **OK** asks that one question again. It takes the place of the setup checklist.
+- Closed halfway, by the TV or by Android? The setup comes back once, at the same question.
+- What Vesper may read from your TV's other apps is asked right where you choose it, and nowhere else.
+
+### Simkl, or MDBList
+
+Some players put nothing on the TV, and your row stays empty however much you watch. If you keep track at simkl.com, Vesper can now ask there. **Settings → Apps & Live TV → Connections → Simkl**: scan the QR code, say yes on your phone, and **Continue watching** has what you stopped halfway and the next episode of what you're watching.
+
+Good to know:
+
+- It's off until you connect, and everyone connects for themselves.
+- It takes the place of your player's own list, and of Nuvio Connect, for you alone. Disconnect, and that's back. Other apps' titles stay in the row.
+- Your player has to tell Simkl what you watch. Vesper doesn't: it only reads.
+- You need a TMDB key in Vesper. No password: you say yes on simkl.com.
+- Vesper looks when Home comes up or you press a button there, at most once every 15 minutes, and right after you come back from your player. More often isn't allowed by Simkl.
+- Your row has the last two months, twelve titles at most. A film you've only just started (under 2%) stays out, and from 90% on it counts as finished.
+- Simkl counts the episodes of anime its own way. When Vesper isn't sure which one it is, the card has no number and **OK** opens the title's page.
+- Vesper made this, not Simkl.
+
+Do you keep track at mdblist.com? **MDBList** is right below Simkl and works the same way, with a code on your phone. While Home is on screen, Vesper usually looks there every two minutes. It has the next episode of anime with its number. Everyone has one of the two: connect the other one, and that takes its place.
+
+### Everyone's own row, without signing in
+
+Nuvio puts one person's list on the TV: that of whoever was on last. So after a switch in Vesper, your row could stay empty until you had opened Nuvio. Vesper now keeps everyone's last row, up to twelve titles, and shows it right after the switch. There's nothing to set.
+
+Good to know:
+
+- Each person opens Nuvio once first, with their own Nuvio profile.
+- What you watched on your phone shows after Nuvio has been open on the TV.
+- A title you've finished can stay a little longer. Hold **OK** on it to hide it.
+- A series you both watch: hold **OK**, **Whose is this?**, **Everyone**.
+- Does everyone at home share one Nuvio profile? Then little changes.
+
+### Nuvio asks who's watching
+
+Nuvio stays open in the background, on the person who used it last. So after a switch in Vesper, your film could count for someone else. Now the first title you open after a switch starts Nuvio fresh: it asks who's watching, you pick yourself, and the title opens. As long as nobody switches, it doesn't ask.
+
+Nuvio starts a little slower that one time, and a film someone left paused in it is closed. With **Remember Last Profile** on in Nuvio's own settings (Advanced, Startup & exit) it doesn't ask, and goes on as the last person. Vesper can't see that setting.
+
+### What you're watching in Stremio
+
+Stremio keeps its own "Continue Watching" row for the TV's home screen. Vesper now reads that row, so your films and series from Stremio are in **Continue watching** too: with the episode, how far you are, and **OK** goes on in Stremio. There's no sign-in. If Vesper may read Continue watching already, there's nothing to do. Did you turn **Fill in from other apps** off? Then it only comes with Stremio as your player.
+
+Good to know:
+
+- Open Stremio on the TV once, so it can fill its row.
+- The row doesn't say when you watched something. What was already in it comes last, until you watch on.
+- Vesper can't tell Stremio profiles apart. What you start there counts for whoever is on in Vesper.
+- With more people in Vesper, everyone sees what was already in it. What you start after that goes to whoever is on. Four or more new ones at once count as a list that just came in: everyone sees those.
+- A film or series you just started comes in a few seconds after you're back on Home: Stremio may still be filling its row.
+- Films and episodes you've nearly finished (95% or more) stay out.
+- Don't want them on Home? Take Stremio off under **Settings → Apps & Live TV → Player & Continue watching → Apps that fill in**. That line is there while **Fill in from other apps** is on.
+
+### Classic: a bigger title, the clock on the right ([#24](https://github.com/KC900/vesper-home/issues/24))
+
+With Continue watching and the Watchlist both on Home, the film's title, its details and **More info** shrank to two thirds to fit under the clock. In the **Classic layout** the clock and the sleep timer now stand on the right, next to the buttons, and the title has the left side to itself. So **More info** and the details are back at their own size, and the film's logo is up to half as big again. There's nothing to set.
+
+Good to know:
+
+- With fewer rows the title was big enough already. It stays where it was, under the bar.
+- When the bar gets full, the song goes first and then the date.
+- With a sleep timer, a new version and more in it at the same time, the title goes back under the bar, as small as before, until there's room.
+- With a wide **Screen edge margin** there's less room: at **Extra large** the title is still about two thirds of its size.
+- The clock works as before: **Up** from **More info**, and **OK** for its menu.
+- The Cinema Dock stays as it was, with the clock on the left.
+
+### Your collections, by QR code ([#21](https://github.com/KC900/vesper-home/issues/21))
+
+**Settings → Home & ambient → Shelves & lists → Nuvio collections** is now always there. No collections yet? **OK** shows the QR code, and you pick your file on your phone. Later, **Add or remove with your phone** is in that list too.
+
+### A Watchlist of 300 titles
+
+The Watchlist can hold 300 titles. It used to be 40. The newest 40 are on Home, and with more than that, **See all** in the row opens them all.
+
+### A picture that leaves room for the words
+
+Some film pictures are very busy right behind the title. If the film has another picture without text that's less busy there, Vesper can use it the next time the film comes by. It keeps the first one if the other picture is too plain. You need a TMDB key for this.
+
+### Left and Right in Ambient
+
+**Left** goes back to the previous picture and **Right** goes to the next one. That works on Home's own Ambient with film pictures or your photos, not while an album cover is up. As the TV's own screensaver, Ambient still ends with any button: that's Android.
+
+### Small things
+
+- **How many titles a list has** ([#28](https://github.com/KC900/vesper-home/issues/28)). It stands at the top left of **See all**. An add-on doesn't say how long its list is: then it's "30+ titles" at first, and more as you go down.
+- **Only whole cards** ([#29](https://github.com/KC900/vesper-home/issues/29)). A switch under **Settings → Look & feel → Size & motion**, off at first. Rows then don't show a bit of the next card at the edge of the screen: one comes in as another goes out.
+- **Back to undo.** Hid a title from Continue watching by mistake? Press **Back** within about four seconds, before any other button.
+- **Open in Nuvio.** The button on a title's page says where it goes, when the app's name fits.
+- **Jellyfin as your player.** Pick it in **Settings → Apps & Live TV → Player & Continue watching**, and Open on a film opens Jellyfin with the title already searched. Jellyfin can only be asked to search: a film that isn't on your server, or has another name there, isn't found. It's the Jellyfin app itself, not other apps for a Jellyfin server.
+- **Where Continue watching comes from.** The same page shows each app and account, how many titles it shares and, when that's known, when you last watched there.
+- **A bug report that knows what happened.** The last 40 events around Home with their times, in fixed sentences: no titles, no names of other apps.
+
+### More of the film on the screen
+
+These pages show more now. There's nothing to set.
+
+- **More posters:** **See all** has one short line at the top and two whole rows under it, at Compact and Normal. On a service's page the next row already shows.
+- **A film's page:** in Frost and Crystal its picture is bright on the right and dark behind the text. The score stands in the line under the title, and a story that's cut off ends in "… more".
+- **Continue watching:** two lines for a title instead of one, and a clearer bar inside the picture.
+- **Search:** the full name, the year, the score and up to two lines of the story, for the film or series you're on.
+- **Film logos:** they start where the text under them starts, and none is much heavier than another.
+- **All apps:** your apps first. The order of the dock is under them now.
+- **No picture?** Then a film gets a cover of its own: a quiet colour, the name, and the year where it fits.
+- **TV guide:** the same thin white ring as everywhere else, the time on the red line, soft colours behind it, and the same menus.
+- **The same ring** on posters and faces, and a little more air between words.
+
+Good to know:
+
+- On a service's page, in a folder and in See all, the name under the poster you're on is gone when **Poster labels** is on Focused: it's large at the top. With names always on, they stay.
+- See all shows the film's name in plain letters, not its logo.
+- At Large with names always on, See all shows two rows of posters, but the names under the second row fall off the screen.
+- Genres that don't fit are left out. In See all a long name goes first: then the length and the age rating are left out too.
+- The number of votes on a film's page is gone; the score is still there.
+- In Search, when apps, films and people all match, the people are out of view until you go down. A small "↓ Actors & Directors" says they're there.
+
+### Small layout fixes
+
+Every screen was measured, and what was a few pixels off now lines up.
+
+- **Settings:** names and values stand on the same two lines on every page, and so do the icons and words on the left. A long line of help gets smaller letters instead of losing its last words.
+- **Menus:** the tick is at the right, so all choices begin at the same place (not yet in Live TV's own lists). A long menu fades out where it goes on.
+- **TMDB key and weather city:** you type them in Vesper's own window, no longer in a plain Android one.
+- **Classic:** the same room above every row.
+- **Service pages and All apps:** the pictures begin right under the first letter of the row's name.
+- **For you and Watchlist on Home:** the little drawing on that card is in the middle.
+
+### Fixed
+
+- **A full Watchlist:** it held 40 titles, and the 41st pushed out your oldest one without a word. It holds 300 now, and when that's full Vesper says so: nothing goes until you remove something yourself. In one list with Nuvio you can go on saving.
+- **Home during another app's screensaver** opened Vesper behind it, and the screensaver stayed. Now a press on Home ends it. **Vesper Home button** has to be switched on for that. Holding Home stays Android's own.
+- **When the TV switched the Home button's helper off by itself**, Home on the remote just stopped working. Now Vesper says so on Home, up to five times, with **Turn it on again**.
+- **Apps on a USB drive** went from the dock when the drive came later than Vesper, and stayed away. Now they come back by themselves, in their old place. One you unplug leaves the dock until the drive is back. Change the dock while the drive is out (its order, or an app added or taken away), and that app loses its place.
+- **Links in Continue watching:** another app writes what a card there opens, and Vesper followed it too easily. An app with bad intentions, already on your TV, could have used that to open a screen of Vesper that's closed to it, or Android's question to remove an app. Vesper now only opens the card's own app, or an ordinary link. We know of no misuse.
+- **Hold OK in For you:** after saving a title there, the menu on the next one could put the highlight on another title, or up in the top bar. The row now stays as it is until you leave it. Add-on lists and today's games had the same fault.
+- **Search with nothing found:** Down took the highlight off the screen. It now stays where you are.
+- **Continue watching after a switch:** the row could stay empty until the next person had opened Nuvio.
+- **Nuvio after a switch:** it went on as the last person, so what you watched counted for them.
+- **Continue watching, one title in two apps:** it was there twice when the apps call it by another name, and two titles with one name could be there once. Vesper now goes by their number at IMDb or TMDB where both apps give one.
+- **Continue watching in Classic:** the place in the row ("1 of 12") stayed next to it after you had left it.
+- **Streaming services shelf in Classic:** with a collection in that place the switch did nothing. It's gone from Settings then, and comes back with the services ([#21](https://github.com/KC900/vesper-home/issues/21)).
+- **TV guide:** the clock was pushed off the screen with larger text.
+- **Reduced motion:** with it on, posters and faces still grew in Search, All apps, a film's page, the service pages and Who's watching, and the TV guide and the hold-OK menu still moved.
+- **Nuviofy as player:** Settings asked you to start something to fill Continue watching. Nuviofy has a switch of its own for that since 2.1.7, not on a Fire TV: **Row on the TV home screen**. Settings and the setup now name it.
+
+*Tried as betas on an NVIDIA Shield (Android 11) and a Fire TV Stick 4K Max (Fire OS 8.1). Only tried in Android's TV emulator: the setup on a new TV, adding someone to Nuvio Connect later, switching people without it, Nuvio asking who's watching after a switch, searching in Jellyfin, Left and Right in Ambient, Back to undo, a Watchlist of more than 40 titles, Home during another app's screensaver, the TV switching the Home button off, and apps on a USB drive. With real accounts: Nuvio Connect on the Shield and the Fire TV, Simkl and MDBList on the Shield only.*
 
 ---
 

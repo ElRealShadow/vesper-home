@@ -46,6 +46,7 @@ final class Backup {
             SettingsActivity.P_DREAM_BEFORE, // the screensaver this TV had before Vesper's: no other TV's business
             SettingsActivity.P_DREAM_WAS_OFF, // and whether it was switched off
             U.P_HDMI_LAST, // this TV's own inputs (1.9.1)
+            U.P_FY_CACHE, // For you is made again; it says what you watched, also what came from a Nuvio account (1.10)
             U.P_CW_SHARED, // what this TV's players do (1.9.2)
             U.P_NO_KEYS, // how this TV treats its Volume button (1.9.2)
             U.P_NIGHT_DIM // until this TV's morning (1.9.1)
@@ -125,7 +126,7 @@ final class Backup {
                 case "evening": case "fy_on": case "games_today": case "guide_home_v1": case "hero_fill":
                 case "hdmi_button": case "home_in_front": case "home_no_keys": case "intro_on": case "list_shelves": case "live_home": case "one_shelf": case "profile_wake": case "quiet_netflix": case "see_all_first": case "recently_opened": case "services_shelf":
                 case "spot_mix_fy": case "temp_f": case "v41_artframe": case "v4_ambient_off":
-                case "weather": case "wl_fy": case "wx_day": case "wx_manual": return "b";
+                case "weather": case "whole_cards": case "wl_fy": case "wx_day": case "wx_manual": return "b";
                 case "addons_rev": case "ambient_min": case "atmosphere": case "bedtime": case "dock_shape": case "edge": case "ui_size":
                 case "hero_secs": case "icon_rev": case "pl_count": case "pl_guide_n":
                 case "poster_labels": case "profile_rev": case "shelf_order": case "sleep_boots": case "sleep_mode": case "song_top":
@@ -304,7 +305,7 @@ final class Backup {
             SharedPreferences sp = Profiles.profilePrefs(c, p.id);
             JSONObject po = new JSONObject();
             for (Map.Entry<String, ?> e : sp.getAll().entrySet()) {
-                putTypedValue(po, e.getKey(), e.getValue());
+                if (!U.P_FY_CACHE.equals(e.getKey())) putTypedValue(po, e.getKey(), e.getValue());
             }
             profStores.put(p.id, po);
             if (p.hasPhoto()) {
@@ -605,6 +606,7 @@ final class Backup {
         // Snapshot existing secrets so a secret-free backup never wipes the TV's TMDB key or playlist.
         SharedPreferences home = U.prefs(c);
         Map<String, ?> prevAll = home.getAll();
+        NuvioConnect.clear(c); // first (1.10): a TV that goes off halfway must not send these lists to the accounts of the people before
 
         // Clear old inactive profile stores first.
         for (Profiles.Profile old : Profiles.list(c)) {
@@ -668,6 +670,7 @@ final class Backup {
         hed.putInt(Addons.P_REV, Policy.nextRevision(prevAll.get(Addons.P_REV)));
         Folders.restore(c, hed, shared.has(Folders.P_FILE));
         Playlist.restored();
+        LastLists.clear(c); // and everyone's last list (1.10): the people in the backup can be others
 
         // The restored active profile's own store wins for its personal keys, as on a profile switch: a key its
         // store doesn't have goes back to its default. Only when the backup has that store.

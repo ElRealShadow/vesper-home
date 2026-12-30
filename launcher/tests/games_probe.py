@@ -31,7 +31,7 @@ def block(start):
 
 parts = "\n".join(block(s) for s in (
     "    private void fillWatchlist() {", "    private void showGames(", "    private void newScore(", "    private void gameHero(", "    private FrameLayout makeGameTile(", "    private void loadGames() {", "    static boolean ofChannels(",
-    "    private void takeWaitingLists() {", "    private void takeWaitingGames() {", "    private void applyFyPendingOnLeave() {", "    private String savedSide() {", "    private void saveSide(", "    private String sideName(",
+    "    private void takeWaitingLists() {", "    private void takeWaitingGames() {", "    private void applyFyPendingOnLeave() {", "    private boolean inWatchlistRow() {", "    private void menuChanged() {", "    private void showAddonShelf(", "    private String savedSide() {", "    private void saveSide(", "    private String sideName(",
     "    private Addons.HomeList aoListOf(", "    private Folders.Shelf collectionOf(", "    private static boolean isCollection(", "    private String rowShelf() {", "    static List<String> listShelves(",
     "    private static final class PictureTile extends FrameLayout {", "    private static final class HeroState {"))
 parts += "\n" + "\n".join(l for l in home.split("\n") if l.startswith(("    private static final String SIDE_WL = ", "    private static final String SIDE_GAMES = ", "    private static final String SIDE_CO = ",
@@ -82,10 +82,10 @@ public class HomeActivity extends Context {
     static class Prefs { final Map<String, Object> m = new HashMap<>(); String getString(String k, String d) { return (String) m.getOrDefault(k, d); } boolean getBoolean(String k, boolean d) { return (Boolean) m.getOrDefault(k, d); } Edit edit() { return new Edit(m); } }
     interface Focus { void onFocusChange(View v, boolean has); }
     static View focused;
-    static class View { Object tag; ViewGroup parent; Focus f; Runnable click; String says; Object getTag() { return tag; } void setTag(Object t) { tag = t; } ViewGroup getParent() { return parent; } void setContentDescription(String s) { says = s; }
+    static class View { boolean gone; Object tag; ViewGroup parent; Focus f; Runnable click; String says; Object getTag() { return tag; } void setTag(Object t) { tag = t; } ViewGroup getParent() { return parent; } void setContentDescription(String s) { says = s; }
         void setOnFocusChangeListener(Focus f) { this.f = f; } Focus getOnFocusChangeListener() { return f; }
-        boolean isFocused() { return focused == this; } void post(Runnable r) { r.run(); }
-        boolean requestFocus() { View was = focused; focused = this; if (was != this) { if (was != null && was.f != null) was.f.onFocusChange(was, false); if (f != null) f.onFocusChange(this, true); } return true; } }
+        boolean isFocused() { return focused == this; } boolean hasFocus() { return focused == this; } void post(Runnable r) { r.run(); }
+        boolean requestFocus() { if (gone) return false; View was = focused; focused = this; if (was != this) { if (was != null && was.f != null) was.f.onFocusChange(was, false); if (f != null) f.onFocusChange(this, true); } return true; } }
     static class ViewGroup extends View { final List<View> kids = new ArrayList<>(); int getChildCount() { return kids.size(); } View getChildAt(int i) { return kids.get(i); } int indexOfChild(View v) { return kids.indexOf(v); }
         void removeAllViews() { made = 0; for (View v : kids) { v.parent = null; if (focused == v) focused = null; } kids.clear(); } void add(View v) { v.parent = this; kids.add(v); made++; } int made; }
     static class LinearLayout extends ViewGroup {}
@@ -97,11 +97,11 @@ public class HomeActivity extends Context {
     static class Img { interface Cb { void done(Object b); } static final Map<String, Cb> coming = new LinkedHashMap<>(); static void load(Context c, String u, int w, Cb cb) { coming.put(u, cb); } }
     static class Toast { static final int LENGTH_SHORT = 0; } static class Say { static String last; static void show(Context c, String s, int n) { last = s; } }
     static class Nuvio { static class Item { String title, channel; float progress() { return 0; } Item(String t) { title = t; } } }
-    static class Watchlist { static List<Nuvio.Item> l = new ArrayList<>(); static List<Nuvio.Item> load(Context c) { return l; } }
+    static class Watchlist { static List<Nuvio.Item> l = new ArrayList<>(); static List<Nuvio.Item> load(Context c) { return l; } static List<Nuvio.Item> newest(List<Nuvio.Item> a) { return a; } }
     static class ForYou { static String itemKey(Nuvio.Item it) { return it.title; } }
     static class Addons { static final String P_SHELF_SIDE = "side"; static class HomeList { String key, name, addonName; HomeList(String k) { key = k; name = "List " + k; addonName = "An add-on"; } } }
     static class Folders { static class Folder {} static class Shelf { String title; List<Folder> folders = new ArrayList<>(); } }
-    static class ShelfStage { List<String> l = new ArrayList<>(); String at; void lists(List<String> n, List<String> co) { if (!co.isEmpty()) throw new AssertionError("no collections here"); l = n; if (!n.contains(at)) at = n.isEmpty() ? null : n.get(0); } String list() { return at; } }
+    static class ShelfStage { List<String> l = new ArrayList<>(); String at; void lists(List<String> n, List<String> co) { if (!co.isEmpty()) throw new AssertionError("no collections here"); l = n; if (!n.contains(at)) at = n.isEmpty() ? null : n.get(0); } String list() { return at; } int turn() { return 0; } }
     static class HeldFocus {}
     static class Main { void post(Runnable r) { posted.add(r); } } static class Io { void execute(Runnable r) { io.add(r); } }
     static final List<Runnable> posted = new ArrayList<>(), io = new ArrayList<>();
@@ -110,6 +110,14 @@ public class HomeActivity extends Context {
     final ShelfStage stage = new ShelfStage();
     LinearLayout wlRow = new LinearLayout(), wlBlock = new LinearLayout(); AnchoredRow scroll = new AnchoredRow(); { wlRow.parent = scroll; }
     View dock = new View();
+    static class Menu { View from, line = new View(); boolean open; boolean isOpen() { return open; } View openedFrom() { return from; } }
+    final Menu glassMenu = new Menu(); View songCap; int menuTurn; boolean ambient; List<View> topBarBtns = new ArrayList<>(); void pillLetGo(View v) {} void updateAtmospherePause() {} View dockStart() { return dock; }
+    boolean sheetOpen() { return glassMenu.isOpen(); } boolean focusInPlace() { return focused != null && focused.parent == wlRow; }
+    /** OK held on the card you're on: the menu comes up, takes the highlight and tells Home; and it closes, giving it back or not. */
+    boolean savedNews; void watchlistChanged() { throw new AssertionError("nothing waited"); } // 1.10
+    void menuUp() { glassMenu.from = focused; glassMenu.open = true; glassMenu.line.requestFocus(); menuChanged(); }
+    void menuGone(boolean back) { View from = glassMenu.from; glassMenu.open = false; if (!back) glassMenu.from = null; else { posted.add(() -> { if (from.parent != null) from.requestFocus(); }); posted.add(() -> { if (!glassMenu.open) glassMenu.from = null; }); } menuChanged(); }
+    String aoSig = ""; static String addonShelfSig(List<Addons.HomeList> l, Map<String, List<Nuvio.Item>> i) { StringBuilder b = new StringBuilder(); for (Addons.HomeList h : l) for (Nuvio.Item it : i.get(h.key)) b.append(it.title).append(','); return b.toString(); }
     TextView wlTitle = new TextView(), wlExtra = new TextView(), heroLine = new TextView();
     String wlSide = "wl", mixSide = "wl", fyKeys, hero = ""; boolean ownShelves, allShelves, cinemaDock = true, shelvesOpen = true, wlHas, coHas, started = true, destroyed; int inputVersion, fills;
     List<Folders.Shelf> collections = new ArrayList<>(); List<Nuvio.Item> fyItems = new ArrayList<>(), fyPending; List<Addons.HomeList> aoLists = new ArrayList<>(), aoListsPending; Map<String, List<Nuvio.Item>> aoItems = new HashMap<>(), aoItemsPending;
@@ -206,6 +214,26 @@ public class HomeActivity extends Context {
         // another list up: new games don't touch it
         h = home(true); Watchlist.l = new ArrayList<>(Arrays.asList(new Nuvio.Item("w1"))); tv(card("a", "A", "", "a1", "pre", "")); h.read(); same("wl:switch wl:w1", h.shown(), "the Watchlist, and the switch"); fills = h.fills; tv(card("b", "B", "", "b1", "pre", "")); h.read(); same(fills, h.fills, "other games behind the switch: this list isn't made again"); h.wlRow.getChildAt(0).requestFocus(); h.wlRow.getChildAt(0).click.run(); same("wl:switch gm:today:b", h.shown(), "the newest ones once you go there");
         h.wlRow.getChildAt(0).requestFocus(); h.wlRow.getChildAt(0).click.run(); h.wlRow.getChildAt(1).requestFocus(); rest(); tv(card("b", "B", "", "b1", "pre", ""), card("c", "C", "", "c1", "live", "")); fills = h.fills; h.read(); same(fills, h.fills, "while you're in the Watchlist too"); h.wlRow.getChildAt(0).click.run(); same("wl:switch gm:today:c gm:today:b", h.shown(), "what waited is there when you switch");
+        // OK held on a card (1.10): the menu over the row is still the row, so nothing is made again behind it and the highlight comes back to that card
+        for (String side : new String[] {"games", "fy", "ao:1"}) for (String when : new String[] {"waiting", "arriving", "just closing"}) for (String how : new String[] {"back", "gone"}) {
+            final String at = side + ", " + when + ", " + how + ": ";
+            h = home(true); Watchlist.l = new ArrayList<>(Arrays.asList(new Nuvio.Item("w1"))); tv(card("a", "A", "", "a1", "pre", ""), card("b", "B", "", "b1", "pre", "")); h.fyItems.addAll(Arrays.asList(new Nuvio.Item("f1"), new Nuvio.Item("f2"))); h.aoLists.add(new Addons.HomeList("1")); h.aoItems.put("1", Arrays.asList(new Nuvio.Item("i1"), new Nuvio.Item("i2")));
+            h.wlSide = side; h.saveSide(side); h.read(); h.fillWatchlist(); String was = h.shown(); check(was.split(" ").length == 3, at + was); View held = h.wlRow.getChildAt(2); held.requestFocus(); rest();
+            if (!when.equals("waiting")) h.menuUp(); if (when.equals("just closing")) rest(); // then the answer is in the queue already when Back closes the menu
+            if (side.equals("games")) { tv(card("n", "New", "", "n1", "pre", ""), card("a", "A", "", "a1", "pre", "")); h.loadGames(); io.remove(0).run(); }
+            else if (side.equals("fy")) { h.fyPending = new ArrayList<>(Arrays.asList(new Nuvio.Item("n1"), new Nuvio.Item("f1"))); if (!when.equals("waiting")) h.applyFyPendingOnLeave(); }
+            else { Map<String, List<Nuvio.Item>> now = new HashMap<>(); now.put("1", Arrays.asList(new Nuvio.Item("n1"), new Nuvio.Item("i1"))); final HomeActivity on = h; posted.add(() -> on.showAddonShelf(new ArrayList<>(on.aoLists), now)); }
+            if (when.equals("waiting")) { rest(); h.menuUp(); }
+            if (!when.equals("just closing")) { rest(); same(was, h.shown(), at + "the row behind the menu stays as it is"); check(held.parent == h.wlRow, at + "with the card you held"); }
+            h.topBarBtns.add(h.dock); h.menuGone(how.equals("back")); if (how.equals("gone")) h.dock.requestFocus(); rest();
+            if (how.equals("back")) { same(was, h.shown(), at + "nor once it's closed"); check(focused == held, at + "the highlight is back on that card"); h.dock.requestFocus(); rest(); }
+            check(!was.equals(h.shown()) && h.shown().contains(side.equals("games") ? "gm:today:n" : ":n1"), at + "the new list is there once you've left: " + h.shown()); check(focused == h.dock, at + "and you're where you went");
+        }
+        // Back, then Home, just as new games arrive: they wait for the card's highlight, that card is out of sight by then, and so they come in after all (Codex's second look at beta 12)
+        h = home(true); tv(card("a", "A", "", "a1", "pre", "")); h.wlSide = "games"; h.saveSide("games"); h.read(); h.wlRow.getChildAt(1).requestFocus(); rest(); h.menuUp(); rest(); tv(card("n", "New", "", "n1", "pre", "")); h.loadGames(); io.remove(0).run(); h.topBarBtns.add(h.dock); h.wlRow.getChildAt(1).gone = true; h.menuGone(true); h.dock.requestFocus(); rest();
+        same("wl:switch gm:today:n", h.shown(), "Back and Home as they arrive: the new games are there"); check(focused == h.dock && h.gamesPending == null, "and nothing is left waiting");
+        // a menu of something else, the dock here: new games come in behind it, and it goes on
+        h = home(true); tv(card("a", "A", "", "a1", "pre", "")); h.wlSide = "games"; h.saveSide("games"); h.read(); h.dock.requestFocus(); h.menuUp(); tv(card("n", "New", "", "n1", "pre", "")); h.read(); check(h.shown().contains("gm:today:n") && !h.shown().contains("gm:today:a"), "a menu of something else: the row follows at once: " + h.shown()); check(focused == h.glassMenu.line, "and the menu keeps the highlight");
         // the only list there is; and for the first time while you're in the row
         h = home(true); Watchlist.l = new ArrayList<>(); tv(card("a", "A", "", "a1", "pre", "")); h.read(); same("gm:today:a", h.shown(), "no other list: the games alone, without a switch"); h.wlRow.getChildAt(0).requestFocus(); rest(); tv(); h.read(); same("", h.shown(), "and gone again"); check(focused == h.dock && !h.wlHas, "the shelf goes, the highlight has somewhere to go");
         h = home(true); Watchlist.l = new ArrayList<>(Arrays.asList(new Nuvio.Item("w1"))); h.fillWatchlist(); h.wlRow.getChildAt(0).requestFocus(); tv(card("a", "A", "", "a1", "pre", "")); fills = h.fills; h.read(); same("wl:w1", h.shown(), "you're in the row: no switch jumps in front of you"); h.dock.requestFocus(); rest(); same("wl:switch wl:w1", h.shown(), "once you leave");

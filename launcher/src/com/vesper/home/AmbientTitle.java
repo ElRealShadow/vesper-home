@@ -67,13 +67,6 @@ final class AmbientTitle {
     /** Whether the {@code n}th name (from 0) is at the top left; the others are at the bottom left. */
     static boolean onTop(int n) { return n % 2 != 0; }
 
-    /** A {@code w} x {@code h} logo as large as fits in {@code maxW} x {@code maxH}, in its own shape: {width, height}. */
-    static int[] fit(int w, int h, int maxW, int maxH) {
-        if (w <= 0 || h <= 0) return new int[] {0, 0};
-        float k = Math.min(maxW / (float) w, maxH / (float) h);
-        return new int[] {Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))};
-    }
-
     /**
      * When a name goes up, in ms after its picture: {@code out} is when the one before it is gone, {@code answered}
      * when its logo came or turned out not to be there (below 0: not yet).
@@ -100,8 +93,7 @@ final class AmbientTitle {
         plan(g, text, null, here, fadeMs, start + at(out, -1));
         askLogo(it, g, bm -> {
             if (g != gen || put == null) return; // another picture came, or its name is up in text already
-            Bitmap use = bm == null || GuideActivity.darkLogo(bm) ? null : bm;
-            plan(g, text, use, here, fadeMs, start + at(out, SystemClock.uptimeMillis() - start));
+            plan(g, text, bm, here, fadeMs, start + at(out, SystemClock.uptimeMillis() - start));
         });
         return top;
     }
@@ -141,7 +133,7 @@ final class AmbientTitle {
     }
 
     private void load(String url, Img.Cb done) {
-        Img.load(app, url, V.dp(MAX_W), Img.Lane.SHOWN, owner, box, done);
+        LogoFit.name(app, url, V.dp(MAX_W), V.dp(MAX_H), true, Img.Lane.SHOWN, owner, box, done); // null: none, or too dark
     }
 
     private void up(String text, Bitmap bm, boolean here, int fadeMs) {
@@ -149,10 +141,6 @@ final class AmbientTitle {
         name.setVisibility(bm == null ? View.VISIBLE : View.GONE);
         logo.setVisibility(bm == null ? View.GONE : View.VISIBLE);
         logo.setImageBitmap(bm);
-        if (bm != null) {
-            int[] size = fit(bm.getWidth(), bm.getHeight(), V.dp(MAX_W), V.dp(MAX_H));
-            logo.setLayoutParams(new FrameLayout.LayoutParams(size[0], size[1]));
-        }
         FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) box.getLayoutParams();
         p.gravity = (here ? Gravity.TOP : Gravity.BOTTOM) | Gravity.START;
         box.setLayoutParams(p);

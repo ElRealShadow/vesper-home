@@ -33,7 +33,7 @@ def between(text, a, b):
 
 service, u, nuvio = read("HomeButtonService.java"), read("U.java"), read("Nuvio.java")
 screen = between(service, "    private final BroadcastReceiver screenRx = ", "    /** Shortly after the screen comes on:")
-for off in ("if (Intent.ACTION_SCREEN_OFF.equals(a)) {", 'if (!i.getBooleanExtra("state", true)) {'):
+for off in ("if (Intent.ACTION_SCREEN_OFF.equals(a)) {", 'if (!there) {'):
     assert "main.removeCallbacks(recentsNeverCame);" in block(screen, off), "the screen or the TV goes off: nothing waits for the recent apps screen any more"
 event = block(service, "    @Override public void onAccessibilityEvent(AccessibilityEvent e) {")
 assert 0 < event.index("seeRecents(pkg, cls);") < event.rindex("lastApp = pkg;"), "a screen that comes up is looked at while lastApp is still the one before (not Amazon's home: Vesper goes over that)"
@@ -74,14 +74,15 @@ class SharedPreferences {
     final Map<String, Object> m = new HashMap<>();
     int getInt(String k, int d) { return m.containsKey(k) ? (Integer) m.get(k) : d; }
     String getString(String k, String d) { return m.containsKey(k) ? (String) m.get(k) : d; }
-    SharedPreferences edit() { return this; } SharedPreferences putInt(String k, int v) { m.put(k, v); return this; } void apply() {}
+    Editor edit() { return new Editor(); }
+    class Editor { Editor putInt(String k, int v) { m.put(k, v); return this; } Editor putString(String k, String v) { m.put(k, v); return this; } void apply() {} }
 }
 class ComponentName { final String cls; ComponentName(String p, String c) { cls = c; } }
 class ApplicationInfo { static final int FLAG_SYSTEM = 1; String packageName; int flags; }
-class ActivityInfo { String packageName; ApplicationInfo applicationInfo; }
+class ActivityInfo { String packageName, name; ApplicationInfo applicationInfo; }
 class ResolveInfo { ActivityInfo activityInfo; }
 class Uri { final String s; Uri(String s) { this.s = s; } static Uri parse(String s) { return new Uri(s); } }
-class Intent { static final String ACTION_VIEW = "view"; final Uri uri; Intent(String a, Uri u) { uri = u; } Intent setPackage(String p) { return this; } }
+class Intent { static final String ACTION_VIEW = "view", ACTION_SEARCH = "search"; final Uri uri; Intent(String a) { uri = null; } Intent putExtra(String k, String v) { return this; } Intent setClassName(String p, String n) { return this; } Intent(String a, Uri u) { uri = u; } Intent setPackage(String p) { return this; } }
 class PackageManager {
     static class NameNotFoundException extends Exception {}
     static final int MATCH_DEFAULT_ONLY = 1;
@@ -129,21 +130,26 @@ class TvContract {
 class TextUtils { static boolean isEmpty(CharSequence s) { return s == null || s.length() == 0; } }
 class Log { static void w(String a, String b, Throwable t) { throw new RuntimeException(t); } }
 class Item {
-    String pkg, title, channel; long engaged; Item(String p, String t, long e) { pkg = p; title = t; engaged = e; }
+    String pkg, title, channel, episode; long engaged; Item(String p, String t, long e) { pkg = p; title = t; engaged = e; }
     String art() { return "x"; } String key() { return pkg + title; }
 }
 class Apps { static Set<String> fillOff(String s) { return new HashSet<>(Arrays.asList(s.split("\n"))); } }
+class Events { static class What { static final Object HOME_TWICE = null; } static void note(Object c, Object what) {} }
 class Opened {
     static boolean looked(boolean h, boolean a, boolean f) { return !f; } static boolean listHere(Context c) { return true; } static boolean allowed(Context c) { return true; }
-    static void noteSharing(Context c, Set<String> now) {}
+    static void noteSharing(Context c, Set<String> now) {} static void noteLast(Context c, Map<String, Long> now) {}
 }
-class android { static class util { static class Log { static void i(String a, String b) {} } } }
+class StremioRow { // no Stremio here: its row has a check of its own
+    static class Row { List<Item> titles = new ArrayList<>(); boolean shares, again; }
+    static Row load(Context c, boolean wanted) { return new Row(); } static List<Item> now(Context c) { return new ArrayList<>(); }
+}
+class android { static class app { static class SearchManager { static final String QUERY = "query"; } } static class util { static class Log { static void i(String a, String b) {} } } }
 class KeyEvent {
     static final int ACTION_DOWN = 0, ACTION_UP = 1; final int a; KeyEvent(int a) { this.a = a; }
     int getAction() { return a; } int getRepeatCount() { return 0; } boolean isCanceled() { return false; }
 }
 class ViewConfiguration { static int getLongPressTimeout() { return 500; } }
-class HomeActivity { static final String EXTRA_RECENT = "recent"; }
+class HomeActivity { static final String EXTRA_RECENT = "recent"; static boolean barelyStarted(Item it) { return false; } }
 
 final class U {
     static final String P_NUVIO_PKG = "nuvio_pkg", P_PLAYER_PKG = "player_pkg", P_FILL_OFF = "fill_off";

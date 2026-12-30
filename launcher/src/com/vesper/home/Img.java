@@ -327,6 +327,28 @@ final class Img {
         return out;
     }
 
+    /**
+     * For work that goes on after {@link #load} answered ({@link LogoFit#name}): made as the answer comes, it says later whether
+     * {@code owner} still wants it, by the same rules as an answer: not cancelled, and nothing newer asked for {@code target}.
+     */
+    static final class Still {
+        private final Lane.Waiter w;
+
+        Still(Object owner, Object target) {
+            w = new Lane.Waiter(owner, target, null, 0);
+            synchronized (CURRENT) {
+                Long id = target == null ? null : CURRENT.get(target);
+                int[] gen = owner == null ? null : OWNER_GEN.get(owner);
+                w.id = id == null ? 0 : id;
+                w.gen = gen == null ? 0 : gen[0];
+            }
+        }
+
+        boolean wanted() {
+            synchronized (CURRENT) { return Img.wanted(w); }
+        }
+    }
+
     /** Under the CURRENT lock: the newest request for its target, and its owner hasn't cancelled since. */
     private static boolean wanted(Lane.Waiter w) {
         Long cur = w.target == null ? null : CURRENT.get(w.target);

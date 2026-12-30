@@ -77,14 +77,22 @@ public class HomeButtonService extends AccessibilityService {
             if (Intent.ACTION_SCREEN_OFF.equals(a)) {
                 main.removeCallbacks(wakeAsk);
                 main.removeCallbacks(recentsNeverCame);
+                saver = false;
+                Events.note(HomeButtonService.this, Events.What.ASLEEP);
                 appAtSleep = lastApp;
                 if (volumeHold != null) volumeHold.stop(); // no volume steps in the dark (1.9.0)
             } else if (Intent.ACTION_SCREEN_ON.equals(a)) {
+                Events.note(HomeButtonService.this, Events.What.AWAKE);
                 main.removeCallbacks(wakeAsk);
                 if (askOnWake()) main.postDelayed(wakeAsk, Profiles.Wake.WAKE_SETTLE_MS);
+            } else if (Intent.ACTION_DREAMING_STARTED.equals(a) || Intent.ACTION_DREAMING_STOPPED.equals(a)) {
+                saver = Intent.ACTION_DREAMING_STARTED.equals(a);
+                Events.note(HomeButtonService.this, saver ? Events.What.SAVER : Events.What.SAVER_END);
             } else if (ACTION_HDMI_PLUGGED.equals(a) && !isInitialStickyBroadcast()) {
                 long now = SystemClock.elapsedRealtime();
-                if (!i.getBooleanExtra("state", true)) {
+                boolean there = i.getBooleanExtra("state", true);
+                Events.note(HomeButtonService.this, there ? Events.What.HDMI_ON : Events.What.HDMI_OFF);
+                if (!there) {
                     // The TV went off (or to another input). If this box stays awake, it's back when HDMI is.
                     if (screenOn()) appAtSleep = lastApp;
                     tvOffAt = now;
@@ -118,14 +126,47 @@ public class HomeButtonService extends AccessibilityService {
     private boolean homeHeld;           // ... and has been held long enough to open All apps
     private final Runnable pendingHome = () -> {
         homeWaitingSecond = false;
+        Events.note(this, Events.What.HOME);
         openVesper();
     };
     private final Runnable onHomeHeld = () -> {
         homeHeld = true;
         homeWaitingSecond = false;
         main.removeCallbacks(pendingHome);
+        Events.note(this, Events.What.HOME_HELD);
         openVesper(HomeActivity.EXTRA_ALL_APPS, null);
     };
+
+    // ------------------------------------------------------------------ switched off, and not by you
+
+    /** Home says that this service is off, this many times it comes up at most. */
+    static final int SAY_OFF = 5;
+    private static final String K_SAY_OFF = "say_off";
+
+    /** Whether Home has it to say: some times left, the service off, and Android doesn't open Vesper for Home by itself (chosen as the home app isn't enough: the Shield's own home still comes first). */
+    static boolean sayOff(int left, boolean on, boolean homeApp) { return left > 0 && !on && !homeApp; }
+
+    /**
+     * Asked as Home comes up. This service puts the number back each time it starts, and takes it away when it's switched off
+     * from a settings screen: that was you. Some TVs do it themselves (after stopping Vesper, say), and Home on the remote just stops working.
+     */
+    static boolean sayOff(Context c) {
+        int left = c.getSharedPreferences(STATE, Context.MODE_PRIVATE).getInt(K_SAY_OFF, 0);
+        return left > 0 && sayOff(left, SettingsActivity.serviceOn(c), SettingsActivity.isHome(c));
+    }
+
+    /** It was there to read: one time less. */
+    static void saidOff(Context c) { saysOff(c, c.getSharedPreferences(STATE, Context.MODE_PRIVATE).getInt(K_SAY_OFF, 0) - 1); }
+
+    /** {@code left} more times; 0: you've seen it. */
+    static void saysOff(Context c, int left) {
+        c.getSharedPreferences(STATE, Context.MODE_PRIVATE).edit().putInt(K_SAY_OFF, left).apply();
+    }
+
+    /** Switched off with one of these in front, it was by hand: the TV's settings, or Vesper's (back to the TV's own home). */
+    static boolean byHand(String app, String screen) {
+        return app != null && app.contains("settings") || SettingsActivity.class.getName().equals(screen);
+    }
 
     /** Where Home notes whether it is on screen (its own small file, so Home's settings listener never sees it). */
     private static final String STATE = "home_state", K_IN_FRONT = "home_in_front";
@@ -138,6 +179,7 @@ public class HomeButtonService extends AccessibilityService {
     /** Called by Home from onResume (true) and onPause (false). An update stops Vesper without an onPause. */
     static void noteHomeInFront(Context c, boolean inFront) {
         homeUp = inFront;
+        if (inFront || live == null) Events.note(c, inFront ? Events.What.IN_FRONT : Events.What.LEFT); // else the app that comes tells
         if (inFront) FireHome.vesperUp(SystemClock.uptimeMillis());
         c.getSharedPreferences(STATE, Context.MODE_PRIVATE).edit().putBoolean(K_IN_FRONT, inFront).apply();
     }
@@ -245,6 +287,7 @@ public class HomeButtonService extends AccessibilityService {
     @Override protected void onServiceConnected() {
         android.util.Log.i(TAG, "connected");
         live = this;
+        Events.note(this, Events.What.HELPER_ON);
         askForKeys();
         loadRemap();
         try {
@@ -254,6 +297,8 @@ public class HomeButtonService extends AccessibilityService {
             try {
                 IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_ON);
                 f.addAction(Intent.ACTION_SCREEN_OFF);
+                f.addAction(Intent.ACTION_DREAMING_STARTED);
+                f.addAction(Intent.ACTION_DREAMING_STOPPED);
                 registerReceiver(screenRx, f);
                 screenRxOn = true;
             } catch (Throwable ignored) {}
@@ -289,10 +334,13 @@ public class HomeButtonService extends AccessibilityService {
             // Never take the service down over this; the next Home press still brings Vesper.
         }
         Sleep.arm(this); // after a restart of a TV where Vesper isn't the home app
+        saysOff(this, SAY_OFF);
     }
 
     @Override public void onDestroy() {
         if (live == this) live = null;
+        Events.note(this, Events.What.HELPER_OFF);
+        if (byHand(lastApp, lastCls)) saysOff(this, 0);
         try {
             U.prefs(this).unregisterOnSharedPreferenceChangeListener(remapChanged);
         } catch (Throwable ignored) {}
@@ -316,6 +364,7 @@ public class HomeButtonService extends AccessibilityService {
         fireHome.button(e.getKeyCode(), SystemClock.uptimeMillis()); // nor does this
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_HOME:
+                if (homeInSaver(e)) return false;
                 onHomeKey(e);
                 return true; // the system never sees Home, so its own home screen can't start
             case KeyEvent.KEYCODE_BUTTON_12: // the Netflix button on the SHIELD remote; elsewhere a button like any other
@@ -507,6 +556,7 @@ public class HomeButtonService extends AccessibilityService {
         if (FireHome.LAUNCHER.equals(pkg) && isStockHomeScreen(pkg, cls)) {
             // the plain screen after a crash: whatever you do there, Amazon's home stays, or you'd never get away from it
             String leave = SafeActivity.class.getName().equals(lastCls) ? "crash" : fireHome.leave(homeUp, lastApp, now);
+            Events.note(this, Events.What.TV_HOME);
             android.util.Log.i(TAG, "Amazon's home came up: " + (leave == null ? "Vesper goes over it" : "left alone, " + leave));
             // in front of it: Vesper, so it isn't the app in front either; after a crash, still the plain screen as far as this
             // goes, or Amazon's second word would bring Vesper back over it
@@ -520,6 +570,7 @@ public class HomeButtonService extends AccessibilityService {
         if (isActivity(pkg, cls)) {
             if (!pkg.equals(getPackageName()) && !pkg.equals(FireHome.LAUNCHER)) FireHome.offItsWay();
             if (!pkg.equals(lastApp) && !isStockHomeScreen(pkg, cls)) Apps.noteFront(this, pkg);
+            if (!pkg.equals(getPackageName())) Events.note(this, isStockHomeScreen(pkg, cls) ? Events.What.TV_HOME : Events.What.OTHER_APP);
             lastApp = pkg;
             lastCls = cls;
         }
@@ -527,6 +578,28 @@ public class HomeButtonService extends AccessibilityService {
     }
 
     @Override public void onInterrupt() {}
+
+    private boolean saver;     // a screensaver is on, as Android told
+    private boolean saverHome; // Home went down over it
+    private boolean saverHeld; // and was held: that's Android's own
+
+    /**
+     * Over a screensaver, Home goes on to Android: only Android can end it, and Vesper came up unseen behind it (seen on a
+     * pretend Android TV 14, over a screensaver of another app). Android ends it and stays where it was; Vesper comes too.
+     */
+    private boolean homeInSaver(KeyEvent e) {
+        boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+        if (down && e.getRepeatCount() == 0) saverHome = saver;
+        if (!saverHome) return false;
+        if (down) saverHeld = e.getRepeatCount() > 0;
+        else {
+            saverHome = false;
+            // by the clock too: Android makes a held key's repeats after this, so they often never come by here
+            boolean held = saverHeld || e.getEventTime() - e.getDownTime() >= ViewConfiguration.getLongPressTimeout();
+            if (!held && !e.isCanceled()) pendingHome.run();
+        }
+        return true;
+    }
 
     /**
      * One press: Vesper. Two quick presses: recent apps (the TV's own screen without flashing Vesper first). Hold: All apps.
@@ -555,6 +628,7 @@ public class HomeButtonService extends AccessibilityService {
         } else if (homeIsSecond) {
             homeIsSecond = false;
             homeWaitingSecond = false; // a third quick press starts over
+            Events.note(this, Events.What.HOME_TWICE);
             openRecents();
         } else {
             homeWaitingSecond = true;
@@ -639,8 +713,10 @@ public class HomeButtonService extends AccessibilityService {
             Intent i = HomeActivity.homeIntent(this).addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             if (ask != null) i.putExtra(ask, true).putExtra(HomeActivity.EXTRA_FROM, from);
+            Events.note(this, Events.What.ASKED);
             startActivity(i);
         } catch (Throwable ignored) {
+            Events.note(this, Events.What.REFUSED);
             // If this fails the stock home screen simply stays; never take the service down with it.
             FireHome.offItsWay();
         }

@@ -28,7 +28,7 @@ final class WhatsNew {
     private WhatsNew() {}
 
     /** The release the walkthrough is about: Home offers it once per TV for this name. */
-    static final String RELEASE = "1.9.4";
+    static final String RELEASE = "1.10.0";
 
     // ------------------------------------------------------------------ when Home offers it
 
@@ -56,6 +56,12 @@ final class WhatsNew {
         return d == SHOW;
     }
 
+    /** "What else is new", at the end of the setup after the update (1.10): Home opens the walkthrough at its first step. */
+    static boolean wanted;
+
+    /** The release you saw this for last, or "". */
+    static String last(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(K_SEEN, ""); }
+
     /** Answered: not again for this release. */
     static void markSeen(Context c) {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(K_SEEN, RELEASE).apply();
@@ -69,13 +75,6 @@ final class WhatsNew {
         } catch (Throwable t) {
             return false;
         }
-    }
-
-    /** The steps for this TV, in the profile in use. */
-    static int[] stepsHere(Context c) {
-        return Tour.steps(!U.prefs(c).getBoolean(U.P_CINEMA_DOCK, true) && Folders.any(c),
-                !SettingsActivity.isFireTv(Build.MANUFACTURER, c.getPackageManager().hasSystemFeature("amazon.hardware.fire_tv")),
-                !HomeButtonService.hasRecents(c));
     }
 
     // ------------------------------------------------------------------ the card
@@ -93,7 +92,7 @@ final class WhatsNew {
     /**
      * The offer at the top right of Home, then the walkthrough over a dimmed screen. Like the other overlays, the
      * screen behind can't take the focus while it's open, nor can a screen reader wander off to it. It opens nothing
-     * and changes no setting, and never keeps the TV awake.
+     * itself and changes no setting, and never keeps the TV awake.
      */
     static final class Card {
         private static final int VEIL = 0xC8060910;
@@ -122,12 +121,12 @@ final class WhatsNew {
         private final List<View> blocked = new ArrayList<>();
         private final List<Integer> savedFocus = new ArrayList<>(), savedReader = new ArrayList<>();
 
-        /** {@code onHome}: starts with the offer; else (Settings) at the first step. */
-        Card(Activity act, FrameLayout host, boolean onHome, Host told) {
+        /** {@code onHome}: starts with the offer; else (Settings, or after the guide) at the first of these steps. */
+        Card(Activity act, FrameLayout host, int[] steps, boolean onHome, Host told) {
             this.act = act;
             this.host = host;
             this.told = told;
-            walk = new Tour.Walk(stepsHere(act), onHome);
+            walk = new Tour.Walk(steps, onHome);
             still = U.prefs(act).getBoolean(U.P_REDUCED_MOTION, false);
         }
 
@@ -237,10 +236,10 @@ final class WhatsNew {
         private void pressed(int key) {
             if (!open) return;
             boolean offered = walk.offer();
-            int did = walk.press(key);
+            int at = walk.place(), did = walk.press(key);
             if (offered) tell(); // first: if what comes next stops Vesper, the offer isn't what brings it back
             if (did == Tour.ENDED) end();
-            else if (did == Tour.MOVED && walk.offer()) (walk.onLater() ? later : see).requestFocus();
+            else if (did == Tour.MOVED && walk.place() == at) (walk.onLater() ? later : see).requestFocus();
             else if (did == Tour.MOVED && offered) fromOffer();
             else if (did == Tour.MOVED) step(true);
         }
@@ -420,13 +419,13 @@ final class WhatsNew {
             off.setStroke(Math.max(1, V.dp(0.9f)), 0x44FFFFFF);
             final GradientDrawable on = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0x30FFFFFF, 0x6E0C1018});
             on.setCornerRadius(V.dpf(radius));
-            on.setStroke(Math.max(1, V.dp(1.5f)), V.FOCUS);
+            on.setStroke(V.ringPx(), V.FOCUS);
             b.setBackground(off);
             b.setTextColor(U.alpha(V.TEXT, 0.80f));
             b.setOnFocusChangeListener((v, has) -> {
                 b.setBackground(has ? on : off);
                 b.setTextColor(has ? V.TEXT : U.alpha(V.TEXT, 0.80f));
-                b.animate().scaleX(has ? 1.02f : 1f).scaleY(has ? 1.02f : 1f).setDuration(still ? 0 : V.FOCUS_MS).start();
+                Motion.zoom(b, has ? 1.02f : 1f, V.FOCUS_MS);
             });
             return b;
         }

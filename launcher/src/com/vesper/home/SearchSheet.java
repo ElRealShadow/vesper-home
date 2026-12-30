@@ -11,13 +11,13 @@ import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.text.Editable;
 import android.text.TextUtils;
+import android.util.TypedValue;
 import android.text.TextWatcher;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -82,6 +82,17 @@ final class SearchSheet {
     private final LinearLayout phoneBtn, phoneBox;
     private final ScrollView found;
     private final ImageView phoneCode;
+    /**
+     * What the highlighted film or series is: its whole name, a line of facts and two lines of its story, all from the
+     * search's own answer. Always this high (dp) at the bottom while there are films, so nothing moves.
+     */
+    private final LinearLayout about;
+    private final TextView aboutName, aboutLine, aboutStory;
+    /** On the strip's line of facts: there are actors and directors too, while they're out of sight under it. */
+    private final TextView peopleCue;
+    static final int ABOUT_DP = 84;
+    /** A name too long for one line of the strip: this large (sp), on two. */
+    static final float ABOUT_TWO_SP = 12.5f;
     private final Runnable phoneIdle = this::phoneStop;
     private static final long PHONE_IDLE_MS = 10 * 60_000L;
     private static final int PHONE_CODE = 224; // dp: to be scanned from the sofa
@@ -160,7 +171,7 @@ final class SearchSheet {
         clearBtn.setOnFocusChangeListener((v, has) -> {
             if (has) {
                 GradientDrawable cf = V.shape(0x26FFFFFF, 12, 0);
-                cf.setStroke(Math.max(1, V.dp(1.5f)), V.FOCUS);
+                cf.setStroke(V.ringPx(), V.FOCUS);
                 clearBtn.setBackground(cf);
                 clearBtn.setTextColor(V.TEXT);
             } else {
@@ -191,7 +202,7 @@ final class SearchSheet {
                 GradientDrawable foc = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                         new int[] {0x24FFFFFF, 0x620C1018});
                 foc.setCornerRadius(V.dpf(18));
-                foc.setStroke(Math.max(1, V.dp(1.5f)), V.FOCUS);
+                foc.setStroke(V.ringPx(), V.FOCUS);
                 inputBox.setBackground(foc);
             } else {
                 inputBox.setBackground(boxIdle);
@@ -255,18 +266,29 @@ final class SearchSheet {
 
         View div = new View(a);
         div.setBackgroundColor(0x22FFFFFF);
-        content.addView(div, lp(U.MATCH, Math.max(1, V.dp(1)), 0, 14, 0, 10));
+        content.addView(div, lp(U.MATCH, Math.max(1, V.dp(1)), 0, 12, 0, 6));
 
         // Scrollable Results Area
-        found = new ScrollView(a);
+        found = new ScrollView(a) {
+            @Override protected int computeScrollDeltaToGetChildRectOnScreen(android.graphics.Rect r) {
+                ViewGroup rows = (ViewGroup) getChildAt(0);
+                for (int i = 0; i < rows.getChildCount(); i++) {
+                    View sec = rows.getChildAt(i);
+                    if (sec.getVisibility() != View.VISIBLE || r.centerY() < sec.getTop() || r.centerY() > sec.getBottom()) continue;
+                    return rowTo(sec.getTop() - rows.getPaddingTop(), sec.getBottom(), getScrollY(), getHeight()) - getScrollY();
+                }
+                return super.computeScrollDeltaToGetChildRectOnScreen(r);
+            }
+        };
         found.setVerticalScrollBarEnabled(false);
+        found.setFocusable(false); // with nothing found, Down went to the empty space itself: no highlight anywhere
         found.setClipChildren(false);
         found.setClipToPadding(false);
 
         LinearLayout results = U.col(a);
         results.setClipChildren(false);
         results.setClipToPadding(false);
-        results.setPadding(0, V.dp(2), 0, V.dp(8));
+        results.setPadding(0, V.dp(2), 0, 0); // nothing under the last row: one Down too many scrolled that into view
 
         emptyHint = V.text(a, Tr.s(R.string.sr_press_voice, Tr.s(R.string.sr_voice)),
                 12, 400, U.alpha(V.TEXT, 0.62f));
@@ -287,7 +309,7 @@ final class SearchSheet {
         appsSec.addView(heading(a, Tr.s(R.string.sr_apps)));
         appsRow = hRow(a, appsSec);
         appsSec.setVisibility(View.GONE);
-        results.addView(appsSec, lp(U.MATCH, U.WRAP, 0, 0, 0, 10));
+        results.addView(appsSec, lp(U.MATCH, U.WRAP, 0, 0, 0, 4)); // with the films under it whole above the strip, also at Large
 
         // Movies & Series section
         titlesSec = U.col(a);
@@ -295,7 +317,7 @@ final class SearchSheet {
         titlesSec.addView(heading(a, Tr.s(R.string.sr_titles)));
         titlesRow = hRow(a, titlesSec);
         titlesSec.setVisibility(View.GONE);
-        results.addView(titlesSec, lp(U.MATCH, U.WRAP, 0, 0, 0, 10));
+        results.addView(titlesSec, lp(U.MATCH, U.WRAP, 0, 0, 0, 0));
 
         // People section
         peopleSec = U.col(a);
@@ -303,11 +325,37 @@ final class SearchSheet {
         peopleSec.addView(heading(a, Tr.s(R.string.sr_people)));
         peopleRow = hRow(a, peopleSec);
         peopleSec.setVisibility(View.GONE);
-        results.addView(peopleSec, lp(U.MATCH, U.WRAP, 0, 0, 0, 4));
+        results.addView(peopleSec, lp(U.MATCH, U.WRAP, 0, 10, 0, 0));
 
         found.addView(results, new FrameLayout.LayoutParams(U.MATCH, U.WRAP));
         FrameLayout under = new FrameLayout(a);
         under.addView(found, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+        // nothing here clips its rows (the zoom needs room), so they end at the line above and at the one below
+        found.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.setClipBounds(new android.graphics.Rect(
+                -V.dp(26), -V.dp(6), r - l + V.dp(26), b - t + (aboutShows() ? 0 : V.dp(18)))));
+        about = U.col(a);
+        View line = new View(a);
+        line.setBackgroundColor(0x22FFFFFF);
+        about.addView(line, new LinearLayout.LayoutParams(U.MATCH, Math.max(1, V.dp(1))));
+        aboutName = V.text(a, "", 16, 800, V.TEXT);
+        aboutLine = V.text(a, "", 11, 500, U.alpha(V.TEXT, 0.82f));
+        aboutName.setLineSpacing(0, 0.92f);
+        aboutLine.setSingleLine(true);
+        for (TextView t : new TextView[] {aboutName, aboutLine}) t.setEllipsize(TextUtils.TruncateAt.END);
+        aboutStory = V.text(a, "", 11, 400, U.alpha(V.TEXT, 0.74f));
+        aboutStory.setMaxLines(2);
+        aboutStory.setEllipsize(TextUtils.TruncateAt.END);
+        about.addView(aboutName, lp(U.MATCH, U.WRAP, 0, 9, 0, 0));
+        LinearLayout facts = U.row(a);
+        facts.addView(aboutLine, new LinearLayout.LayoutParams(0, U.WRAP, 1f));
+        peopleCue = V.text(a, "\u2193  " + Tr.s(R.string.sr_people), 9.5f, 500, U.alpha(V.TEXT, 0.78f)); // as under Home's shelves
+        facts.addView(peopleCue, lp(U.WRAP, U.WRAP, 14, 0, 0, 0));
+        about.addView(facts, lp(U.MATCH, U.WRAP, 0, 2, 0, 0));
+        found.setOnScrollChangeListener((v, x, y, wasX, wasY) -> peopleBelow());
+        results.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> peopleBelow());
+        about.addView(aboutStory, lp(V.dp(620), U.WRAP, 0, 3, 0, 0));
+        about.setVisibility(View.GONE);
+        under.addView(about, U.flp(U.MATCH, V.dp(ABOUT_DP), Gravity.BOTTOM));
         phoneBox = U.col(a); // nothing in it takes the highlight: that stays on Phone
         phoneBox.setGravity(Gravity.CENTER_HORIZONTAL);
         phoneBox.setVisibility(View.GONE);
@@ -328,6 +376,52 @@ final class SearchSheet {
         V.unclip(content);
     }
 
+    /**
+     * Where the results scroll to for a row from {@code top} to {@code bottom}, seen {@code high} of them at {@code now}: not at all
+     * when all of it shows; else as little as brings it up whole, with its heading.
+     */
+    static int rowTo(int top, int bottom, int now, int high) {
+        return Math.min(top, bottom > now + high ? bottom - high : now);
+    }
+
+    private boolean aboutShows() { return about != null && about.getVisibility() == View.VISIBLE; }
+
+    /** Actors and directors, and not even their heading in sight: the strip says they're there. */
+    private void peopleBelow() {
+        int heading = peopleSec.getTop() + peopleSec.getChildAt(0).getBottom();
+        peopleCue.setVisibility(peopleSec.getVisibility() == View.VISIBLE && heading > found.getScrollY() + found.getHeight() ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    /** With films in the answer the rows end above the strip; without, they have all the room. */
+    private void aboutRoom(boolean films) {
+        about(null);
+        about.setVisibility(films ? View.VISIBLE : View.GONE);
+        FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) found.getLayoutParams();
+        p.bottomMargin = films ? V.dp(ABOUT_DP) : 0;
+        found.setLayoutParams(p);
+    }
+
+    /** The highlight is on {@code it}; null: on an app, a person or a button, and the strip is empty. */
+    private void about(Nuvio.Item it) {
+        String name = it == null || it.title == null ? "" : it.title;
+        aboutName.setTextSize(TypedValue.COMPLEX_UNIT_PX, V.dpf(16));
+        // the whole name: a very long one is smaller and on two lines, and the story gives one up, so the strip stays as high
+        boolean two = found.getWidth() > 0 && aboutName.getPaint().measureText(name) > found.getWidth();
+        if (two) aboutName.setTextSize(TypedValue.COMPLEX_UNIT_PX, V.dpf(ABOUT_TWO_SP));
+        aboutName.setMaxLines(two ? 2 : 1);
+        aboutStory.setMaxLines(two ? 1 : 2);
+        aboutName.setText(name);
+        aboutLine.setText(it == null ? "" : facts(it));
+        aboutStory.setText(it == null || it.desc == null || "null".equals(it.desc) ? "" : DetailsSheet.flat(it.desc));
+    }
+
+    /** "Film  ·  2025  ·  ★ 7.9  ·  Drama, Mystery": what the answer says of it. */
+    static String facts(Nuvio.Item it) {
+        StringBuilder s = new StringBuilder("series".equals(it.type) ? Tr.s(R.string.one_series) : Tr.s(R.string.film));
+        for (String part : new String[] {it.year, it.rating, it.genre}) if (part != null && !part.isEmpty()) s.append("  \u00b7  ").append(part);
+        return s.toString();
+    }
+
     private LinearLayout hRow(Activity a, LinearLayout parent) {
         HorizontalScrollView hs = new HorizontalScrollView(a) {
             @Override protected int computeScrollDeltaToGetChildRectOnScreen(android.graphics.Rect r) {
@@ -337,7 +431,6 @@ final class SearchSheet {
                 return target - getScrollX();
             }
         };
-        hs.setSmoothScrollingEnabled(true);
         hs.setHorizontalScrollBarEnabled(false);
         hs.setHorizontalFadingEdgeEnabled(false); // it ended before the panel does: a hard strip after the fade
         hs.setClipChildren(false);
@@ -405,6 +498,7 @@ final class SearchSheet {
     private void codeShow() {
         if (!open || !phoneBtn.hasFocus()) return; // you went on meanwhile
         found.setAlpha(0f);
+        about.setAlpha(0f);
         phoneBox.setVisibility(View.VISIBLE);
     }
 
@@ -413,6 +507,7 @@ final class SearchSheet {
         if (phoneBox.getVisibility() != View.VISIBLE) return false;
         phoneBox.setVisibility(View.GONE);
         found.setAlpha(1f);
+        about.setAlpha(1f);
         return true;
     }
 
@@ -521,13 +616,8 @@ final class SearchSheet {
             for (TextView t : headings) t.setTextColor(V.accent()); // the film's colour of now (1.9.3): Search is made once
             overlay.bringToFront();
             overlay.setVisibility(View.VISIBLE);
-            overlay.animate().cancel();
-            card.animate().cancel();
-            overlay.setAlpha(0f);
-            card.setScaleX(0.95f);
-            card.setScaleY(0.95f);
-            overlay.animate().alpha(1f).setDuration(200).start();
-            card.animate().scaleX(1f).scaleY(1f).setDuration(240).setInterpolator(new DecelerateInterpolator(1.6f)).start();
+            Motion.lists(overlay);
+            Motion.open(overlay, card, 0.95f, 200, 240);
         }
     }
 
@@ -689,7 +779,7 @@ final class SearchSheet {
                 GradientDrawable foc = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                         new int[] {0x26FFFFFF, 0x6E0C1018});
                 foc.setCornerRadius(V.dpf(18));
-                foc.setStroke(Math.max(1, V.dp(1.5f)), V.FOCUS);
+                foc.setStroke(V.ringPx(), V.FOCUS);
                 voiceBtn.setBackground(foc);
                 V.tint(voiceBtn, V.TEXT);
             } else {
@@ -738,13 +828,12 @@ final class SearchSheet {
             if (overlay.getParent() == host) host.removeView(overlay);
             return;
         }
-        overlay.animate().alpha(0f).setDuration(170).withEndAction(() -> {
+        Motion.close(overlay, card, 170, () -> {
             if (!open) {
                 if (overlay.getParent() == host) host.removeView(overlay);
                 cb.onDismiss();
             }
-        }).start();
-        card.animate().scaleX(0.96f).scaleY(0.96f).setDuration(170).start();
+        });
     }
 
     private void hideKeyboard() {
@@ -764,6 +853,7 @@ final class SearchSheet {
         appsSec.setVisibility(View.GONE);
         titlesSec.setVisibility(View.GONE);
         peopleSec.setVisibility(View.GONE);
+        aboutRoom(false);
 
         shownQuery = null;
         tmdbShown = false;
@@ -824,14 +914,14 @@ final class SearchSheet {
                         GradientDrawable foc = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                                 new int[] {0x26FFFFFF, 0x6E0C1018});
                         foc.setCornerRadius(V.dpf(12));
-                        foc.setStroke(Math.max(1, V.dp(1.5f)), V.FOCUS);
+                        foc.setStroke(V.ringPx(), V.FOCUS);
                         chip.setBackground(foc);
                         nm.setTextColor(V.TEXT);
                     } else {
                         chip.setBackground(idle);
                         nm.setTextColor(U.alpha(V.TEXT, 0.85f));
                     }
-                    chip.animate().scaleX(has ? 1.04f : 1f).scaleY(has ? 1.04f : 1f).setDuration(V.FOCUS_MS).start();
+                    Motion.zoom(chip, has ? 1.04f : 1f, V.FOCUS_MS);
                 });
                 chip.setOnClickListener(v -> {
                     saveRecent(q);
@@ -890,6 +980,7 @@ final class SearchSheet {
         // Movies & Series
         if (!res.titles.isEmpty()) {
             titlesSec.setVisibility(View.VISIBLE);
+            aboutRoom(true);
             int pw = V.dp(68), ph = V.dp(100), pad = V.dp(3);
             for (int i = 0; i < res.titles.size(); i++) {
                 final Nuvio.Item it = res.titles.get(i);
@@ -909,26 +1000,24 @@ final class SearchSheet {
                 fb.setMaxLines(3);
                 fb.setPadding(V.dp(4), 0, V.dp(4), 0);
                 inner.addView(fb, new FrameLayout.LayoutParams(U.MATCH, U.WRAP, Gravity.CENTER));
-                String artUrl = posterOf(it);
-                if (!TextUtils.isEmpty(artUrl)) {
-                    Img.load(act, artUrl, pw, bm -> {
-                        if (token == searchToken && bm != null) { iv.setImageBitmap(bm); fb.setVisibility(View.GONE); }
-                    });
-                }
+                Cover.ready(iv, pw, ph, it.title, it.year);
+                Img.load(act, posterOf(it), pw, bm -> { // none at all: answered at once
+                    if (token != searchToken) return;
+                    Cover.answer(iv, bm);
+                    fb.setVisibility(View.GONE);
+                });
                 wrap.addView(inner, new FrameLayout.LayoutParams(pw, ph, Gravity.CENTER));
 
                 final View ring = new View(act);
-                GradientDrawable rg = V.shape(0, 12, 0);
-                rg.setStroke(V.dp(1.5f), V.FOCUS);
-                ring.setBackground(rg);
+                ring.setBackground(new EdgeRing(V.dpf(12), pad));
                 ring.setAlpha(0f);
                 wrap.addView(ring, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
 
                 final TextView t = V.text(act, it.title, 9.5f, 600, V.TEXT);
                 wrap.setOnFocusChangeListener((v, has) -> {
-                    V.marquee(t, has); // a cut-off name passes by
-                    wrap.animate().scaleX(has ? 1.07f : 1f).scaleY(has ? 1.07f : 1f).setDuration(140).start();
-                    ring.animate().alpha(has ? 1f : 0f).setDuration(130).start();
+                    about(has ? it : null); // its whole name, so the one under the poster stands still
+                    Motion.zoom(wrap, has ? 1.07f : 1f, 140);
+                    Motion.fade(ring, has ? 1f : 0f, 130);
                 });
                 wrap.setOnClickListener(v -> {
                     saveRecent(q);
@@ -987,9 +1076,7 @@ final class SearchSheet {
                 avWrap.addView(av, new FrameLayout.LayoutParams(V.dp(46), V.dp(46), Gravity.CENTER));
 
                 final View ring = new View(act);
-                GradientDrawable rg = V.shape(0, 26, 0);
-                rg.setStroke(V.dp(1.5f), V.FOCUS);
-                ring.setBackground(rg);
+                ring.setBackground(new EdgeRing(V.dpf(26), V.dp(3)));
                 ring.setAlpha(0f);
                 avWrap.addView(ring, new FrameLayout.LayoutParams(V.dp(52), V.dp(52), Gravity.CENTER));
                 c.addView(avWrap, new LinearLayout.LayoutParams(V.dp(52), V.dp(52)));
@@ -1008,8 +1095,8 @@ final class SearchSheet {
                     c.addView(rl, lp(V.dp(72), U.WRAP, 0, 1, 0, 0));
                 }
                 c.setOnFocusChangeListener((v, has) -> {
-                    c.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f).setDuration(140).start();
-                    ring.animate().alpha(has ? 1f : 0f).setDuration(130).start();
+                    Motion.zoom(c, has ? 1.08f : 1f, 140);
+                    Motion.fade(ring, has ? 1f : 0f, 130);
                     nm.setTextColor(has ? V.accent() : V.TEXT);
                 });
                 c.setOnClickListener(v -> {
@@ -1107,14 +1194,14 @@ final class SearchSheet {
                 GradientDrawable foc = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                         new int[] {0x26FFFFFF, 0x6E0C1018});
                 foc.setCornerRadius(V.dpf(18));
-                foc.setStroke(Math.max(1, V.dp(1.5f)), V.FOCUS);
+                foc.setStroke(V.ringPx(), V.FOCUS);
                 p.setBackground(foc);
                 V.tint(p, V.TEXT);
             } else {
                 p.setBackground(idle);
                 V.tint(p, U.alpha(V.TEXT, 0.84f));
             }
-            p.animate().scaleX(has ? 1.04f : 1f).scaleY(has ? 1.04f : 1f).setDuration(V.FOCUS_MS).start();
+            Motion.zoom(p, has ? 1.04f : 1f, V.FOCUS_MS);
         });
         p.setOnClickListener(onClick);
         return p;

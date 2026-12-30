@@ -17,7 +17,6 @@ echo Installing Vesper Home...
 if not exist VesperHome.apk ( echo Put VesperHome.apk next to this file first. & pause & exit /b 1 )
 "%ADB%" -s %IP% install -r -g VesperHome.apk || ( pause & exit /b 1 )
 set "P=com.vesper.home"
-"%ADB%" -s %IP% shell pm grant %P% android.permission.READ_EXTERNAL_STORAGE >nul 2>&1
 "%ADB%" -s %IP% shell pm grant %P% com.android.providers.tv.permission.READ_EPG_DATA >nul 2>&1
 "%ADB%" -s %IP% shell pm grant %P% android.permission.READ_TV_LISTINGS >nul 2>&1
 "%ADB%" -s %IP% shell pm grant %P% android.permission.DUMP >nul 2>&1

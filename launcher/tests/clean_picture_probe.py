@@ -2,6 +2,7 @@
 
 A normal picture with text on it gives way to TMDB's one without: known ahead, asked for first in Ambient, late, or not to
 be had. The waits run on a pretend clock. What it can't tell: how often TMDB marks a picture that has text, and how it looks.
+And the picture that leaves room for the words (Room.java, as it is too), with small copies drawn here.
 """
 from pathlib import Path
 import os
@@ -16,6 +17,21 @@ code = (src / "FilmPictures.java").read_text(encoding="utf-8")
 
 FAKES = {
 "android/content/Context.java": "package android.content; public class Context { }",
+"android/graphics/Bitmap.java": """package android.graphics;
+public class Bitmap {
+    static public int open; final int w, h; final int[] p;
+    /** 'w': stripes behind the words, 'b': beside them, 'c': in colour; "tiny": a copy too small to look at. */
+    Bitmap(String s) {
+        w = s.equals("tiny") ? 40 : 300; h = w * 169 / 300; p = new int[w * h]; open++;
+        for (int i = 0; i < p.length; i++) {
+            int x = i % w, y = i / w; boolean words = x < w / 2 && y > h / 2, on = x / 10 % 2 == 0 && (words ? s.contains("w") : s.contains("b"));
+            int v = on ? 180 : 60; p[i] = 0xFF000000 | Math.min(255, v + (s.contains("c") ? 60 : 0)) << 16 | v << 8 | v;
+        }
+    }
+    public int getWidth() { return w; } public int getHeight() { return h; } public void recycle() { open--; }
+    public void getPixels(int[] to, int offset, int stride, int x, int y, int w, int h) { if (offset != 0 || x != 0 || y != 0 || stride != this.w || w != this.w || h != this.h) throw new IllegalArgumentException(); System.arraycopy(p, 0, to, 0, p.length); }
+}""",
+"android/graphics/BitmapFactory.java": "package android.graphics; public class BitmapFactory { public static Bitmap decodeByteArray(byte[] b, int at, int n) { String s = new String(b, at, n); return s.equals(\"torn\") ? null : new Bitmap(s); } }",
 "android/text/TextUtils.java": "package android.text; public class TextUtils { public static boolean isEmpty(CharSequence s) { return s == null || s.length() == 0; } }",
 "com/vesper/home/Nuvio.java": """package com.vesper.home;
 class Nuvio { static class Item { String name, poster; boolean tall; long id; Item(String n, long id) { name = n; this.id = id; } String art() { return poster; } String tmdbPath() { return id == 0 ? null : "movie/" + id; } } }""",
@@ -54,6 +70,12 @@ class Img {
     interface Cb { void done(String bm); }
     static final Set<String> broken = new HashSet<>();
     static final List<String> asked = new ArrayList<>();
+    /** The small copies, by their file: what's drawn on them. */
+    static final Map<String, String> small = new HashMap<>(); static final List<String> looked = new ArrayList<>();
+    static byte[] bytes(android.content.Context c, String uri) {
+        if (!uri.startsWith("https://image.tmdb.org/t/p/w300/")) throw new AssertionError("not a small copy: " + uri);
+        String f = uri.substring(uri.lastIndexOf('/')), s = small.get(f); if (s != null) looked.add(f); return s == null ? null : s.getBytes();
+    }
     static String sized(String uri, String size) { return uri == null ? null : uri.replaceFirst("/t/p/[^/]+/", "/t/p/" + size + "/"); }
     static void load(android.content.Context c, String url, int w, Lane l, Object owner, Object target, Cb cb) {
         asked.add(url.substring(url.lastIndexOf('/') + 1) + (url.contains("/w1280/") ? "" : " AT ANOTHER SIZE"));
@@ -74,7 +96,7 @@ class Streaming {
     static String tmdbLogo(android.content.Context c, Nuvio.Item it) {
         questions++;
         if (crash) throw new IllegalStateException("no answer");
-        if (!offline) FilmPictures.learn(Art.backdrop(normal.get(it.id)), lists.get(it.id), false);
+        if (!offline) { FilmPictures.learn(Art.backdrop(normal.get(it.id)), lists.get(it.id), it.name.startsWith("episode")); U.IO.execute(() -> FilmPictures.room(c, Art.backdrop(normal.get(it.id)), lists.get(it.id))); }
         return null;
     }
     static String tmdbAlternate(android.content.Context c, Nuvio.Item it, String first) { return offline ? null : Art.backdrop(FilmPictures.choose(lists.get(it.id), first)); }
@@ -91,7 +113,18 @@ public class Walk {
     static final List<String> up = new ArrayList<>();
     static String pic(Nuvio.Item it) { return Streaming.Art.backdrop(Streaming.normal.get(it.id)); }
     static void ask(FilmPictures p, Nuvio.Item it) { p.load(C, it, pic(it), "w1280", 1920, OWNER, SLOT, bm -> { up.add(bm); if (bm != null) p.shown(it); }); }
+    static String came; /** A picture you saw before, asked by its own address. */
+    static String again(FilmPictures p, Nuvio.Item it, String was) { up.clear(); p.load(C, it, pic(it), "w1280", 1920, OWNER, SLOT, was, bm -> { up.add(bm); came = p.came(); }); U.answer(); U.answer(); U.MAIN.run(60_000); same(1, up.size(), it.name + ": one answer, back"); return up.get(0); }
     static String turn(FilmPictures p, Nuvio.Item it) { up.clear(); ask(p, it); U.answer(); U.answer(); U.MAIN.run(60_000); same(1, up.size(), it.name + ": one answer a turn"); return up.get(0); }
+
+    /** Known about it after TMDB answered: which picture it has from then on. */
+    static String settled(Nuvio.Item it) { Streaming.tmdbLogo(C, it); U.answer(); String n = FilmPictures.clean(pic(it)); n = n == null ? pic(it) : n; return n.substring(n.lastIndexOf('/') + 1); }
+    static void room(long id, String what, String want, String... drawn) {
+        String[] names = {"n", "calm", "more", "last"}; FilmPictures.Backdrop[] all = new FilmPictures.Backdrop[drawn.length];
+        for (int i = 0; i < drawn.length; i++) { String f = "/" + names[i] + id + ".jpg"; all[i] = b(f, null, 90 - i); Img.small.put(f, drawn[i].replace("busy ", "")); }
+        same((want.equals("own") ? "n" : want) + id + ".jpg", settled(film(id, "/n" + id + ".jpg", all)), what);
+    }
+    static String looks(long id) { List<String> l = new ArrayList<>(Img.looked); l.removeIf(f -> !f.endsWith(id + ".jpg")); return l.toString(); }
 
     public static void main(String[] a) {
         // --- the rule
@@ -126,6 +159,14 @@ public class Walk {
         p = new FilmPictures(); same("b.jpg", turn(p, fine), "a picture without text stays"); same("b-more.jpg", turn(p, fine), "and its second picture is as before");
         Nuvio.Item only = film(3, "/c.jpg", b("/c.jpg", "en", 2), b("/c-de.jpg", "de", 90));
         p = new FilmPictures(); same("c.jpg", turn(p, only), "none without text: its own"); same("c.jpg", turn(p, only), "each time");
+
+        // --- back to one you saw: that very picture (Codex's review of the ten)
+        String w1280 = "https://image.tmdb.org/t/p/w1280/"; p = new FilmPictures(); same("b.jpg", turn(p, fine), "its first picture"); same(w1280 + "b.jpg", p.came(), "that's the one"); same("b-more.jpg", turn(p, fine), "later its second"); String second = p.came(); same(w1280 + "b-more.jpg", second, "and it says so"); same("a-clean.jpg", turn(p, text), "another film");
+        int asked = Streaming.questions; same("b-more.jpg", again(p, fine, second), "back: the second, as you saw it, not its first"); same(second, came, "known by its address again"); same("b.jpg", again(p, fine, w1280 + "b.jpg"), "and the first when that was it"); same(asked, Streaming.questions, "nothing is looked up for it");
+        Img.broken.add("/b-more.jpg"); same("b.jpg", again(p, fine, second), "it can't be had any more: its normal one"); same(w1280 + "b.jpg", came, "and that's what is noted"); Img.broken.remove("/b-more.jpg");
+        Img.broken.add("/b-gone.jpg"); p = new FilmPictures(); turn(p, fine); same("b.jpg", again(p, fine, w1280 + "b-gone.jpg"), "its normal one, also when its second is the next turn");
+        up.clear(); p.load(C, fine, pic(fine), "w1280", 1920, OWNER, SLOT, second, bm -> up.add(bm)); p.stop(); U.answer(); U.MAIN.run(60_000); same(0, up.size(), "Home came back meanwhile: nothing any more");
+        up.clear(); p.load(C, fine, pic(fine), "w1280", 1920, OWNER, SLOT, second, bm -> up.add("old")); p.load(C, text, pic(text), "w1280", 1920, OWNER, SLOT, w1280 + "a-second.jpg", bm -> up.add(bm)); U.answer(); U.MAIN.run(60_000); same("[a-second.jpg]", up.toString(), "two presses: only the newest");
 
         // --- it doesn't load
         Nuvio.Item gone = film(4, "/d.jpg", b("/d.jpg", "en", 2), b("/d-clean.jpg", null, 9)); Img.broken.add("/d-clean.jpg");
@@ -162,12 +203,26 @@ public class Walk {
         U.answer(); U.MAIN.run(60_000); same("[m.jpg]", up.toString(), "and the older film's answer never lands on it"); same("m.jpg", String.join(" ", Img.asked.subList(before, Img.asked.size())), "nor is its picture asked for any more: that would take the newer one's place");
         p = new FilmPictures(); up.clear(); ask(p, y); p.stop(); U.answer(); U.MAIN.run(60_000); same("[]", up.toString(), "Ambient ended: nothing comes any more");
         same("m-clean.jpg", turn(p, y), "and the next Ambient starts well");
+
+        // --- room for the words
+        room(20, "a much calmer one: that one", "calm", "busy wb", "b"); room(21, "calm where the words are: it stays", "own", "b", "b");
+        room(22, "the calmer one has nothing to see: it stays", "own", "wb", ""); room(23, "the calmer one is grey: it stays", "own", "wbc", "b"); room(24, "busy too: it stays", "own", "wb", "wb");
+        room(25, "the second other one", "more", "wb", "wb", "b"); room(26, "the third isn't looked at", "own", "wb", "wb", "wb", "b");
+        room(27, "one that can't be read", "more", "wb", "torn", "b"); room(28, "or is too small", "more", "wb", "tiny", "b"); room(29, "its own can't be read: it stays", "own", "torn", "b");
+        same("[/n20.jpg, /calm20.jpg]", looks(20), "both looked at"); same("[/n21.jpg]", looks(21), "calm enough: the others aren't fetched"); same("[/n26.jpg, /calm26.jpg, /more26.jpg]", looks(26), "three at most");
+        same(0, android.graphics.Bitmap.open, "no copy stays in memory");
+        Nuvio.Item both = film(30, "/both.jpg", b("/both.jpg", "en", 80), b("/both-clean.jpg", null, 50), b("/both-calm.jpg", null, 20)); Img.small.put("/both-clean.jpg", "wb"); Img.small.put("/both-calm.jpg", "b"); Img.small.put("/both.jpg", "b");
+        same("both-calm.jpg", settled(both), "text on its own: from the ones without, the calmer one");
+        Nuvio.Item still = film(31, "/still31.jpg", b("/b31.jpg", null, 50)); still.name = "episode31"; Img.small.put("/still31.jpg", "wb"); Img.small.put("/b31.jpg", "b"); same("still31.jpg", settled(still), "an episode's own picture stays");
+        p = new FilmPictures(); Nuvio.Item first = film(32, "/n32.jpg", b("/n32.jpg", null, 80), b("/calm32.jpg", null, 50)); Img.small.put("/n32.jpg", "wb"); Img.small.put("/calm32.jpg", "b"); settled(first);
+        same("calm32.jpg", turn(p, first), "Ambient: the calmer one first"); same("n32.jpg", turn(p, first), "and the one from before as its second");
         for (String s : Img.asked) same(false, s.contains("ANOTHER SIZE"), "every picture at the size the TV asked for: " + s);
         System.out.println("PASS Pictures without text: " + checks + " checks");
     }
 }""",
 }
 FAKES["com/vesper/home/FilmPictures.java"] = code
+FAKES["com/vesper/home/Room.java"] = (src / "Room.java").read_text(encoding="utf-8")
 
 # --- Home and Details with the same pretend TMDB: their own methods, cut out as they are (Codex's second review of 1.9.3)
 home, details, streaming = ((src / n).read_text(encoding="utf-8") for n in ("HomeActivity.java", "DetailsSheet.java", "Streaming.java"))
@@ -219,6 +274,7 @@ class JSONObject { final Map<String, Object> m = new HashMap<>(); JSONObject put
     double optDouble(String k, double d) { return m.get(k) instanceof Number ? ((Number) m.get(k)).doubleValue() : d; } JSONArray optJSONArray(String k) { return (JSONArray) m.get(k); } }
 class V { static int dp(float x) { return (int) x; } }
 class Finish { static float art(float f) { return f; } }
+class Motion { static void fade(DetailsSheet.Card v, float to, int ms) { v.animate().alpha(to).setDuration(ms).start(); } }
 //SPOT""".replace("//LOGO", block(streaming, "    static String tmdbLogo(") + "\n" + block(streaming, "    private static List<FilmPictures.Backdrop> backdrops(")).replace(
     "//SPOT", "class SpotSource {\n" + block((src / "SpotSource.java").read_text(encoding="utf-8"), "    static String picture(") + "\n}")
 HOUSE["com/vesper/home/HomeActivity.java"] = """package com.vesper.home;
@@ -230,7 +286,7 @@ class HomeActivity extends Context {
     static final int WALL_W = 1920; static final String P_BRIGHT = "b";
     static class Prefs { boolean getBoolean(String k, boolean d) { return false; } } final Prefs prefs = new Prefs();
     final Map<String, String> backdropFallback = new LinkedHashMap<>(); final Object backdropSlot = new Object();
-    Object heroKey; int heroToken; String lastArt; Nuvio.Item lastArtTitle; boolean artComing, ambient, away; Runnable nextBackdrop = () -> {}; Nuvio.Item on;
+    Object heroKey; int heroToken; String lastArt, cameArt; Nuvio.Item lastArtTitle; boolean artComing, ambient, away; Runnable nextBackdrop = () -> {}; Nuvio.Item on;
     String tmdbWallSize() { return "w1280"; } boolean picturesAway() { return away; } boolean wallpaperMode() { return false; } boolean liveHeroUp() { return false; }
     void showOnWall(String bm, int ms, Nuvio.Item it) { wall.up = bm; } Nuvio.Item titleOf(Object key) { return on; }
     void postBackdrop(String bm, Nuvio.Item title, int token, boolean a, boolean b) { if (token == heroToken && !away) { artComing = false; showOnWall(bm, 0, title); } }
@@ -245,7 +301,7 @@ HOUSE["com/vesper/home/DetailsSheet.java"] = """package com.vesper.home;
 import android.content.Context; import android.text.TextUtils;
 class DetailsSheet {
     static class Card { String up; void setImageBitmap(String s) { up = s; } Card animate() { return this; } Card alpha(float a) { return this; } Card setDuration(long n) { return this; } void start() {} }
-    final Context act = new Context(); int loadToken = 1; boolean open = true; final Card cardArt = new Card(); String logo; void loadLogo(String s, int token) { logo = s; }
+    final Context act = new Context(); int loadToken = 1; boolean open = true; final Card cardArt = new Card(); void filmArt(String s) { cardArt.up = s; } String logo; void loadLogo(String s, int token) { logo = s; }
     void open(final Nuvio.Item it) {
         final int token = loadToken; final Context app = act;
 //ART
@@ -254,7 +310,7 @@ class DetailsSheet {
         });
         U.MAIN.run(0); U.answer(); U.MAIN.run(0);
     }
-}""".replace("//ART", between(details, "        final String art = it.art();", "        if (!TextUtils.isEmpty(it.logo)) loadLogo(").replace('"w780"', '"w1280"')).replace("//LOGO",
+}""".replace("//ART", between(details, "        final String art = it.art();", "        if (logoView.getDrawable() == null").replace('"w780"', '"w1280"')).replace("//LOGO",
     between(details, "            final boolean noLogo = ", "            final Streaming.Details d = "))
 HOUSE["com/vesper/home/Walk.java"] = """package com.vesper.home;
 import java.util.*;
@@ -292,7 +348,7 @@ public class Walk {
         Nuvio.Item three = film(8, "own3", "wide3", true); tmdb(8, "wide3:en", "clean3"); h.rest(three); h.rest(other); Img.broken.addAll(Arrays.asList("/clean3.jpg", "/wide3.jpg")); asked(); h.rest(three);
         same("own3.jpg", h.wall.up, "neither without text nor TMDB's: the app's own after all"); same("[clean3.jpg, wide3.jpg, own3.jpg]", asked().toString(), "in that order");
         // back from a film (pictures let go), and out of Ambient: the one that worked, not the one that didn't
-        h.wall.up = null; Img.places.clear(); h.back(true); same("own3.jpg", h.wall.up, "back on Home: it's there again"); same(false, h.artComing, "nothing on its way any more"); same("[(only on the TV) clean3.jpg, wide3.jpg, own3.jpg]", asked().toString(), "the one that just failed isn't fetched again"); for (Object o : Img.places) same(h.backdropSlot, o, "in Home's own place in line");
+        h.wall.up = null; Img.places.clear(); h.back(true); same("own3.jpg", h.wall.up, "back on Home: it's there again"); same(true, h.cameArt.endsWith("own3.jpg"), "and that's the one Ambient starts from: " + h.cameArt); same(false, h.artComing, "nothing on its way any more"); same("[(only on the TV) clean3.jpg, wide3.jpg, own3.jpg]", asked().toString(), "the one that just failed isn't fetched again"); for (Object o : Img.places) same(h.backdropSlot, o, "in Home's own place in line");
         h.wall.up = "ambients.jpg"; Img.places.clear(); h.artComing = true; h.back(false); same("own3.jpg", h.wall.up, "Ambient ends: this film's own, not Ambient's last"); same(true, h.artComing, "and what else is on its way still is"); for (Object o : Img.places) same(null, o, "beside it");
         android.os.SystemClock.now += HomeActivity.BackdropFailures.RETRY_MS; Img.broken.clear(); h.wall.up = null; h.back(true); same("clean3.jpg", h.wall.up, "five minutes later it's tried again");
         h.wall.up = "newer.jpg"; h.back(true); same("newer.jpg", h.wall.up, "a picture that came meanwhile stays"); h.ambient = true; h.back(false); same("newer.jpg", h.wall.up, "Ambient again meanwhile: nothing"); h.ambient = false;

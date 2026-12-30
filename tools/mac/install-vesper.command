@@ -38,7 +38,6 @@ P="$VESPER_PKG"
 echo "Installing $(basename "$APK") on $IP…"
 A install -r -g "$APK"
 
-A shell pm grant "$P" android.permission.READ_EXTERNAL_STORAGE >/dev/null 2>&1 || true
 A shell pm grant "$P" android.permission.RECORD_AUDIO >/dev/null 2>&1 || true
 A shell pm grant "$P" com.android.providers.tv.permission.READ_EPG_DATA >/dev/null 2>&1 || true
 A shell pm grant "$P" android.permission.READ_TV_LISTINGS >/dev/null 2>&1 || true

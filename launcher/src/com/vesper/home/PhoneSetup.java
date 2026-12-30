@@ -50,6 +50,14 @@ final class PhoneSetup {
         default void onStatus(String status) {}
     }
 
+    /** A page of its own behind a QR code ({@link PhoneSearch}, {@link PhoneSignIn}): while it's up nothing of the setup answers. */
+    interface Page {
+        /** Answers one request that had the right address. {@code body}: what came with it, null when it was too much. */
+        void answer(OutputStream out, String token, String method, String sub, String query, byte[] body) throws Exception;
+        /** What any other address gets. */
+        String closed();
+    }
+
     static final int MAX_BODY = 5 * 1024 * 1024;
     /** A backup with up to 6 photos (512 px PNGs, base64) can pass 5 MB; only Restore may send this much. */
     static final int MAX_RESTORE_BODY = 16 * 1024 * 1024;
@@ -81,7 +89,12 @@ final class PhoneSetup {
 
     private final Context app;
     private final Listener listener;
-    private final PhoneSearch search; // null: Setup from phone
+    private final Page alone; // null: Setup from phone
+    /** What its page has: everything, or one question of the setup ({@link PhoneStep}). */
+    private final int only;
+    static final int ALL = 0, KEY = 1, HOME = 2;
+    /** All that the Home button's own page can ask: it stays open while you're in the TV's settings. */
+    private static final Set<String> HOME_ASKS = new HashSet<>(Arrays.asList("/", "/developer-options", "/home-button"));
     private final Set<Socket> activeSockets = new HashSet<>();
     private volatile ServerSocket server;
     private volatile ThreadPoolExecutor pool;
@@ -91,18 +104,25 @@ final class PhoneSetup {
     volatile boolean onTv = true;
     private String token = "";
 
-    PhoneSetup(Context ctx, Listener listener) {
+    PhoneSetup(Context ctx, Listener listener) { this(ctx, ALL, listener); }
+
+    PhoneSetup(Context ctx, int only, Listener listener) {
         this.app = ctx.getApplicationContext();
         this.listener = listener;
-        this.search = null;
+        this.alone = null;
+        this.only = only;
     }
 
-    /** Type on your phone: only {@code search} answers, and there's no Context here for anything else. */
-    PhoneSetup(PhoneSearch search) {
+    /** Only {@code page} answers, and there's no Context here for anything else. */
+    PhoneSetup(Page page) {
         this.app = null;
         this.listener = null;
-        this.search = search;
+        this.alone = page;
+        this.only = ALL;
     }
+
+    /** Setup from phone, not a page of its own. */
+    boolean setup() { return alone == null; }
 
     static ThreadPoolExecutor newConnPool(String namePrefix) {
         ThreadPoolExecutor p = new ThreadPoolExecutor(
@@ -190,7 +210,7 @@ final class PhoneSetup {
             Head head = readHead(in);
             if (head == null) return;
             if (head.tooLarge) {
-                if (search != null) sendText(out, 413, "text/plain", ""); // none of the setup's own words there (1.9.2)
+                if (alone != null) sendText(out, 413, "text/plain", ""); // none of the setup's own words there (1.9.2)
                 else sendJson(out, 413, error(isRestore(head.target) ? Tr.s(R.string.ps_err_backup_too_large) : Tr.s(R.string.ps_err_file_too_large)));
                 return;
             }
@@ -208,22 +228,24 @@ final class PhoneSetup {
                 if ("/favicon.ico".equals(path) || "/apple-touch-icon.png".equals(path)) {
                     sendText(out, 404, "text/plain", "Not found");
                 } else {
-                    sendText(out, 404, "text/html; charset=utf-8", search != null ? PhoneSearch.expiredPage() : expiredPage());
+                    sendText(out, 404, "text/html; charset=utf-8", alone != null ? alone.closed() : only == ALL ? expiredPage() : PhoneStep.closed());
                 }
                 return;
             }
             String sub = path.length() == prefix.length() ? "/" : path.substring(prefix.length());
-            if (search != null) { // nothing below answers then: no keys, backup, photos or apps
-                search.answer(out, token, method, sub, query, contentLen > PhoneSearch.MAX_BODY ? null : readBody(in, contentLen));
+            if (alone != null) { // nothing below answers then: no keys, backup, photos or apps
+                alone.answer(out, token, method, sub, query, contentLen > PhoneSearch.MAX_BODY ? null : readBody(in, contentLen));
                 return;
             }
 
-            if ("GET".equals(method) && "/".equals(sub)) {
+            if (only == HOME && !HOME_ASKS.contains(sub)) {
+                sendText(out, 404, "text/plain", "Not found");
+            } else if ("GET".equals(method) && ("/".equals(sub) || "/all".equals(sub))) {
                 if (!phoneConnected) {
                     phoneConnected = true;
                     emitStatus(Tr.s(R.string.ps_phone_connected));
                 }
-                sendText(out, 200, "text/html; charset=utf-8", buildPage());
+                sendText(out, 200, "text/html; charset=utf-8", only == ALL || "/all".equals(sub) ? buildPage() : only == KEY ? PhoneStep.key(token) : PhoneStep.home(token, HomeUnlock.card(app)));
             } else if ("POST".equals(method) && "/developer-options".equals(sub)) {
                 if (!HomeUnlock.offered(app)) {
                     sendJson(out, 409, error(Tr.s(R.string.ps_failed)));
@@ -246,6 +268,7 @@ final class PhoneSetup {
                 else sendBytes(out, 200, "image/png", png);
             } else if ("POST".equals(method) && "/config".equals(sub)) {
                 byte[] body = readBody(in, contentLen);
+                keepOpen(sock);
                 handleConfig(out, new String(body, StandardCharsets.UTF_8));
             } else if ("POST".equals(method) && "/icon".equals(sub)) {
                 String pkg = queryParam(query, "pkg");
@@ -381,6 +404,7 @@ final class PhoneSetup {
                 }
             } else if ("POST".equals(method) && "/restore".equals(sub)) {
                 byte[] body = readBody(in, contentLen);
+                keepOpen(sock);
                 char[] pass = null;
                 try {
                     String raw = new String(body, StandardCharsets.UTF_8);
@@ -390,7 +414,9 @@ final class PhoneSetup {
                         pass = w.optString("passphrase", "").toCharArray();
                         raw = w.optString("backup", "");
                     }
-                    String summary = Backup.restoreJson(app, raw, pass);
+                    String had = Setup.key(app), summary = Backup.restoreJson(app, raw, pass), key = Setup.key(app);
+                    if (!key.isEmpty() && !key.equals(had)) Setup.checked(app, key, verifyTmdbKeyOnline(key)); // it can be an old one
+                    gaveKey = true;
                     emit(summary);
                     sendJson(out, 200, "{\"ok\":true,\"note\":" + JSONObject.quote(Tr.s(R.string.ps_restored_note, summary)) + "}");
                 } catch (Backup.Seal.NeedsPassphrase | Backup.Seal.WrongPassphrase t) {
@@ -520,6 +546,11 @@ final class PhoneSetup {
         return "https://" + v;
     }
 
+    /** What's sent now can close this page on the TV: the phone still gets its answer. */
+    private void keepOpen(Socket sock) {
+        synchronized (activeSockets) { activeSockets.remove(sock); }
+    }
+
     private void handleHomeButton(Socket sock, OutputStream out, String jsonText) throws Exception {
         String code = HomeUnlock.digits(new JSONObject(jsonText).optString("digits", ""));
         if (code == null || !HomeUnlock.offered(app)) {
@@ -527,8 +558,7 @@ final class PhoneSetup {
             return;
         }
         homeStarted = true;
-        // Once it works Vesper's Home comes up, and that closes this page: the phone still gets its answer (Chromecast, 17 Dec).
-        synchronized (activeSockets) { activeSockets.remove(sock); }
+        keepOpen(sock); // once it works Vesper's Home comes up (Chromecast, 17 Dec)
         int r = HomeUnlock.run(app, code);
         if (r == HomeUnlock.DONE) {
             String on = HomeUnlock.leftOn(app);
@@ -541,8 +571,11 @@ final class PhoneSetup {
         }
     }
 
+    /** A TMDB key came from this page, or a backup (it can have one). */
+    volatile boolean gaveKey;
+
     /** The Home button's steps were started from this page, so Wireless debugging can be on because of them. */
-    private volatile boolean homeStarted;
+    volatile boolean homeStarted;
 
     /** What the TV says when the page closes: that those steps left Wireless debugging on, else "". */
     String leftOn() { return homeStarted ? HomeUnlock.leftOn(app) : ""; }
@@ -565,11 +598,13 @@ final class PhoneSetup {
                     errors.add(fmtErr);
                 } else {
                     int code = verifyTmdbKeyOnline(v);
-                    if (code == 401 || code == 403) {
-                        errors.add(Tr.s(R.string.ps_tmdb_rejected));
+                    String no = Setup.refusal(app, code);
+                    if (no != null) {
+                        errors.add(no);
                     } else {
+                        Setup.checked(app, v, code);
                         ed.putString("tmdb_key", v);
-                        tmdbSaved = true;
+                        tmdbSaved = gaveKey = true;
                         updated.add(code == 200 ? Tr.s(R.string.ps_f_tmdb_verified) : code == 0 ? Tr.s(R.string.ps_f_tmdb_unchecked)
                                 : Tr.s(R.string.ps_f_tmdb));
                     }
@@ -955,6 +990,7 @@ final class PhoneSetup {
 
     /**
      * What this TV is and how Vesper is set up, for a bug report (1.9.4). It stands on the page to copy; nothing is sent.
+     * And what happened last ({@link Events}).
      * In English in every language: the report is. Never a key, a link, the TV's address, or the name of a profile, a playlist or an add-on.
      */
     private String tvDetails() {
@@ -974,7 +1010,7 @@ final class PhoneSetup {
                 "Layout", !p.getBoolean(U.P_CINEMA_DOCK, true) ? "Classic" : "Cinema Dock, " + (p.getBoolean(U.P_ONE_SHELF, true) ? "one row at a time" : "all rows"),
                 "Size", size == V.NORMAL ? "Normal" : size < V.NORMAL ? "Compact" : "Large",
                 "Player", player + " " + version, "Continue watching", watching(), "Vesper Home button", HomeUnlock.serviceOn(app) ? "on" : "off",
-                "Last stop of Home", CrashGuard.lastNote(app));
+                "Last stop of Home", CrashGuard.lastNote(app)) + Events.told(app);
     }
 
     /** What the TV shares for Continue watching: numbers and the names of Nuvio apps, never a title. */
@@ -1003,12 +1039,12 @@ final class PhoneSetup {
         boolean set = label != null;
         String saved = "\u2713 " + Tr.s(R.string.ps_saved);
         return "<div id=plw" + n + (shown ? "" : " style='display:none'") + "><label>"
-                + html(n == 1 ? Tr.s(R.string.ps_pl_label) : Playlist.ALL[i].name()) + "<span id=plb" + n + " class=ok" + (set ? "" : " style='display:none'") + ">"
+                + html(n == 1 ? Tr.s(R.string.ps_pl_label) : Playlist.ALL[i].name()) + '\u2002' + "<span id=plb" + n + " class=ok" + (set ? "" : " style='display:none'") + ">"
                 + escHtml(set ? saved + (label.isEmpty() ? "" : " \u00b7 " + label) : "") + "</span></label>"
                 + "<input id=pl" + n + " type=text autocomplete=off autocapitalize=none autocorrect=off spellcheck=false oninput='guideField(" + n + ")' placeholder='"
                 + escHtml(set ? Tr.s(R.string.ps_replace) : Tr.s(R.string.ps_pl_example)) + "'>"
                 + (n > 1 ? "" : "<div class=hint>" + html(Tr.s(R.string.ps_pl_hint)) + "</div>")
-                + "<label>" + html(Tr.s(R.string.ps_guide_label)) + "<span id=xb" + n + " class=ok" + (guide ? "" : " style='display:none'") + ">"
+                + "<label>" + html(Tr.s(R.string.ps_guide_label)) + '\u2002' + "<span id=xb" + n + " class=ok" + (guide ? "" : " style='display:none'") + ">"
                 + escHtml(saved) + "</span></label>"
                 + "<input id=xmltv" + n + " type=text autocomplete=off autocapitalize=none autocorrect=off spellcheck=false placeholder='"
                 + escHtml(guide ? Tr.s(R.string.ps_replace) : set ? Tr.s(R.string.ps_guide_example) : Tr.s(R.string.ps_guide_first)) + "'" + (set ? "" : " disabled") + ">"
@@ -1016,6 +1052,17 @@ final class PhoneSetup {
                 + "<div id=xcw" + n + " style='margin-top:8px" + (guide ? "" : ";display:none") + "'>"
                 + "<button class=ghost type=button onclick='clearGuide(" + n + ")'>" + html(Tr.s(R.string.ps_guide_own)) + "</button></div></div>";
     }
+
+    /** The Home button's steps on the page; it needs B, the page's address, and T, its texts. */
+    static final String HOME_SCRIPT = "function homeSay(t,bad){const m=document.getElementById('homemsg');m.className=bad?'msg err':'msg';m.textContent=t;}"
+            + "async function homeOpen(){homeSay('');try{const r=await fetch(B+'/developer-options',{method:'POST'});"
+            + "if(r.ok)homeSay(T.homeLook);else homeSay((await r.json()).error||T.failed,1);}catch(e){homeSay(T.noTv,1);}}"
+            + "async function homeGo(){const i=document.getElementById('homedigits'),btn=document.getElementById('homebtn');if(btn.disabled)return;"
+            + "if(i.value.replace(/[^0-9]/g,'').length!==6){homeSay(T.homeDigits,1);return;}"
+            + "btn.disabled=true;btn.style.opacity='.6';homeSay(T.homeBusy);"
+            + "try{const r=await fetch(B+'/home-button',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({digits:i.value})});"
+            + "const d=await r.json();i.value='';if(r.ok)homeSay('\u2713 '+T.homeDone+(d.note?' '+d.note:''));else homeSay(d.error||T.failed,1);}"
+            + "catch(e){homeSay(T.noTv,1);}finally{btn.disabled=false;btn.style.opacity='';}}";
 
     static final String TMDB_KEYS = "https://www.themoviedb.org/settings/api";
     static final String LIVE_TV_GUIDE = "https://github.com/KC900/vesper-home/blob/main/docs/features.md#live-tv-optional";
@@ -1045,7 +1092,7 @@ final class PhoneSetup {
                 + "<title>" + escHtml(Tr.s(R.string.ps_page_title)) + "</title><style>"
                 + "body{margin:0;background:#0b0f18;color:#f3f5fa;font-family:-apple-system,BlinkMacSystemFont,sans-serif;padding:20px 16px 48px}"
                 + ".wrap{max-width:520px;margin:0 auto}"
-                + "h1{font-size:22px;margin:0 0 4px}p.sub{color:#9ca5b8;font-size:14px;margin:0 0 20px}"
+                + "h1{font-size:22px;margin:0 0 4px}p.sub{color:#9ca5b8;font-size:14px;line-height:1.45;margin:0 0 20px}"
                 + ".card{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px;margin-bottom:16px}"
                 + "h2{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:#ffb36b;margin:0 0 12px}"
                 + "label{display:block;font-size:13px;color:#c9d1e0;margin:12px 0 4px}"
@@ -1062,9 +1109,9 @@ final class PhoneSetup {
                 + "ol.steps li{margin-bottom:3px}"
                 + "button,.filebtn{background:#ffb36b;color:#111520;border:0;border-radius:10px;padding:11px 16px;font-weight:700;font-size:14px;cursor:pointer}"
                 + ".ghost{background:rgba(255,255,255,.1);color:#eef2fa;font-weight:600;padding:7px 11px;font-size:12px}"
-                + ".msg{margin-top:10px;font-size:13px;color:#8be29b;min-height:18px;line-height:1.4}.err{color:#ff8686}"
+                + ".msg{margin-top:10px;font-size:13px;color:#8be29b;min-height:18px;line-height:1.4}.msg:empty{display:none}.err{color:#ff8686}" // a card without a message is as empty at its foot as at its top
                 + ".msg.warn{color:#ffcf8a;background:rgba(255,179,107,.10);border:1px solid rgba(255,179,107,.28);border-radius:10px;padding:10px 12px}"
-                + ".ok{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;background:rgba(139,226,155,.16);color:#8be29b;margin-left:8px;vertical-align:1px}"
+                + ".ok{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;background:rgba(139,226,155,.16);color:#8be29b;margin-bottom:3px;vertical-align:1px}"
                 + "input:disabled{opacity:.5;border-style:dashed}"
                 + "#plw2,#plw3,#plw3+label{border-top:1px solid rgba(255,255,255,.12);margin-top:18px;padding-top:4px}#plw3+label{padding-top:16px}"
                 + ".rmsg{font-size:12px;color:#8be29b;margin-top:2px;line-height:1.35}.rmsg.err{color:#ff8686}"
@@ -1146,7 +1193,7 @@ final class PhoneSetup {
                 + "<div class=card><h2>" + html(Tr.s(R.string.ps_card_profiles)) + "</h2>"
                 + "<p class=sub style='margin-bottom:10px'>" + html(Tr.s(R.string.ps_profiles_intro)) + "</p>"
                 + "<div id=profs>" + html(Tr.s(R.string.ps_loading_profiles)) + "</div></div>"
-                + "<div class=card><h2>" + html(Tr.s(R.string.ps_card_backup)) + "</h2>"
+                + "<div class=card id=backup><h2>" + html(Tr.s(R.string.ps_card_backup)) + "</h2>"
                 + "<p class=sub style='margin-bottom:10px'>" + html(Tr.s(R.string.ps_backup_intro)) + "</p>"
                 + "<label style='display:flex;align-items:center;gap:8px;margin:0 0 12px;color:#e5e7eb;font-size:13px'>"
                 + "<input id=bksec type=checkbox style='width:auto;margin:0' onchange='secToggle()'>" + html(Tr.s(R.string.ps_backup_secrets)) + "</label>"
@@ -1224,16 +1271,7 @@ final class PhoneSetup {
                 + "if(d.partial){m.className='msg warn';m.textContent=d.warn;return;}"
                 + "m.textContent=d.note||T.savedDone;}catch(e){m.className='msg err';m.textContent=T.noTv;}"
                 + "finally{btn.disabled=false;btn.style.opacity='';}}"
-                // the Home button ({@link HomeUnlock})
-                + "function homeSay(t,bad){const m=document.getElementById('homemsg');m.className=bad?'msg err':'msg';m.textContent=t;}"
-                + "async function homeOpen(){homeSay('');try{const r=await fetch(B+'/developer-options',{method:'POST'});"
-                + "if(r.ok)homeSay(T.homeLook);else homeSay((await r.json()).error||T.failed,1);}catch(e){homeSay(T.noTv,1);}}"
-                + "async function homeGo(){const i=document.getElementById('homedigits'),btn=document.getElementById('homebtn');if(btn.disabled)return;"
-                + "if(i.value.replace(/[^0-9]/g,'').length!==6){homeSay(T.homeDigits,1);return;}"
-                + "btn.disabled=true;btn.style.opacity='.6';homeSay(T.homeBusy);"
-                + "try{const r=await fetch(B+'/home-button',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({digits:i.value})});"
-                + "const d=await r.json();i.value='';if(r.ok)homeSay('\u2713 '+T.homeDone+(d.note?' '+d.note:''));else homeSay(d.error||T.failed,1);}"
-                + "catch(e){homeSay(T.noTv,1);}finally{btn.disabled=false;btn.style.opacity='';}}"
+                + HOME_SCRIPT
                 // a collections file sent, or the ones here taken away
                 + "async function cols(to,file){const m=document.getElementById('colmsg');m.className='msg';m.textContent=file?T.uploading:T.removing;"
                 + "try{const r=await fetch(B+to,{method:'POST',body:file});const d=await r.json();"

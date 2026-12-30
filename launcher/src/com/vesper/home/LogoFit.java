@@ -19,6 +19,10 @@ import java.util.Map;
  * The measuring works on plain pixel arrays, so it is tested on the host (tests/RefreshRegression.java).
  * {@link #load} does the Android side: it measures a tile-sized copy, then cuts the ink out of the full-size file
  * so a small wordmark (Crave's) stays sharp when it is enlarged.
+ *
+ * <p>A film's own logo in place of its name gets the same treatment ({@link #name}): on Home, a service's page, a
+ * film's page and in Ambient it starts where the text under it starts, and none is tiny because its file has wide
+ * empty edges.
  */
 final class LogoFit {
     /** The ink box of a picture, and the flat background colour it sits on (0 = transparent). */
@@ -57,6 +61,14 @@ final class LogoFit {
         @Override protected boolean removeEldestEntry(Map.Entry<String, Art> e) { return size() > 48; }
     };
 
+    /** The film names made last, by link and box: the one you come back to is there at once, and measured only once. */
+    private static final Map<String, Bitmap> names = new LinkedHashMap<String, Bitmap>(16, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Bitmap> e) { return size() > 12; }
+    };
+
+    /** Goes up with every {@link #clear}: a name still being made then isn't kept (guarded by {@link #names}). */
+    private static int cleared;
+
     private LogoFit() {}
 
     private static String key(String uri, int tileW, int tileH) { return uri + "@" + tileW + "x" + tileH; }
@@ -67,7 +79,13 @@ final class LogoFit {
         synchronized (cache) { return cache.get(key(uri, tileW, tileH)); }
     }
 
-    static void clear() { synchronized (cache) { cache.clear(); } }
+    static void clear() {
+        synchronized (cache) { cache.clear(); }
+        synchronized (names) {
+            names.clear();
+            cleared++;
+        }
+    }
 
     /** Off the main thread: the logo at {@code uri} fitted to a {@code tileW}x{@code tileH} tile, or null. */
     static Art load(Context app, String uri, int tileW, int tileH) {
@@ -171,6 +189,89 @@ final class LogoFit {
         double h = Math.sqrt(area / aspect), w = h * aspect;
         double shrink = Math.min(1.0, Math.min(boxW / w, boxH / h));
         return new int[] {Math.max(1, (int) Math.round(w * shrink)), Math.max(1, (int) Math.round(h * shrink))};
+    }
+
+    /** From this share of the box's own shape on, a film's name counts as a wide one. */
+    static final float WIDE = 0.6f;
+    /** A small file isn't blown up further than this: it would be a blur. */
+    static final float MOST = 2f;
+
+    /**
+     * How large a film's name is shown, {w, h}: its ink ({@code inkW} x {@code inkH} of a picture {@code picW} x {@code
+     * picH}) gets the same area as every other, but a wide one is never smaller than its whole picture made it before.
+     * {@code more}: pixels in the file for each of the picture's. {@code fills}: a small picture was made larger until
+     * it filled the box (Ambient); elsewhere it kept its own size.
+     */
+    static int[] name(int inkW, int inkH, int picW, int picH, float more, int boxW, int boxH, boolean fills) {
+        double area = AREA_SHARE * boxW * (double) boxH, k = Math.sqrt(area / (inkW * (double) inkH));
+        k = Math.min(Math.min(k, MOST * Math.max(1f, more)), Math.min(boxW / (double) inkW, boxH / (double) inkH));
+        if (inkW / (double) inkH >= WIDE * boxW / boxH) k = Math.max(k, whole(picW, picH, boxW, boxH, fills));
+        return new int[] {Math.max(1, (int) Math.round(inkW * k)), Math.max(1, (int) Math.round(inkH * k))};
+    }
+
+    /** How a whole picture is scaled into the box, as it was for every logo until now. */
+    static double whole(int picW, int picH, int boxW, int boxH, boolean fills) {
+        double k = Math.min(boxW / (double) picW, boxH / (double) picH);
+        return fills ? k : Math.min(1.0, k);
+    }
+
+    /**
+     * A film's logo to stand for its name in a {@code boxW} x {@code boxH} box: {@code cb} gets it on the main thread,
+     * its empty edges cut off and in the size it's shown at, or null when there is none or it's too dark to read.
+     * The rest as in {@link Img#load}, also once the picture is there: cancelled or replaced meanwhile, it isn't answered,
+     * and after {@link #clear} it isn't kept. Off the main thread, unless it was made before.
+     */
+    static void name(Context c, final String url, final int boxW, final int boxH, final boolean fills, int prio, Object owner, Object target, final Img.Cb cb) {
+        final String key = url + "@" + boxW + "x" + boxH + fills;
+        final Context app = c.getApplicationContext();
+        Img.load(c, url, boxW, prio, owner, target, bm -> {
+            if (bm == null || GuideActivity.darkLogo(bm)) { cb.done(null); return; }
+            Bitmap made;
+            final int turn;
+            synchronized (names) { made = names.get(key); turn = cleared; }
+            if (made != null) { cb.done(made); return; }
+            final Img.Still still = new Img.Still(owner, target);
+            U.ART.execute(() -> {
+                if (!still.wanted()) return;
+                final Bitmap now = made(app, url, bm, boxW, boxH, fills);
+                synchronized (names) { if (turn == cleared) names.put(key, now); }
+                U.MAIN.post(() -> { if (still.wanted()) cb.done(now); });
+            });
+        });
+    }
+
+    /**
+     * What is shown of a logo's picture ({@code w} x {@code h}, its ink {@code f}), and how large: {x, y, w, h, shown w,
+     * shown h}. A logo that fills its whole picture, or stands on a colour of its own, stays whole.
+     */
+    static int[] placed(Fit f, int w, int h, float more, int boxW, int boxH, boolean fills) {
+        if (f.picture || f.bg != 0) {
+            double k = whole(w, h, boxW, boxH, fills);
+            return new int[] {0, 0, w, h, Math.max(1, (int) Math.round(w * k)), Math.max(1, (int) Math.round(h * k))};
+        }
+        int[] s = name(f.w, f.h, w, h, more, boxW, boxH, fills);
+        return new int[] {f.x, f.y, f.w, f.h, s[0], s[1]};
+    }
+
+    private static Bitmap made(Context app, String url, Bitmap bm, int boxW, int boxH, boolean fills) {
+        try {
+            int w = bm.getWidth(), h = bm.getHeight();
+            int[] p = placed(measure(bm), w, h, fileWidth(app, url) / (float) w, boxW, boxH, fills);
+            return cut(app, url, bm, new Fit(p[0], p[1], p[2], p[3], 0, false), p[4], p[5]);
+        } catch (Throwable t) {
+            return bm; // it can't be read or there's no room for a copy: whole, as it came
+        }
+    }
+
+    private static int fileWidth(Context app, String url) {
+        try {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(Img.file(app, url).getAbsolutePath(), o);
+            return Math.max(0, o.outWidth);
+        } catch (Throwable t) {
+            return 0;
+        }
     }
 
     /** {@code c} with {@code share} (0–1) of white mixed in, fully opaque. */

@@ -121,7 +121,7 @@ final class HomeUnlock {
                 @Override public int pair(int port) { return AdbPair.pair(port, code, keys, name); }
                 @Override public boolean unlock(int port) {
                     AdbLocal.exec(c, port, keys, command(c.getPackageName(), services(c)), false);
-                    return serviceOn(c);
+                    return listed(c); // switched on can take Android a moment
                 }
                 @Override public void debuggingOff(int port) { AdbLocal.exec(c, port, keys, DEBUGGING_OFF, false); }
                 @Override public boolean debugging() { return HomeUnlock.debugging(c); }
@@ -134,7 +134,10 @@ final class HomeUnlock {
         }
     }
 
-    static boolean serviceOn(Context c) {
+    /** The Home button's service works: on, and Accessibility itself too. */
+    static boolean serviceOn(Context c) { return SettingsActivity.serviceOn(c); }
+
+    private static boolean listed(Context c) {
         return SettingsActivity.hasAccessibilityService(services(c), c.getPackageName(), c.getPackageName() + ".HomeButtonService");
     }
 

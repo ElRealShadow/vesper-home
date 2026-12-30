@@ -149,6 +149,7 @@ STUBS = {
     "android/content/Context": "package android.content; public class Context { public static java.io.File cache; public java.io.File getCacheDir() { return cache; } public Context getApplicationContext() { return this; } }",
     "android/content/SharedPreferences": """package android.content;
 public class SharedPreferences {
+    public boolean dock = true; public boolean getBoolean(String k, boolean d) { if (!k.equals("dock")) throw new IllegalArgumentException(k); return dock; } // the layout, for Settings
     public final java.util.Map<String, String> m = new java.util.HashMap<>();
     public Runnable afterRead; public int reads;
     public String getString(String k, String d) { String s = m.getOrDefault(k, d); if (++reads == 2 && afterRead != null) { Runnable r = afterRead; afterRead = null; r.run(); } return s; }
@@ -177,11 +178,11 @@ import java.util.*;
 import org.json.*;
 
 class R {
-    static class string { static final int ps_col_title = 1, ps_col_bad = 2, ps_col_none = 3, ps_col_state = 4, films = 5, series = 6, sv_folder_empty = 7, sv_load_failed = 8, search_rail_page = 9, page_backup = 10, set_backup_phone = 11, ps_f_x = 12; }
+    static class string { static final int ps_col_title = 1, ps_col_bad = 2, ps_col_none = 3, ps_col_state = 4, films = 5, series = 6, sv_folder_empty = 7, sv_load_failed = 8, search_rail_page = 9, page_backup = 10, set_backup_phone = 11, ps_f_x = 12, done = 13, wall_add_remove = 14, hm_services = 15, none = 16, count_of_max = 17, set_layout_collections_classic = 18, phone_sub_collections = 19; }
     static class plurals { static final int ps_col_shelves = 1, ps_col_folders = 2, ps_col_left = 3, sv_needs_addons = 4; }
 }
 class Tr {
-    static final String[] T = {"", "Nuvio collections", "BAD FILE", "NOTHING TO SHOW", "%s, %s.", "Films", "Series", "nothing in %s", "%s didn't load"};
+    static final String[] T = {"", "Nuvio collections", "BAD FILE", "NOTHING TO SHOW", "%s, %s.", "Films", "Series", "nothing in %s", "%s didn't load", "", "", "", "", "done", "wall_add_remove", "hm_services", "none", "count_of_max %s %s", "classic", "phone_sub_collections"};
     static String s(int id, Object... a) { return String.format(T[id], a); }
     static String n(int id, int n, Object... a) { return id == 4 ? String.format(n == 1 ? "needs %s at %s" : "needs all of %s at %s", a) : n + (id == 1 ? " collections" : id == 2 ? " folders" : " left"); }
 }
@@ -195,10 +196,13 @@ class Queue {
     void postDelayed(Runnable r, int ms) { Probe.yes(ms >= 1000 && ms <= 5000, "a few seconds"); later.add(r); }
 }
 class SettingsIndex {
+    static class Def { String title() { return "Nuvio collections"; } String help() { return "help"; } }
+    static final Def COLLECTIONS = new Def();
     //LETTERS
 }
 class U {
     static final int WRAP = -2;
+    static final String P_CINEMA_DOCK = "dock";
     static final SharedPreferences prefs = new SharedPreferences();
     static SharedPreferences prefs(Context c) { return prefs; }
     static final Queue IO = new Queue(), MAIN = new Queue();
@@ -260,7 +264,8 @@ class View {
     void addView(View v, Object p) { text += v.text; v.at = p; }
 }
 class TextView extends View {}
-class ImageView extends View { Object pic; void setImageBitmap(Object b) { pic = b; } void setImageDrawable(Object d) { pic = d; } }
+class ImageView extends View { Object pic; boolean cover; void setImageBitmap(Object b) { pic = b; } void setImageDrawable(Object d) { pic = d; } }
+class Cover { static void answer(ImageView iv, Object b) { if (b != null) iv.setImageBitmap(b); iv.cover = b == null; } static boolean up(ImageView iv) { return iv.cover; } }
 class SparseIntArray { final Map<Integer, Integer> m = new HashMap<>(); void put(int k, int v) { m.put(k, v); } int get(int k) { return m.getOrDefault(k, 0); } }
 class Bitmap {}
 class Img {
@@ -357,7 +362,7 @@ public class Probe {
     }
 
     public static void main(String[] a) throws Exception {
-        reading(); odd(); random(); keeping(); choosing(); inClassic(); addons(); page(); newer();
+        reading(); odd(); random(); keeping(); choosing(); inClassic(); inSettings(); addons(); page(); newer();
         System.out.println("PASS: your Nuvio collections, " + checks + " checks (the file, what's kept, the add-ons and a folder's page)");
     }
 
@@ -602,6 +607,55 @@ public class Probe {
         Folders.remove(C); is("", names(Folders.load(C).inClassic), "Remove: none"); U.prefs.m.clear();
     }
 
+    /** Settings' own row and its two lists (1.10, GitHub #21): what each line does, before there are any too. */
+    static void inSettings() throws Exception {
+        String f = folder("f", "F", src("a", "movie", "x")), three = file(shelf("1", "One", f), shelf("2", "Two", f), shelf("3", "Three", f));
+        for (boolean dock : new boolean[] {true, false}) {
+            InSettings s = new InSettings(dock);
+            is("none", s.value.get(), "none yet, and it says so");
+            s.ok.run(); is("phone: phone_sub_collections", s.did(), "OK is the QR code, with where to go on the phone"); yes(s.menu == null, "and no empty list");
+            yes(s.servicesShelf(), "the services keep their switch");
+            Folders.save(C, three); // chosen on the phone, with Settings still open
+            is(dock ? "count_of_max 3 3" : "hm_services", s.value.get(), "the row knows at once");
+            s.ok.run(); is("", s.did(), "now it's the list");
+            is(dock ? "+One +Two +Three wall_add_remove done" : "+hm_services One Two Three wall_add_remove", s.lines(), "the phone's line comes after them");
+            s.pick.on(dock ? 3 : 4); is("phone: phone_sub_collections", s.did(), "that line");
+            is("One Two Three |", names(Folders.load(C).shown) + " |" + names(Folders.load(C).inClassic), "changes nothing itself");
+            if (dock) {
+                s.ok.run(); s.pick.on(4); is("", s.did(), "Done"); is("One Two Three", names(Folders.load(C).shown), "changes nothing");
+                s.pick.on(2); is("again 2", s.did(), "a tick: the list stays open there"); is("One Two", names(Folders.load(C).shown), "the last one, unticked");
+                is("count_of_max 2 3", s.value.get(), "and counted"); Folders.inClassic(C, Folders.load(C), 0); yes(s.servicesShelf(), "over the dock both have a shelf, whatever Classic shows");
+            } else {
+                s.ok.run(); s.pick.on(3); is("again", s.did(), "the page follows"); is("Three", names(Folders.load(C).inClassic), "the last collection is a collection, not the phone's line");
+                is("Three", s.value.get(), "named"); yes(!s.servicesShelf(), "it has the services' place: their switch goes");
+                s.ok.run(); is("hm_services One Two +Three wall_add_remove", s.lines(), "the tick is there");
+                s.pick.on(0); s.did(); is("hm_services", s.value.get(), "the services again"); yes(s.servicesShelf(), "and their switch is back");
+                s.ok.run(); s.pick.on(1); s.did(); yes(!s.servicesShelf(), "once more, and then");
+            }
+            s.ok.run(); Folders.remove(C); // on the phone, with the list open
+            s.pick.on(0); s.did(); is("none", s.value.get(), "taken away on the phone meanwhile: none, and no crash"); yes(s.servicesShelf(), "the services' switch is back too");
+            U.prefs.m.clear();
+        }
+    }
+
+    /** That part of Settings, as it is in the app. */
+    static class InSettings {
+        interface Pick { void on(int which); }
+        final boolean dock; String[] menu; int at; Pick pick; String did = ""; java.util.function.Supplier<String> value; Runnable ok;
+        final InSettings glassMenu = this; final List<Runnable> refreshers = new ArrayList<>();
+        InSettings(boolean dock) { this.dock = dock; U.prefs.dock = dock; refreshers.add(() -> did += "again "); row(); }
+        void show(String title, String[] opts, int at, Pick p) { menu = opts; this.at = at; pick = p; }
+        void showPhoneSetup(String what) { did += "phone: " + what; }
+        void refreshAll() { did += "again "; }
+        void action(String title, String help, java.util.function.Supplier<String> v, Runnable r) { value = v; ok = r; }
+        String did() { String d = did.trim() + (did.contains("again") && dock && menu != null ? " " + at : ""); did = ""; return d; }
+        String lines() { StringBuilder b = new StringBuilder(); for (String o : menu) b.append(o.replace("\u2713   ", "+").replaceAll("  \u00b7.*", "")).append(' '); return b.toString().trim(); }
+        void row() {
+//ROW
+        }
+//SETTINGS
+    }
+
     /** A folder's list, as its page asks for it. */
     static Addons.HomeList list(Folders.Source s) { return Folders.list(C, s); }
     static String named(String type, String name) { return Addons.listName(cat(type, "x", name)); }
@@ -746,7 +800,7 @@ public class Probe {
         w.folderFocus(5, 29); Img.in(999, null); w.folderFocus(5, 30); w.folderFocus(5, 29); is(0, Img.way.size(), "a picture that isn't there isn't asked for at every step");
         w.folderFocus(4, 5); w.folderFocus(3, 5); w.folderFocus(2, 5); w.folderFocus(1, 5); Img.way.clear(); w.folderFocus(3, 5);
         yes(w.on().contains("5:19-29"), "back near a row you left at its end: the end is what's on screen there: " + w.on());
-        for (Object o : w.posters) { ServiceActivity.Poster p = (ServiceActivity.Poster) o; yes(p.on || p.iv.pic == null && p.name.vis == View.VISIBLE, "let go: no picture, its name again"); }
+        for (Object o : w.posters) { ServiceActivity.Poster p = (ServiceActivity.Poster) o; yes(p.on || p.iv.pic == null && (p.name.vis == View.VISIBLE) != p.iv.cover, "let go: no picture, its name again; or the cover, which says it already"); }
 
         ServiceActivity left = new ServiceActivity(folderOf(s("org.b", "movie", "new", null), s("org.a", "movie", "top", null)));
         ServiceActivity.ASK.waiting.remove(0).run(); ServiceActivity.ASK.waiting.remove(1).run(); left.gone = true; U.MAIN.later.remove(0).run();
@@ -878,7 +932,12 @@ public class Probe {
 }
 """
 
-probe = PROBE.replace("//LISTS", lists).replace("//LETTERS", letters).replace("//SAVED", saved).replace("//SEES", sees).replace("//PAGE", page).replace("//OPENS", opens.strip())
+settings = (src / "SettingsActivity.java").read_text(encoding="utf-8")
+start = settings.index("        action(SettingsIndex.COLLECTIONS.title(),")
+rows = settings[start:settings.index("\n        });\n", start) + 12]
+picks = "\n".join(block(settings, s) for s in ("private boolean servicesShelf() {", "private void collectionsByPhone() {", "private void pickCollections(", "private void pickClassicCollection() {"))
+picks, rows = (x.replace("Folders.load(this)", "Folders.load(C)").replace("(this, all", "(C, all").replace("prefs.", "U.prefs.") for x in (picks, rows))
+probe = PROBE.replace("//ROW", rows).replace("//SETTINGS", picks).replace("//LISTS", lists).replace("//LETTERS", letters).replace("//SAVED", saved).replace("//SEES", sees).replace("//PAGE", page).replace("//OPENS", opens.strip())
 
 work = Path(tempfile.mkdtemp())
 try:

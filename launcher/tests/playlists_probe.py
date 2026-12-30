@@ -306,10 +306,11 @@ public class PlaylistsProbe {
         web.createContext("/", x -> {
             String path = x.getRequestURI().toString(); ASKED.add(path); MOST.accumulateAndGet(NOW.incrementAndGet(), Math::max);
             try {
-                CountDownLatch h = HOLD.get(path); if (h != null) try { h.await(20, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
-                String body = SITE.get(path); int code = CODE.getOrDefault(path, body == null ? 404 : 200); byte[] b = (body == null ? "" : body).getBytes(StandardCharsets.UTF_8);
-                x.sendResponseHeaders(code, b.length == 0 ? -1 : b.length); if (b.length > 0) x.getResponseBody().write(b); x.close();
-            } finally { NOW.decrementAndGet(); }
+                CountDownLatch h = HOLD.get(path); if (h != null) h.await(20, TimeUnit.SECONDS); else Thread.sleep(3);
+            } catch (InterruptedException ignored) {
+            } finally { NOW.decrementAndGet(); } // before the answer goes out: with its last byte the next download may begin
+            String body = SITE.get(path); int code = CODE.getOrDefault(path, body == null ? 404 : 200); byte[] b = (body == null ? "" : body).getBytes(StandardCharsets.UTF_8);
+            x.sendResponseHeaders(code, b.length == 0 ? -1 : b.length); if (b.length > 0) x.getResponseBody().write(b); x.close();
         });
         web.start();
         try { run(); } finally { web.stop(0); }

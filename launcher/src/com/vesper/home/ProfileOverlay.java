@@ -63,7 +63,6 @@ final class ProfileOverlay {
         scrim.setBackgroundColor(0xEB070A12);
         scrim.setClickable(true);
         scrim.setFocusable(false);
-        scrim.setAlpha(0f);
         scrim.addView(new DuskGlow(act), new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
 
         LinearLayout center = U.col(act);
@@ -136,7 +135,7 @@ final class ProfileOverlay {
         manageBtn.setOnFocusChangeListener((v, has) -> {
             manageBtn.setBackground(has ? focPill : idlePill);
             manageBtn.setTextColor(has ? V.INK : U.alpha(V.TEXT, 0.85f));
-            manageBtn.animate().scaleX(has ? 1.05f : 1f).scaleY(has ? 1.05f : 1f).setDuration(V.FOCUS_MS).start();
+            Motion.zoom(manageBtn, has ? 1.05f : 1f, V.FOCUS_MS);
         });
         manageBtn.setOnClickListener(v -> {
             dismissInternal(false);
@@ -164,7 +163,7 @@ final class ProfileOverlay {
         host.addView(scrim, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         scrim.bringToFront();
         open = true;
-        scrim.animate().alpha(1f).setDuration(180).start();
+        Motion.open(scrim, null, 1f, 180, 0);
 
         final View target = focusMe != null ? focusMe : firstCard;
         if (target != null) target.post(target::requestFocus);
@@ -178,7 +177,7 @@ final class ProfileOverlay {
         col.setContentDescription(active ? Tr.s(R.string.po_active_desc, p.name) : p.name);
 
         final GradientDrawable idleRing = V.shape(0x00000000, 99, 0x26FFFFFF);
-        final GradientDrawable focusRing = focusRing(0x18FFFFFF);
+        final EdgeRing focusRing = new EdgeRing(orbSize() / 2f, V.dp(RING_PAD)); // on the face's own edge
         AvatarArt.AvatarView av = new AvatarArt.AvatarView(act);
         av.bind(act, p);
         final FrameLayout ring = cardOrb(col, av, idleRing, active);
@@ -192,9 +191,10 @@ final class ProfileOverlay {
         statusSlot(col, active ? Tr.s(R.string.prof_active) : "");
 
         col.setOnFocusChangeListener((v, has) -> {
-            ring.setBackground(has ? focusRing : idleRing);
+            ring.setBackground(has ? null : idleRing);
+            ring.setForeground(has ? focusRing : null);
             name.setTextColor(has ? V.TEXT : U.alpha(V.TEXT, 0.84f));
-            col.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f).setDuration(V.FOCUS_MS).start();
+            Motion.zoom(col, has ? 1.08f : 1f, V.FOCUS_MS);
         });
         col.setOnClickListener(v -> onClick.run());
         return col;
@@ -205,7 +205,8 @@ final class ProfileOverlay {
         col.setContentDescription(Tr.s(R.string.set_profiles_add));
 
         final GradientDrawable idleRing = V.shape(0x12FFFFFF, 99, 0x33FFFFFF);
-        final GradientDrawable focusRing = focusRing(0x28FFFFFF);
+        final GradientDrawable focusFill = V.shape(0x28FFFFFF, 99, 0);
+        final EdgeRing focusRing = new EdgeRing(orbSize() / 2f, 0); // no picture: on the button's edge
         TextView plus = V.text(act, "+", 34, 400, U.alpha(V.TEXT, 0.80f));
         plus.setGravity(Gravity.CENTER);
         final FrameLayout ring = cardOrb(col, plus, idleRing, false);
@@ -217,9 +218,10 @@ final class ProfileOverlay {
         statusSlot(col, "");
 
         col.setOnFocusChangeListener((v, has) -> {
-            ring.setBackground(has ? focusRing : idleRing);
+            ring.setBackground(has ? focusFill : idleRing);
+            ring.setForeground(has ? focusRing : null);
             label.setTextColor(has ? V.TEXT : U.alpha(V.TEXT, 0.72f));
-            col.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f).setDuration(V.FOCUS_MS).start();
+            Motion.zoom(col, has ? 1.08f : 1f, V.FOCUS_MS);
         });
         col.setOnClickListener(v -> onClick.run());
         return col;
@@ -236,16 +238,12 @@ final class ProfileOverlay {
         return col;
     }
 
-    /** Focus is a bright white ring on any card and any theme; the accent is kept for the active badge. */
-    private static GradientDrawable focusRing(int fill) {
-        GradientDrawable d = V.shape(fill, 99, 0xFFFFFFFF);
-        d.setStroke(V.dp(2.5f), 0xFFFFFFFF);
-        return d;
-    }
+    /** A card's round slot: the face, and the room around it. */
+    private static int orbSize() { return V.dp(AV_SIZE) + V.dp(RING_PAD) * 2; }
 
     /** The round slot: a ring around {@code content}, and the active check badge on its edge (no layout space). */
     private FrameLayout cardOrb(LinearLayout col, View content, GradientDrawable idleRing, boolean active) {
-        int avSize = V.dp(AV_SIZE), ringPad = V.dp(RING_PAD), orbSize = avSize + ringPad * 2;
+        int avSize = V.dp(AV_SIZE), ringPad = V.dp(RING_PAD), orbSize = orbSize();
         FrameLayout orb = new FrameLayout(act);
         orb.setClipChildren(false);
         orb.setClipToPadding(false);
