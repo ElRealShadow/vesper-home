@@ -11,6 +11,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.animation.ValueAnimator;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.PorterDuff;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -122,6 +123,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private boolean dateWanted;
     /** The top bar and its two sides, for fitting the date again when its setting changes. */
     private FrameLayout barView;
+    private LinearLayout topLeftRow;
     private View barLeft, barRight;
     private WeatherGlyph weatherIcon;
     private View weatherDivider;
@@ -197,6 +199,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private SearchSheet searchSheet;
     private GlassMenu glassMenu;
     private View searchBtn, lastDetailsFocus, heroGap;
+    private FrameLayout sportsBtn;
     /**
      * Classic layout with Continue watching and the Watchlist row both up: four rows under the hero
      * ({@link #syncClassicStack}). {@link #classicMidGap}, {@link #cwTail}, {@link #wlTail} and {@link #svcTail} are the gaps it tightens.
@@ -697,7 +700,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             // Switched in Settings (or restored from the phone) while Home was away: Settings already said so.
             handleProfileChange(false);
         } else {
-            refreshProfileChip();
+        refreshProfileChip();
         }
         resumed = true;
         inFront = true;
@@ -1038,6 +1041,11 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         if (detailsSheet != null && detailsSheet.isOpen()) detailsSheet.dismiss();
         if (ambient) exitAmbient(true);
         if (cinemaDock && shelvesOpen) setShelvesOpen(false, false);
+        if (infoTop && sportsBtn != null) {
+            spotlightExpanded = false;
+            if (spotRow != null) spotRow.setVisibility(View.GONE);
+            defaultFocusId = sportsBtn.getId();
+        }
         focusDefault();
     }
 
@@ -1147,6 +1155,30 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 return true;
             }
             if (movingPkg != null && dockMoveKey(code, f)) return true;
+            // Sports Hub navigation.
+            if (f == sportsBtn && sportsBtn != null) {
+                if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                    takePill();
+                    return true;
+                }
+                if (code == KeyEvent.KEYCODE_DPAD_LEFT && infoTop && spotReady()) {
+                    spotlightExpanded = true;
+                    spotRow.setVisibility(View.VISIBLE);
+                    spotBtn.requestFocus();
+                    return true;
+                }
+                if (code == KeyEvent.KEYCODE_DPAD_DOWN && !infoTop && spotReady()) {
+                    spotRow.setVisibility(View.VISIBLE);
+                    spotBtn.requestFocus();
+                    return true;
+                }
+            }
+            // Left from clock returns to Sports Hub.
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT
+                    && f == songCap && sportsBtn != null) {
+                sportsBtn.requestFocus();
+                return true;
+            }
             // The pill at the top left (1.9.1): Left at the bar's left end reaches it; Left and Up stay on it
             if (songCap != null && f != null && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
                     || code == KeyEvent.KEYCODE_DPAD_UP)) {
@@ -1166,8 +1198,20 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                     return true;
                 }
             }
+            // Classic: top bar goes down to the first visible shelf.
+            if (infoTop && !cinemaDock
+                    && code == KeyEvent.KEYCODE_DPAD_DOWN
+                    && f != null && f != sportsBtn
+                    && topBarBtns.contains(f)) {
+                View target = firstShelfItem();
+                if (target != null && target.isShown()
+                        && target.requestFocus()) {
+                    return true;
+                }
+            }
+
             // Deterministic Top-Bar <-> Spotlight / Shelves D-pad routing
-            if (code == KeyEvent.KEYCODE_DPAD_DOWN && f != null && topBarBtns.contains(f)) {
+            if (code == KeyEvent.KEYCODE_DPAD_DOWN && f != null && f != sportsBtn && topBarBtns.contains(f) && (!infoTop || cinemaDock)) {
                 if (cinemaDock && shelvesOpen) {
                     View target = firstShelfItem();
                     if (target != null) { target.requestFocus(); return true; }
@@ -1178,9 +1222,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 }
             }
             // Up from More info: the clock right above it (24 Dec; it was Search, now to the right of the clock)
-            if (code == KeyEvent.KEYCODE_DPAD_UP && f == spotBtn && searchBtn != null) {
-                takePill();
-                if (songCap == null || !songCap.hasFocus()) searchBtn.requestFocus();
+            if (f == spotBtn && sportsBtn != null && ((infoTop && code == KeyEvent.KEYCODE_DPAD_RIGHT) || (!infoTop && code == KeyEvent.KEYCODE_DPAD_UP))) {
+                sportsBtn.requestFocus();
                 return true;
             }
             if (cinemaDock) {
@@ -1211,8 +1254,14 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 }
             } else if (code == KeyEvent.KEYCODE_DPAD_UP && spotReady()) {
                 if (f != null && f.getParent() == classicTopRow()) {
-                    spotRow.setVisibility(View.VISIBLE);
-                    spotBtn.requestFocus();
+                    if (infoTop && sportsBtn != null) {
+                        spotlightExpanded = false;
+                        spotRow.setVisibility(View.GONE);
+                        sportsBtn.requestFocus();
+                    } else {
+                        spotRow.setVisibility(View.VISIBLE);
+                        spotBtn.requestFocus();
+                    }
                     return true;
                 }
             }
@@ -1899,6 +1948,16 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         ((FrameLayout.LayoutParams) bar.getLayoutParams()).topMargin = barTop();
         bar.setPadding(V.px(EDGE), 0, V.px(EDGE), 0);
 
+        // Left-side container for Spotlight and Sports Hub in Classic.
+        topLeftRow = null;
+        if (!cinemaDock) {
+            topLeftRow = U.row(this);
+            topLeftRow.setGravity(Gravity.TOP);
+            topLeftRow.setClipChildren(false);
+            bar.addView(topLeftRow,
+                    U.flp(U.WRAP, U.WRAP, Gravity.START | Gravity.TOP));
+        }
+
         // The clock's side: compact Apple-style liquid-glass capsule (clock + weather), on the left; in Classic in front of
         // the buttons on the right, so a film's title has the left to itself (1.10, GitHub #24)
         LinearLayout cap = U.row(this);
@@ -2026,7 +2085,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         sleepChip.addView(sleepChipText);
         sleepChip.setVisibility(View.GONE);
         left.addView(sleepChip, lp(U.WRAP, V.dp(barH), 8, 0, 0, 0));
-        if (cinemaDock) bar.addView(left, U.flp(U.WRAP, V.dp(barH), Gravity.START | Gravity.CENTER_VERTICAL));
+        if (cinemaDock) bar.addView(left, U.flp(U.WRAP, U.WRAP, Gravity.START | Gravity.TOP));
 
         // Right: ultra-clear Liquid Glass circular icon buttons aligned with the left capsule
         LinearLayout right = cinemaDock ? U.row(this) : new BarRow(this);
@@ -2055,6 +2114,99 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         topBarBtns.add(searchBtn);
         searchBtn.setId(View.generateViewId());
         right.addView(searchBtn, new LinearLayout.LayoutParams(V.dp(barH), V.dp(barH)));
+        // Sports Hub V5: horizontal Liquid Glass button.
+        sportsBtn = new FrameLayout(this);
+        sportsBtn.setFocusable(true);
+        sportsBtn.setFocusableInTouchMode(true);
+        sportsBtn.setContentDescription("Sports Hub");
+        sportsBtn.setClipChildren(false);
+
+        final float sportsRadius = 12.5f;
+
+        final Glass.Panel sportsGlass = new Glass.Panel(
+                sportsBtn,
+                V.dp(sportsRadius) / U.k,
+                TOP_GLASS,
+                14
+        );
+        sportsGlass.setEdge(TOP_BAR_EDGE);
+
+        final Drawable sportsIdle = Finish.onPicture(
+                sportsBtn,
+                V.dpf(sportsRadius),
+                false,
+                sportsGlass
+        );
+
+        sportsBtn.setBackground(sportsIdle);
+        sportsBtn.setElevation(0f);
+
+        // Sports Hub logo fills the horizontal glass button.
+        ImageView sportsLogo = V.image(
+                this,
+                ImageView.ScaleType.FIT_CENTER
+        );
+
+        try (java.io.InputStream stream =
+                     getAssets().open("sports_hub_logo.png")) {
+
+            Bitmap logoBitmap = BitmapFactory.decodeStream(stream);
+
+            if (logoBitmap != null) {
+                sportsLogo.setImageBitmap(logoBitmap);
+            }
+
+        } catch (java.io.IOException e) {
+            android.util.Log.w(
+                    "SportsHub",
+                    "Cannot load Sports Hub logo",
+                    e
+            );
+        }
+
+        sportsLogo.setFocusable(false);
+
+        sportsBtn.addView(
+                sportsLogo,
+                new FrameLayout.LayoutParams(
+                        U.MATCH,
+                        U.MATCH,
+                        Gravity.CENTER
+                )
+        );
+        // Original Vesper focus animation and Liquid Glass effect.
+        sportsBtn.setOnFocusChangeListener((v, has) -> {
+            sportsBtn.setBackground(
+                    has
+                            ? focusGlass(sportsBtn, V.dpf(sportsRadius))
+                            : sportsIdle
+            );
+
+            sportsBtn.animate()
+                    .scaleX(cardZoom(sportsBtn, has))
+                    .scaleY(cardZoom(sportsBtn, has))
+                    .setDuration(focusMs())
+                    .start();
+
+            lightFocus(sportsBtn, has, -1f);
+            topBarFocus(has);
+        });
+
+        sportsBtn.setOnClickListener(v ->
+                startActivity(
+                        new Intent(this, SportsHubActivity.class)
+                )
+        );
+
+        sportsBtn.setId(View.generateViewId());
+        topBarBtns.add(sportsBtn);
+
+        if (cinemaDock) {
+            left.addView(sportsBtn, 0, lp(V.dp(160), V.dp(25), 0, 0, 8, 0));
+        } else {
+            topLeftRow.addView(sportsBtn, lp(V.dp(160), V.dp(25), 0, 0, 0, 0));
+        }
+
         refreshProfileChip();
         // Always made, shown only where it belongs (1.9.0, GitHub #18): an HDMI input the TV registers later shows it
         // without building Home again, and the top bar's buttons keep their places for the highlight
@@ -2393,7 +2545,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private int songRoom = -1;
     private String songTitle, songArtist;
     private Bitmap songArt;
-    /** Settings → Song at the top: NowPlaying.OFF, WORDS, COVER or COVER_ONLY. */
+    /** Settings ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ Song at the top: NowPlaying.OFF, WORDS, COVER or COVER_ONLY. */
     private int songChoice = NowPlaying.OFF;
     private NowPlaying nowPlaying;
 
@@ -2456,7 +2608,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         int look = has ? NowPlaying.look(songChoice, songArt != null) : NowPlaying.OFF;
         if (songText != null && songPart != null && songCover != null && songCap != null) {
             boolean cover = look == NowPlaying.COVER || look == NowPlaying.COVER_ONLY, words = look != NowPlaying.COVER_ONLY;
-            // the capsule stays small: a long title ends in …
+            // the capsule stays small: a long title ends in ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦
             int wordsMax = songWordsMax(songRoom, V.dp(SONG_WORDS), V.dp(SONG_DIVIDER), V.dp(SONG_COVER), cover);
             android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
             if (has) {
@@ -2491,7 +2643,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             }
         }
         if (ambientSong != null) {
-            // a long title gives way, so the artist still shows: "Instant Crush (feat. Jul…  ·  Daft Punk, …"
+            // a long title gives way, so the artist still shows: "Instant Crush (feat. JulÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦  Ãƒâ€šÃ‚Â·  Daft Punk, ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦"
             ambientSong.setText(has ? NowPlaying.fit(songTitle, songArtist, ambientSong.getMaxWidth() - V.dp(2), ambientSong.getPaint()::measureText) : "");
             ambientSong.setVisibility(has && !coverUp() ? View.VISIBLE : View.GONE); // the album cover has it under it (1.9.4)
         }
@@ -2791,7 +2943,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     /**
      * OK on the pill: Install now starts the one-click update in Settings; Later puts this version off. The dot on
-     * the Settings button and the row in Settings › Backup &amp; updates stay.
+     * the Settings button and the row in Settings ÃƒÂ¢Ã¢â€šÂ¬Ã‚Âº Backup &amp; updates stay.
      */
     private void openUpdateMenu() {
         if (glassMenu == null) return;
@@ -3290,7 +3442,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             }
             heroLogo.setMaxHeight(V.dp(V.still(heroLogoMax(isTrend))));
             if (spotRow != null) {
-                spotRow.setVisibility(isTrend || ("greet".equals(key) && (setupCard || offCard)) || OFF_CARD.equals(key) || (spotBtn != null && spotBtn.hasFocus()) ? View.VISIBLE : View.GONE);
+                spotRow.setVisibility(infoTop ? (spotlightExpanded ? View.VISIBLE : View.GONE) : (isTrend || ("greet".equals(key) && (setupCard || offCard)) || OFF_CARD.equals(key) || (spotBtn != null && spotBtn.hasFocus()) ? View.VISIBLE : View.GONE));
             }
             if (instant) {
                 hero.setTranslationY(0);
@@ -3798,8 +3950,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             spotBtn.setPadding(round ? 0 : V.dp(11), 0, round ? 0 : V.dp(13), 0);
             ((LinearLayout) spotBtn).setGravity(round ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
             ViewGroup.LayoutParams size = spotBtn.getLayoutParams();
-            size.width = round ? V.dp(28) : U.WRAP;
-            size.height = V.dp(28);
+            size.width = round ? V.dp(22) : U.WRAP;
+            size.height = V.dp(22);
             spotBtn.setLayoutParams(size);
             int glyph = V.dp(round ? 13 : 11);
             spotBtnInfo.setLayoutParams(new LinearLayout.LayoutParams(glyph, glyph));
@@ -3843,7 +3995,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     // ------------------------------------------------------------------ rows
 
-    /** The grey text after a row heading ("on Nuvio", "because you liked …", "2 of 6"): big and light enough
+    /** The grey text after a row heading ("on Nuvio", "because you liked ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦", "2 of 6"): big and light enough
      *  to read over bright backdrops. */
     private static final float EXTRA_SP = V.SMALL, EXTRA_ALPHA = 0.78f;
 
@@ -4058,7 +4210,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         wlBlock = U.col(this);
         wlExtra = header(wlBlock, Tr.s(R.string.hm_watchlist));
         wlExtra.setText(Tr.s(R.string.hm_saved));
-        // One line, so a long "because you liked …" can't make the shelf jump.
+        // One line, so a long "because you liked ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦" can't make the shelf jump.
         wlExtra.setSingleLine(true);
         wlExtra.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout h = (LinearLayout) wlBlock.getChildAt(wlBlock.getChildCount() - 1);
@@ -4683,7 +4835,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         boolean onTrend = heroKey instanceof String && ((String) heroKey).startsWith("trend:");
         if (!onTrend) {
             showTrend(trendIdx); // with a fresh countdown (1.9.0), on All apps too (1.9.1)
-            if (spotRow != null) spotRow.setVisibility(View.VISIBLE);
+            if (spotRow != null) spotRow.setVisibility(!infoTop || spotlightExpanded ? View.VISIBLE : View.GONE);
         } else {
             spotArm(true); // the highlight moved along the dock: a fresh countdown, so a film never flips under your thumb
         }
@@ -5033,7 +5185,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             }
             p.addView(thumb, new LinearLayout.LayoutParams(V.dp(66), V.dp(42)));
             LinearLayout tx = U.col(this);
-            // Equal-width cards keep the shelf calm: what doesn't fit on two lines, or on one, ends in "…".
+            // Equal-width cards keep the shelf calm: what doesn't fit on two lines, or on one, ends in "ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦".
             int tw = cardWidth - V.dp(6 + 66 + 10 + 12); // padding, thumbnail, gap, padding
             TextView t = V.text(this, it.title, V.row(12), 700, V.TEXT);
             t.setShadowLayer(V.dpf(4), 0, V.dpf(1), 0xB3000000);
@@ -5218,7 +5370,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         t.addView(scrim, U.flp(U.MATCH, V.dp(30), Gravity.BOTTOM));
         String cap = !TextUtils.isEmpty(it.year) ? it.title + " \u00b7 " + it.year : it.title;
         final TextView name = V.text(this, cap, V.row(9.5f), 700, V.TEXT);
-        if (name.getPaint().measureText(cap) > tw - V.dp(14)) name.setText(it.title); // no half a year ("Dune: Part Two · 20…")
+        if (name.getPaint().measureText(cap) > tw - V.dp(14)) name.setText(it.title); // no half a year ("Dune: Part Two Ãƒâ€šÃ‚Â· 20ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦")
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         name.setShadowLayer(V.dpf(4), 0, V.dpf(1), 0xB3000000);
@@ -5767,7 +5919,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         final String name = sideName(toSide);
         TextView label = V.text(this, name, V.row(10.5f), 700, V.TEXT);
         label.setGravity(Gravity.CENTER);
-        // an add-on list's name can be long: two lines, then "…"
+        // an add-on list's name can be long: two lines, then "ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦"
         label.setMaxLines(2);
         label.setEllipsize(TextUtils.TruncateAt.END);
         t.addView(label, lp(U.WRAP, U.WRAP, 0, 5, 0, 0));
@@ -6342,7 +6494,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         U.MAIN.postDelayed(undoOver, Say.time(Toast.LENGTH_LONG));
     }
 
-    /** Clean Liquid Glass long-press menu: Details, Continue watching / Open in <player>, optional Open with…. */
+    /** Clean Liquid Glass long-press menu: Details, Continue watching / Open in <player>, optional Open withÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦. */
     private void showTitleMenu(final Nuvio.Item it, boolean isWatching, final Runnable onLaunch) {
         if (it == null || glassMenu == null) return;
         final List<String> players = U.installedPlayerPkgs(this);
@@ -6829,7 +6981,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     }
 
     /**
-     * OK on Live TV: the app chosen under Settings › Live TV › Live TV opens (1.7.0); otherwise full screen on the
+     * OK on Live TV: the app chosen under Settings ÃƒÂ¢Ã¢â€šÂ¬Ã‚Âº Live TV ÃƒÂ¢Ã¢â€šÂ¬Ã‚Âº Live TV opens (1.7.0); otherwise full screen on the
      * channel already playing, or the TV guide. An app that won't open falls back to the guide.
      */
     private void openLiveGuide() {
@@ -7273,7 +7425,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         dockRow.addView(liveItem, lp(liveItem.getLayoutParams().width, liveItem.getLayoutParams().height, 0, 0, Dock.GAP, 0));
     }
 
-    /** Whether Live TV has a tile on Home (Settings › Live TV, or long-press Live TV › Hide from Home). */
+    /** Whether Live TV has a tile on Home (Settings ÃƒÂ¢Ã¢â€šÂ¬Ã‚Âº Live TV, or long-press Live TV ÃƒÂ¢Ã¢â€šÂ¬Ã‚Âº Hide from Home). */
     private boolean liveOnHome() {
         return prefs == null || prefs.getBoolean(U.P_LIVE_HOME, true);
     }
@@ -7398,7 +7550,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
      */
     private boolean takeFocus(View t) {
         int was = spotRow != null ? spotRow.getVisibility() : View.VISIBLE;
-        boolean reveal = t == spotBtn && spotReady() && was != View.VISIBLE;
+        boolean reveal = t == spotBtn && spotReady() && was != View.VISIBLE && (!infoTop || spotlightExpanded);
         if (reveal) spotRow.setVisibility(View.VISIBLE);
         if (t.requestFocus()) return true;
         if (reveal) spotRow.setVisibility(was);
@@ -7764,7 +7916,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         });
     }
 
-    // --- moving a dock app with Left/Right (long-press an app → "Move left or right")
+    // --- moving a dock app with Left/Right (long-press an app ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ "Move left or right")
 
     /** Package of the dock app being moved, or null. */
     private String movingPkg;
@@ -8217,7 +8369,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         if (ambientWeatherIcon != null) {
             ambientWeatherIcon.set(code, day);
             ambientWeatherIcon.setVisibility(View.VISIBLE);
-            ambientWeatherText.setText(tempStr + "  ·  " + WeatherGlyph.describe(code));
+            ambientWeatherText.setText(tempStr + "  Ãƒâ€šÃ‚Â·  " + WeatherGlyph.describe(code));
         }
     }
 
@@ -8253,6 +8405,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private final java.util.Map<String, String> trendLogos = new java.util.HashMap<>();
     private int trendIdx;
     private LinearLayout spotRow, spotDots;
+    private boolean spotlightExpanded = false;
     /** Minimalist Mode, and its info button at the top left: as Home was last built. */
     private boolean minimal, infoTop;
     /** The room the info button and seven dots take in the bar, dp. */
@@ -8547,7 +8700,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     private void buildSpotlight() {
         spotRow = U.row(this);
-        spotRow.setGravity(Gravity.CENTER_VERTICAL);
+        spotRow.setOrientation(infoTop ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        spotRow.setGravity(infoTop ? Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL);
         spotRow.setClipChildren(false);
         final LinearLayout btn = U.row(this);
         btn.setId(View.generateViewId());
@@ -8597,8 +8751,10 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 return true;
             }
             if (trend.isEmpty()) return false;
-            if (code == KeyEvent.KEYCODE_DPAD_RIGHT) { showTrend(trendIdx + 1); return true; }
-            if (code == KeyEvent.KEYCODE_DPAD_LEFT) { showTrend(trendIdx - 1); return true; }
+            if (code == KeyEvent.KEYCODE_DPAD_RIGHT) { if (infoTop && sportsBtn != null) { sportsBtn.requestFocus(); spotlightExpanded = false; spotRow.setVisibility(View.GONE); return true; } showTrend(trendIdx + 1); return true; }
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT && !infoTop) { showTrend(trendIdx - 1); return true; }
+            if (infoTop && code == KeyEvent.KEYCODE_DPAD_DOWN) { showTrend(trendIdx + 1); return true; }
+            if (infoTop && code == KeyEvent.KEYCODE_DPAD_UP) { showTrend(trendIdx - 1); return true; }
             return false;
         });
         btn.setOnFocusChangeListener((v, has) -> {
@@ -8612,17 +8768,25 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 if (callOffComing(heroKey, pendingHeroKey)) heroKey = null; // up from Live TV before its title came
                 if ((setupCard || offCard && trend.isEmpty()) && !greets()) showGreeting(); // up from the dock with a card's title still there (1.9.3)
                 showTrend(trendIdx);
+            } else if (infoTop) {
+                spotlightExpanded = false;
+                spotRow.setVisibility(View.GONE);
             } else if (!spotReady()) {
                 spotRow.setVisibility(View.GONE); // the setup card is done: nothing to come back to (1.9.3)
             }
         });
         spotBtn = btn;
         styleSpotBtn(false);
-        spotRow.addView(btn, new LinearLayout.LayoutParams(U.WRAP, V.dp(26)));
+        spotRow.addView(btn, new LinearLayout.LayoutParams(U.WRAP, V.dp(22)));
 
         spotDots = U.row(this);
-        spotDots.setGravity(Gravity.CENTER_VERTICAL);
-        spotRow.addView(spotDots, lp(U.WRAP, U.WRAP, 14, 0, 0, 0));
+        spotDots.setOrientation(infoTop ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        spotDots.setGravity(Gravity.CENTER);
+                if (infoTop) {
+            spotRow.addView(spotDots, lp(U.WRAP, U.WRAP, 0, 6, 0, 0));
+        } else {
+            spotRow.addView(spotDots, lp(U.WRAP, U.WRAP, 14, 0, 0, 0));
+        }
 
         spotRow.setVisibility(View.GONE);
         dressSpotBtn(); // built again with the setup card up: its own words, not More info (1.9.3)
@@ -8639,7 +8803,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         if (cinemaDock) {
             ((LinearLayout) barLeft).addView(spotRow, 0, lp(U.WRAP, U.WRAP, 0, 0, 10, 0));
         } else {
-            ((FrameLayout) barView).addView(spotRow, U.flp(U.WRAP, U.WRAP, Gravity.START | Gravity.CENTER_VERTICAL));
+            topLeftRow.addView(spotRow, 0, lp(U.WRAP, U.WRAP, 0, 0, 8, 0));
         }
     }
 
@@ -8662,19 +8826,43 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private void updateSpotDots() {
         if (spotDots == null || trend.isEmpty()) return;
         spotDots.removeAllViews();
+
         int n = trend.size();
-        int count = Math.min(7, n);
-        int active = n <= count ? trendIdx : Math.round(trendIdx * (count - 1f) / Math.max(1, n - 1));
+        int count = Math.min(infoTop ? 7 : 5, n);
+        int active = n <= count ? trendIdx
+                : Math.round(trendIdx * (count - 1f) / Math.max(1, n - 1));
+
         for (int i = 0; i < count; i++) {
             boolean on = i == active;
+
             View d = new View(this);
-            d.setBackground(V.shape(on ? V.cinemaAccent() : 0x73FFFFFF, 2.5f, 0));
-            LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(V.dp(on ? 16 : 5), V.dp(5));
-            if (i > 0) dp.leftMargin = V.dp(6);
+            d.setBackground(V.shape(
+                    on ? V.cinemaAccent() : 0x73FFFFFF,
+                    2.5f,
+                    0
+            ));
+
+            LinearLayout.LayoutParams dp;
+
+            if (infoTop) {
+                dp = new LinearLayout.LayoutParams(
+                        V.dp(5),
+                        V.dp(on ? 16 : 5)
+                );
+
+                if (i > 0) dp.topMargin = V.dp(6);
+            } else {
+                dp = new LinearLayout.LayoutParams(
+                        V.dp(on ? 16 : 5),
+                        V.dp(5)
+                );
+
+                if (i > 0) dp.leftMargin = V.dp(6);
+            }
+
             spotDots.addView(d, dp);
         }
     }
-
     private void loadTrending() {
         if (spotBtn == null || ownSpotlight()) return;
         if (trendInFlight) { trendReloadQueued = true; return; }
@@ -8926,7 +9114,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         }
         List<String> parts = new ArrayList<>();
         if (!TextUtils.isEmpty(it.episode)) {
-            parts.add(it.episode); // a series you're watching (Titles from › Continue watching)
+            parts.add(it.episode); // a series you're watching (Titles from ÃƒÂ¢Ã¢â€šÂ¬Ã‚Âº Continue watching)
         } else {
             parts.add("series".equals(mediaType(it)) ? Tr.s(R.string.one_series) : Tr.s(R.string.film));
             if (!TextUtils.isEmpty(it.year)) parts.add(it.year);
@@ -8935,7 +9123,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         }
         // Classic with its four rows has no room for the bar, and Continue watching right below shows it
         setHero(trendKey(it), isPick(it) ? it.channel : !TextUtils.isEmpty(it.spot) ? it.spot : Tr.t(Streaming.SPOT_TRENDING),
-                it.title, it.logo, TextUtils.join("  ·  ", parts), classicFull ? 0 : it.progress(),
+                it.title, it.logo, TextUtils.join("  Ãƒâ€šÃ‚Â·  ", parts), classicFull ? 0 : it.progress(),
                 classicFull ? null : it.minutesKnown() ? it.leftLine() : it.percentLine(), heroArt(it));
     }
 
@@ -8977,7 +9165,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         ambientSong = V.text(this, "", 13, 500, U.alpha(V.TEXT, 0.85f));
         ambientSong.setSingleLine(true);
         ambientSong.setEllipsize(TextUtils.TruncateAt.END);
-        // at most the corner the light-picture fade measures (Tone.AMBIENT_SONG_W): a long title ends in … there
+        // at most the corner the light-picture fade measures (Tone.AMBIENT_SONG_W): a long title ends in ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ there
         ambientSong.setMaxWidth(Math.min(V.dp(SONG_MAX), Math.round(U.W * Tone.AMBIENT_SONG_W)));
         ambientSong.setShadowLayer(V.dpf(10), 0, V.dpf(1.5f), 0xB3000000);
         ambientSong.setVisibility(View.GONE);
