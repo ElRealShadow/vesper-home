@@ -14761,7 +14761,7 @@ public final class RefreshRegression {
         HostText en = HostText.read("launcher/res/values/strings.xml");
         for (String k : new String[] {"wl_save", "hm_ok_switch", "not_interested", "open_with", "hm_app_dock_add", "hm_sleep_at", "phone_type_key", "su_hide", "ps_card_backup", "ps_backup_download",
                 "ps_restore_file", "ps_advanced", "ps_save", "ps_addon_add", "set_sources_hidden_items", "set_sources_fill", "set_sources_fill_apps", "set_sources_player", "set_layout_hdmi", "set_layout_dock",
-                "set_layout_apps_first", "set_layout_poster_labels", "set_layout_edge", "set_layout_ambient_clock", "set_layout_ambient_art", "set_look_wallpapers", "set_layout_weather_place", "set_spotlight_rating",
+                "set_layout_poster_labels", "set_layout_edge", "set_layout_ambient_clock", "set_layout_ambient_art", "set_look_wallpapers", "set_layout_weather_place", "set_spotlight_rating",
                 "set_spotlight_refresh", "set_spotlight_speed", "set_spotlight_mix_fy", "set_spotlight_for_you", "set_spotlight_language", "set_layout_region", "set_livetv_guide", "set_livetv_home", "set_livetv_nuvio",
                 "set_device_ambient", "screensaver_use", "set_device_biggest", "set_device_caches", "set_device_dns"}) {
             String name = en.strings.get(k);

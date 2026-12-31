@@ -361,8 +361,8 @@
     <!-- en: Press the rows in the order you want -->
     <string name="set_layout_shelf_order_press">Appuyez sur les rangées dans l\'ordre voulu</string>
 
-    <!-- en: order sort move first top up above below rows shelves press number continue watching watchlist streaming services collections nuvio home -->
-    <string name="set_layout_shelf_order_words">ordre trier déplacer premier haut dessus dessous rangées appuyer numéro continuer à regarder ma liste services de streaming collections nuvio accueil</string>
+    <!-- en: order sort move first top up above below rows shelves press number continue watching watchlist streaming services collections nuvio home apps -->
+    <string name="set_layout_shelf_order_words">ordre trier déplacer premier haut dessus dessous rangées appuyer numéro continuer à regarder ma liste services de streaming collections nuvio accueil applications apps</string>
 
     <!-- en: Nuvio collections -->
     <string name="set_layout_collections">Collections Nuvio</string>
@@ -400,17 +400,9 @@
     <!-- en: Turn on One shelf at a time first -->
     <string name="set_needs_layout_one_shelf">Activez d\'abord Une rangée à la fois</string>
 
-    <!-- en: Apps row first -->
-    <string name="set_layout_apps_first">Applications en premier</string>
 
-    <!-- en: In Classic layout, put apps above streaming services -->
-    <string name="set_layout_apps_first_help">En disposition Classique, met les applications au-dessus des services de streaming</string>
 
-    <!-- en: order classic services rows -->
-    <string name="set_layout_apps_first_words">ordre classique services rangées</string>
 
-    <!-- en: Turn off Cinema Dock layout first -->
-    <string name="set_needs_layout_dock">Désactivez d\'abord la disposition Cinema Dock</string>
 
     <!-- en: Poster labels -->
     <string name="set_layout_poster_labels">Légendes des affiches</string>
@@ -435,6 +427,33 @@
 
     <!-- en: overscan safe area cropped border padding edges -->
     <string name="set_layout_edge_words">overscan zone sûre rogné coupé bord bords marge</string>
+
+    <!-- en: Minimalist Mode -->
+    <string name="set_look_minimal">Mode minimaliste</string>
+
+    <!-- en: No row titles, and the Spotlight keeps only the logo, an info button and its dots -->
+    <string name="set_look_minimal_help">Sans titres de rangées, et le Spotlight garde seulement le logo, un bouton d’info et ses points</string>
+
+    <!-- en: minimal clean simple hide titles headings spotlight -->
+    <string name="set_look_minimal_words">minimaliste épuré simple masquer titres en-têtes spotlight</string>
+
+    <!-- en: Info button position -->
+    <string name="set_look_minimal_info">Position du bouton d’info</string>
+
+    <!-- en: Where the Spotlight\'s info button and dots stand -->
+    <string name="set_look_minimal_info_help">Où se placent le bouton d’info et les points du Spotlight</string>
+
+    <!-- en: minimal spotlight icon dots top corner logo -->
+    <string name="set_look_minimal_info_words">minimaliste spotlight icône points haut coin logo</string>
+
+    <!-- en: Turn on Minimalist Mode first -->
+    <string name="set_needs_look_minimal">Activez d’abord le Mode minimaliste</string>
+
+    <!-- en: Below the logo -->
+    <string name="minimal_info_below">Sous le logo</string>
+
+    <!-- en: Top corner -->
+    <string name="minimal_info_top">En haut à gauche</string>
 
     <!-- en: Only whole cards -->
     <string name="set_layout_whole_cards">Cartes entières uniquement</string>

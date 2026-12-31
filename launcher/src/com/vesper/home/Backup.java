@@ -124,10 +124,10 @@ final class Backup {
                 case "ambient_art": case "ambient_clock": case "ambient_cover": case "apps_first": case "art_colours":
                 case "auto_upd_check": case "bright_svc": case "cinema_dock": case "clock_24h": case "clock_date":
                 case "evening": case "fy_on": case "games_today": case "guide_home_v1": case "hero_fill":
-                case "hdmi_button": case "home_in_front": case "home_no_keys": case "intro_on": case "list_shelves": case "live_home": case "one_shelf": case "profile_wake": case "quiet_netflix": case "see_all_first": case "recently_opened": case "services_shelf":
+                case "hdmi_button": case "minimal_mode": case "minimal_info_top": case "home_in_front": case "home_no_keys": case "intro_on": case "list_shelves": case "live_home": case "one_shelf": case "profile_wake": case "quiet_netflix": case "see_all_first": case "recently_opened": case "services_shelf":
                 case "spot_mix_fy": case "temp_f": case "v41_artframe": case "v4_ambient_off":
                 case "weather": case "whole_cards": case "wl_fy": case "wx_day": case "wx_manual": return "b";
-                case "addons_rev": case "ambient_min": case "atmosphere": case "bedtime": case "dock_shape": case "edge": case "ui_size":
+                case "addons_rev": case "ambient_min": case "apps_place": case "atmosphere": case "bedtime": case "dock_shape": case "edge": case "ui_size":
                 case "hero_secs": case "icon_rev": case "pl_count": case "pl_guide_n":
                 case "poster_labels": case "profile_rev": case "shelf_order": case "sleep_boots": case "sleep_mode": case "song_top":
                 case "spot_batch_min": case "spot_min_rating": case "spot_refresh_min": case "spot_type":

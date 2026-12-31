@@ -507,7 +507,7 @@ public class PagesProbe extends Screen {
         for (SettingsIndex.Def d : SettingsIndex.defs()) if (!seen.contains(d)) { direct.add(d.id); is(null, SettingsIndex.topicOf(d), d.id + " isn't on one"); }
         is("[device.home_screen, device.remote, device.bedtime, device.uninstall, backup.phone, sources.tmdb_key, backup.auto_update, backup.whats_new, backup.about, profiles.add, profiles.wake, device.system, rail.sleep]",
                 direct.toString(), "right on their category's page, or in the page list");
-        is(83, SettingsIndex.defs().size(), "none got lost"); is(70, seen.size(), "on the short pages");
+        is(82, SettingsIndex.defs().size(), "none got lost"); is(69, seen.size(), "on the short pages");
 
         // every short page with the remote: in with OK, out with Back, and Left to the page list
         PagesProbe p = new PagesProbe(); xgimi = true; prefs.m.put(U.P_AMBIENT_MIN, 5);
@@ -544,7 +544,7 @@ public class PagesProbe extends Screen {
         p = new PagesProbe(); prefs.m.put(U.P_ONE_SHELF, false); p.refreshAll();
         is("Cinema Dock layout: On · Dock shape: Square", p.sum("dock"), "the dock"); is("Weather: On · 24-hour clock: On", p.sum("clock"), "the clock"); is("Song at the top: Off · While music plays: Film pictures", p.sum("music"), "music"); is("Ambient mode after: Never · TV screensaver: Vesper", p.sum("ambient"), "Ambient");
         prefs.m.put(U.P_CINEMA_DOCK, false); prefs.m.put("weather", false); prefs.m.put(U.P_AMBIENT_COVER, true); prefs.m.put(U.P_AMBIENT_MIN, 10); p.refreshAll();
-        is("Cinema Dock layout: Off · Apps row first: On", p.sum("dock"), "Classic has no dock to shape"); is("Weather: Off · 24-hour clock: On", p.sum("clock"), "at once"); is("Song at the top: Off · While music plays: Album cover", p.sum("music"), "the cover"); is("Ambient mode after: 10 min · TV screensaver: Vesper", p.sum("ambient"), "ten minutes");
+        is("Cinema Dock layout: Off", p.sum("dock"), "Classic has no dock to shape"); is("Weather: Off · 24-hour clock: On", p.sum("clock"), "at once"); is("Song at the top: Off · While music plays: Album cover", p.sum("music"), "the cover"); is("Ambient mode after: 10 min · TV screensaver: Vesper", p.sum("ambient"), "ten minutes");
         NowPlaying.allowed = false; p.refreshAll(); is("Song at the top: Off · While music plays: Film pictures", p.sum("music"), "Android's access taken back: the pictures, as on Home"); NowPlaying.allowed = true;
         p.selectCategory("spotlight", false); is("Vesper · Films & series · 6.5+ ★ · 12 s", p.sum("titles"), "the spotlight"); SpotSource.own = true; p.refreshAll(); is("Mine · 12 s", p.sum("titles"), "a list of your own: the rest says nothing about it"); SpotSource.own = false;
         p.selectCategory("look", false); is("Interface size: Normal · Poster labels: Focused", p.sum("size"), "sizes"); prefs.m.put(V.P_SIZE, 117); p.refreshAll(); is("Interface size: Large · Poster labels: Focused", p.sum("size"), "Large in Classic too (1.9.4)"); prefs.m.put(U.P_CINEMA_DOCK, true); p.refreshAll(); is("Interface size: Large · Poster labels: Focused", p.sum("size"), "and there it is");
@@ -561,7 +561,7 @@ public class PagesProbe extends Screen {
         // Search goes to the setting itself, on its own page, and Back from there to its category
         for (SettingsIndex.Def d : SettingsIndex.defs()) {
             if ("rail".equals(d.cat) || "profiles".equals(d.cat) || "backup".equals(d.cat)) continue;
-            simkl.here = d == SettingsIndex.SIMKL; mdb.here = d == SettingsIndex.MDB; PagesProbe q = new PagesProbe(); q.photos = true; xgimi = d == SettingsIndex.POWER; prefs.m.put(U.P_AMBIENT_MIN, 5); prefs.m.put(U.P_CINEMA_DOCK, d != SettingsIndex.APPS_FIRST);
+            simkl.here = d == SettingsIndex.SIMKL; mdb.here = d == SettingsIndex.MDB; PagesProbe q = new PagesProbe(); q.photos = true; xgimi = d == SettingsIndex.POWER; prefs.m.put(U.P_AMBIENT_MIN, 5); prefs.m.put(U.P_MINIMAL, true); prefs.m.put(U.P_CINEMA_DOCK, true);
             q.jumpTo(d); is(true, View.focused != null && of(d, View.focused), "Search lands on " + d.id + ", not on " + at()); is(null, q.said, "and there's nothing to explain: " + d.id);
             SettingsIndex.Topic t = SettingsIndex.topicOf(d); is(t == null ? null : t.id, q.topic, "on its page: " + d.id);
             if (t != null) { q.press(BACK); is(t.tag(), at(), "Back: its page's row"); q.press(LEFT, RIGHT); is(t.tag(), at(), "Right finds it too"); } else is(d.cat, q.page, "its category");
@@ -580,8 +580,8 @@ public class PagesProbe extends Screen {
         p.go("foryou"); is(true, p.on(SettingsIndex.FOR_YOU) && !p.on(SettingsIndex.MIX_FY), "For you picks stays"); SpotSource.own = false; p.refreshAll(); is(true, p.on(SettingsIndex.MIX_FY), "and back again");
 
         // the dock and the shelves, in both layouts
-        p.go("dock"); is(true, p.on(SettingsIndex.DOCK_SHAPE) && !p.on(SettingsIndex.APPS_FIRST) && p.on(SettingsIndex.HDMI), "the Cinema Dock"); p.row(SettingsIndex.DOCK).requestFocus(); is(0, p.rebuilt, "nothing to build again");
-        prefs.m.put(U.P_CINEMA_DOCK, false); p.refreshAll(); is(true, !p.on(SettingsIndex.DOCK_SHAPE) && p.on(SettingsIndex.APPS_FIRST), "Classic"); is(1, p.rebuilt, "Large goes with the dock: Settings looks at its size"); is(SettingsIndex.DOCK.title(), at(), "the highlight stays on the switch");
+        p.go("dock"); is(true, p.on(SettingsIndex.DOCK_SHAPE) && p.on(SettingsIndex.HDMI), "the Cinema Dock"); p.row(SettingsIndex.DOCK).requestFocus(); is(0, p.rebuilt, "nothing to build again");
+        prefs.m.put(U.P_CINEMA_DOCK, false); p.refreshAll(); is(true, !p.on(SettingsIndex.DOCK_SHAPE), "Classic"); is(1, p.rebuilt, "Large goes with the dock: Settings looks at its size"); is(SettingsIndex.DOCK.title(), at(), "the highlight stays on the switch");
         p.go("shelves"); is(true, !p.on(SettingsIndex.ONE_SHELF) && !p.on(SettingsIndex.LIST_SHELVES) && p.on(SettingsIndex.SERVICES), "Classic's rows"); p.focusRow(null); is(SettingsIndex.SERVICES.title(), at(), "the first one there is");
         p.said = null; p.jumpTo(SettingsIndex.LIST_SHELVES); is(SettingsIndex.DOCK.title(), at(), "Search: One shelf at a time is hidden too, so to the dock"); is(SettingsIndex.ONE_SHELF.needs(), p.said, "and what to turn on");
         prefs.m.clear(); p.go("shelves"); is(true, p.on(SettingsIndex.ONE_SHELF) && p.on(SettingsIndex.LIST_SHELVES), "the dock's"); prefs.m.put(U.P_ONE_SHELF, false); p.refreshAll(); is(false, p.on(SettingsIndex.LIST_SHELVES), "a shelf for each list: one at a time"); prefs.m.clear();

@@ -2,7 +2,7 @@
 <!-- build.sh derives versionCode from versionName: 1.7.0 -> 107000, test build 1.7.0-beta.N -> 106990 + N (beta.9 and later: 106999).
      Test builds for the TV are 1.7.0-beta.N; the release is 1.7.0. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.vesper.home"
+    package="com.vesper.minimalist"
     android:versionCode="110000"
     android:versionName="1.10.0">
 
@@ -61,7 +61,7 @@
     </queries>
 
     <application
-        android:name=".App"
+        android:name="com.vesper.home.App"
         android:label="Vesper Home"
         android:icon="@drawable/icon"
         android:banner="@drawable/banner"
@@ -72,7 +72,7 @@
         android:theme="@style/Home">
 
         <activity
-            android:name=".HomeActivity"
+            android:name="com.vesper.home.HomeActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:stateNotNeeded="true"
@@ -95,13 +95,13 @@
 
         <!-- Stands in for Home after it stopped again and again (CrashGuard). Only Home opens it. -->
         <activity
-            android:name=".SafeActivity"
+            android:name="com.vesper.home.SafeActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|fontScale|locale|layoutDirection" />
         <receiver
-            android:name=".SleepReceiver"
+            android:name="com.vesper.home.SleepReceiver"
             android:exported="false">
             <!-- Bedtime follows the TV's clock, also while another app is in front. -->
             <intent-filter>
@@ -111,12 +111,12 @@
         </receiver>
 
         <receiver
-            android:name=".ConfigReceiver"
+            android:name="com.vesper.home.ConfigReceiver"
             android:exported="true"
             android:permission="android.permission.DUMP" />
 
         <service
-            android:name=".HomeButtonService"
+            android:name="com.vesper.home.HomeButtonService"
             android:exported="true"
             android:label="@string/a11y_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
@@ -131,7 +131,7 @@
         <!-- The song that's playing, for the pill at the top of Home (1.9.0). Only Android can bind it, and only once
              notification access is on for Vesper; it reads no notifications, it lets Home see the music's controls. -->
         <service
-            android:name=".NowPlayingListener"
+            android:name="com.vesper.home.NowPlayingListener"
             android:exported="true"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
@@ -141,7 +141,7 @@
 
         <!-- Ambient as the TV's own screensaver (1.7.0). Only Android can bind it. -->
         <service
-            android:name=".AmbientDream"
+            android:name="com.vesper.home.AmbientDream"
             android:exported="true"
             android:label="Vesper Ambient"
             android:icon="@drawable/icon"
@@ -155,24 +155,24 @@
                 android:resource="@xml/ambient_dream" />
         </service>
         <activity
-            android:name=".AllAppsActivity"
+            android:name="com.vesper.home.AllAppsActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
 
         <activity
-            android:name=".ServiceActivity"
+            android:name="com.vesper.home.ServiceActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
 
         <activity
-            android:name=".GuideActivity"
+            android:name="com.vesper.home.GuideActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:taskAffinity="com.vesper.home.guide"
+            android:taskAffinity="com.vesper.minimalist.guide"
             android:label="Live TV"
             android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode">
@@ -187,7 +187,7 @@
         </activity>
 
         <activity
-            android:name=".SettingsActivity"
+            android:name="com.vesper.home.SettingsActivity"
             android:exported="true"
             android:label="Vesper Home settings"
             android:theme="@style/Settings"
@@ -196,15 +196,15 @@
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
         <!-- The setup, one question at a time, over Home (1.10). Only Vesper opens it. -->
         <activity
-            android:name=".SetupActivity"
+            android:name="com.vesper.home.SetupActivity"
             android:exported="false"
             android:theme="@style/Settings"
             android:excludeFromRecents="true"
             android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
         <provider
-            android:name=".ApkProvider"
-            android:authorities="com.vesper.home.apk"
+            android:name="com.vesper.home.ApkProvider"
+            android:authorities="com.vesper.minimalist.apk"
             android:exported="false"
             android:grantUriPermissions="true" />
     </application>

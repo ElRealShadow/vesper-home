@@ -14,7 +14,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[2]
 java_home = os.environ.get("JAVA_HOME")
 tool = lambda n: str(Path(java_home) / "bin" / n) if java_home else shutil.which(n) or "/opt/homebrew/opt/openjdk@17/bin/" + n
-android = sorted((Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or Path.home() / "Library/Android/sdk") / "platforms").glob("android-*/android.jar"))[-1]
+android = sorted((Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or Path.home() / "Library/Android/sdk") / "platforms").glob("android-*/android.jar"), key=lambda j: j.parent.name == "android-30")[-1]  # 30 like the others: the newest may be too new for Java 17
 classes = root / "launcher/build/classes"
 
 PROBE = r'''

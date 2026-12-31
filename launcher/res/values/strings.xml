@@ -139,7 +139,7 @@
     <string name="set_layout_shelf_order">Order of the rows</string>
     <string name="set_layout_shelf_order_help">For you and add-on lists stay with the Watchlist</string>
     <string name="set_layout_shelf_order_press">Press the rows in the order you want</string>
-    <string name="set_layout_shelf_order_words">order sort move first top up above below rows shelves press number continue watching watchlist streaming services collections nuvio home</string>
+    <string name="set_layout_shelf_order_words">order sort move first top up above below rows shelves press number continue watching watchlist streaming services collections nuvio home apps</string>
     <string name="set_layout_collections">Nuvio collections</string>
     <string name="set_layout_collections_help">Choose which of your collections show on Home</string>
     <string name="set_layout_collections_classic">One of them can take the place of the streaming services</string>
@@ -152,10 +152,6 @@
     <string name="set_layout_dock_shape_words">apps app icon icons round circle square wide landscape banner pill rounded look</string>
     <string name="set_needs_layout_dock_on">Turn on Cinema Dock layout first</string>
     <string name="set_needs_layout_one_shelf">Turn on One shelf at a time first</string>
-    <string name="set_layout_apps_first">Apps row first</string>
-    <string name="set_layout_apps_first_help">In Classic layout, put apps above streaming services</string>
-    <string name="set_layout_apps_first_words">order classic services rows</string>
-    <string name="set_needs_layout_dock">Turn off Cinema Dock layout first</string>
     <string name="set_layout_poster_labels">Poster labels</string>
     <string name="set_layout_poster_labels_help">Show title and year when a poster has focus</string>
     <string name="set_layout_poster_labels_words">titles year captions names</string>
@@ -164,6 +160,15 @@
     <string name="set_layout_ui_size_words">scale scaling zoom bigger smaller text font couch far away icons</string>
     <string name="set_layout_edge">Screen edge margin</string>
     <string name="set_layout_edge_words">overscan safe area cropped border padding edges</string>
+    <string name="set_look_minimal">Minimalist Mode</string>
+    <string name="set_look_minimal_help">No row titles, and the Spotlight keeps only the logo, an info button and its dots</string>
+    <string name="set_look_minimal_words">minimal clean simple hide titles headings spotlight</string>
+    <string name="set_look_minimal_info">Info button position</string>
+    <string name="set_look_minimal_info_help">Where the Spotlight\'s info button and dots stand</string>
+    <string name="set_look_minimal_info_words">minimal spotlight icon dots top corner logo</string>
+    <string name="set_needs_look_minimal">Turn on Minimalist Mode first</string>
+    <string name="minimal_info_below">Below the logo</string>
+    <string name="minimal_info_top">Top corner</string>
     <string name="set_layout_whole_cards">Only whole cards</string>
     <string name="set_layout_whole_cards_help">Rows don\'t show part of the next card at the edge of the screen: one comes in as another goes out</string>
     <string name="set_layout_whole_cards_words">half cut off poster row shelf peek partial edge</string>

@@ -18,6 +18,24 @@ final class ShelfStage {
     static final int DOCK = -1, CONTINUE = 0, WATCHLIST = 1, SERVICES = 2, COLLECTIONS = 3;
 
     /**
+     * Classic's apps row. It's one of the rows you put in order, but not a shelf: over the Cinema Dock your apps are the
+     * dock. So {@link #ORDERS} stays as it was, and where the apps are is saved beside it ({@link #classicRows}).
+     */
+    static final int APPS = 4;
+
+    /**
+     * Classic's rows top to bottom: the shelves of {@code order} (no collections there) and the apps, with {@code place}
+     * shelves above them. Anything else in {@code place}: never chosen, so they stay where "Apps row first" had them,
+     * right above the services or, with it off ({@code appsFirst}), right below.
+     */
+    static List<Integer> classicRows(int[] order, int place, boolean appsFirst) {
+        List<Integer> out = new ArrayList<>();
+        for (int shelf : order) if (shelf != COLLECTIONS) out.add(shelf);
+        out.add(place >= 0 && place <= out.size() ? place : out.indexOf(SERVICES) + (appsFirst ? 0 : 1), APPS);
+        return out;
+    }
+
+    /**
      * Order of the rows: the orders you can choose, each from top to bottom; the setting is the place in here. The first
      * is how it always was. Your lists go with the Watchlist. The first six are 1.9.3's, where your Nuvio collections went
      * with it too: what was chosen then, or is in a backup, stays what it means. The others have them anywhere else (1.9.4,
@@ -43,6 +61,7 @@ final class ShelfStage {
      */
     static int orderOf(List<Integer> shelves) {
         List<Integer> all = new ArrayList<>(shelves);
+        all.remove(Integer.valueOf(APPS)); // saved on its own
         if (!all.contains(COLLECTIONS)) all.add(all.indexOf(WATCHLIST) + 1, COLLECTIONS);
         for (int i = 0; i < ORDERS.length; i++) {
             List<Integer> way = new ArrayList<>();

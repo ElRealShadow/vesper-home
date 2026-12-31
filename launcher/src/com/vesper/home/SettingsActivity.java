@@ -1331,9 +1331,8 @@ public class SettingsActivity extends Activity {
                     is(SettingsIndex.BACKDROP, backdropLabel()));
             case "size": return dot(is(SettingsIndex.UI_SIZE, sizeNames()[indexOf(V.SIZES, prefs.getInt(V.P_SIZE, V.NORMAL), V.NORMAL)]),
                     is(SettingsIndex.POSTER_LABELS, posterLabelNames()[indexOf(POSTER_LABELS, prefs.getInt(U.P_POSTER_LABELS, 1), 1)]));
-            case "dock": return dot(is(SettingsIndex.DOCK, onOff(U.P_CINEMA_DOCK, true)),
-                    dock ? is(SettingsIndex.DOCK_SHAPE, dockShapeNames()[indexOf(DOCK_SHAPES, prefs.getInt(U.P_DOCK_SHAPE, Dock.SQUARE), Dock.SQUARE)])
-                         : is(SettingsIndex.APPS_FIRST, onOff(U.P_APPS_FIRST, true)));
+            case "dock": return !dock ? is(SettingsIndex.DOCK, onOff(U.P_CINEMA_DOCK, true)) : dot(is(SettingsIndex.DOCK, onOff(U.P_CINEMA_DOCK, true)),
+                    is(SettingsIndex.DOCK_SHAPE, dockShapeNames()[indexOf(DOCK_SHAPES, prefs.getInt(U.P_DOCK_SHAPE, Dock.SQUARE), Dock.SQUARE)]));
             case "shelves": return shelfOrderNames();
             case "clock": return dot(is(SettingsIndex.WEATHER, onOff("weather", true)), is(SettingsIndex.CLOCK_24H, onOff(U.P_CLOCK_24H, true)));
             case "music": return dot(is(SettingsIndex.NOW_PLAYING, songTopLabels()[songTop()]), is(SettingsIndex.AMBIENT_MUSIC, ambientMusicNames()[ambientMusic()]));
@@ -1719,6 +1718,10 @@ public class SettingsActivity extends Activity {
         choice(SettingsIndex.POSTER_LABELS, U.P_POSTER_LABELS, 1, POSTER_LABELS, posterLabelNames());
         choice(SettingsIndex.EDGE, "edge", 64, new int[] {48, 64, 80, 96},
                 new String[] {Tr.s(R.string.size_small), Tr.s(R.string.size_medium), Tr.s(R.string.size_large), Tr.s(R.string.size_extra_large)});
+        toggle(SettingsIndex.MINIMAL, U.P_MINIMAL, false);
+        final View infoPlace = boolChoice(SettingsIndex.MINIMAL_INFO, U.P_MINIMAL_INFO_TOP, false,
+                Tr.s(R.string.minimal_info_below), Tr.s(R.string.minimal_info_top));
+        refreshers.add(() -> show(infoPlace, prefs.getBoolean(U.P_MINIMAL, false)));
         toggle(SettingsIndex.WHOLE_CARDS, U.P_WHOLE_CARDS, false);
         toggle(SettingsIndex.REDUCED_MOTION, U.P_REDUCED_MOTION, false);
         toggle(SettingsIndex.INTRO, U.P_INTRO, true);
@@ -1872,11 +1875,9 @@ public class SettingsActivity extends Activity {
         final boolean dock = prefs.getBoolean(U.P_CINEMA_DOCK, true);
         toggle(SettingsIndex.DOCK, U.P_CINEMA_DOCK, true);
         final View dockShape = choice(SettingsIndex.DOCK_SHAPE, U.P_DOCK_SHAPE, Dock.SQUARE, DOCK_SHAPES, dockShapeNames()); // 1.9.2
-        final View appsFirst = toggle(SettingsIndex.APPS_FIRST, U.P_APPS_FIRST, true);
         if (HomeActivity.hasHdmiInput(this)) toggle(SettingsIndex.HDMI, U.P_HDMI_BUTTON, true); // 1.7.0
         refreshers.add(() -> {
             boolean dockNow = prefs.getBoolean(U.P_CINEMA_DOCK, true);
-            show(appsFirst, !dockNow);
             show(dockShape, dockNow);
             if (dockNow != dock) U.MAIN.post(this::rebuilt); // Large comes or goes: another size, while the switch still has the focus to come back to
         });
@@ -1967,6 +1968,8 @@ public class SettingsActivity extends Activity {
 
     /** The rows there are to put in order, as they are now: your collections are one only over the Cinema Dock (1.9.4). */
     private List<Integer> shelfOrder() {
+        if (!prefs.getBoolean(U.P_CINEMA_DOCK, true)) // Classic's apps are a row to put in order too
+            return ShelfStage.classicRows(ShelfStage.orderAt(prefs.getInt(U.P_SHELF_ORDER, 0)), prefs.getInt(U.P_APPS_PLACE, -1), prefs.getBoolean(U.P_APPS_FIRST, true));
         boolean collections = prefs.getBoolean(U.P_CINEMA_DOCK, true) && !Folders.load(this).shelves.isEmpty();
         List<Integer> out = new ArrayList<>();
         for (int shelf : ShelfStage.orderAt(prefs.getInt(U.P_SHELF_ORDER, 0))) if (collections || shelf != ShelfStage.COLLECTIONS) out.add(shelf);
@@ -1977,6 +1980,7 @@ public class SettingsActivity extends Activity {
         if (shelf == ShelfStage.CONTINUE) return Tr.s(R.string.hm_cw);
         if (shelf == ShelfStage.WATCHLIST) return Tr.s(R.string.hm_watchlist);
         if (shelf == ShelfStage.COLLECTIONS) return Tr.s(R.string.set_layout_collections);
+        if (shelf == ShelfStage.APPS) return Tr.s(R.string.sr_apps);
         List<Folders.Shelf> instead = Folders.load(this).inClassic; // in their place, in Classic
         return prefs.getBoolean(U.P_CINEMA_DOCK, true) || instead.isEmpty() ? Tr.s(R.string.hm_services_short) : instead.get(0).title;
     }
@@ -1992,7 +1996,9 @@ public class SettingsActivity extends Activity {
         glassMenu.showStaying(Tr.s(R.string.set_layout_shelf_order_press), shelfOrderOptions(rows, pressed), 0, which -> {
             press(rows, pressed, rows.get(which));
             final int order = pressed.size() == rows.size() ? ShelfStage.orderOf(pressed) : -1;
+            final int apps = pressed.indexOf(ShelfStage.APPS); // Classic only: how many rows are above the apps
             if (order >= 0) U.MAIN.postDelayed(() -> { // the numbers first: Home is built again behind this
+                if (apps >= 0) prefs.edit().putInt(U.P_APPS_PLACE, apps).apply();
                 prefs.edit().putInt(U.P_SHELF_ORDER, order).apply();
                 refreshAll();
             }, 60);

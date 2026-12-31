@@ -361,8 +361,8 @@
     <!-- en: Press the rows in the order you want -->
     <string name="set_layout_shelf_order_press">Aperte as fileiras na ordem que você quer</string>
 
-    <!-- en: order sort move first top up above below rows shelves press number continue watching watchlist streaming services collections nuvio home -->
-    <string name="set_layout_shelf_order_words">ordem ordenar mover primeiro topo acima abaixo fileiras apertar número continuar assistindo minha lista serviços de streaming coleções nuvio tela inicial</string>
+    <!-- en: order sort move first top up above below rows shelves press number continue watching watchlist streaming services collections nuvio home apps -->
+    <string name="set_layout_shelf_order_words">ordem ordenar mover primeiro topo acima abaixo fileiras apertar número continuar assistindo minha lista serviços de streaming coleções nuvio tela inicial apps aplicativos</string>
 
     <!-- en: Nuvio collections -->
     <string name="set_layout_collections">Coleções do Nuvio</string>
@@ -400,17 +400,9 @@
     <!-- en: Turn on One shelf at a time first -->
     <string name="set_needs_layout_one_shelf">Ative Uma fileira por vez antes</string>
 
-    <!-- en: Apps row first -->
-    <string name="set_layout_apps_first">Fileira de apps primeiro</string>
 
-    <!-- en: In Classic layout, put apps above streaming services -->
-    <string name="set_layout_apps_first_help">No layout Clássico, coloca os apps acima dos serviços de streaming</string>
 
-    <!-- en: order classic services rows -->
-    <string name="set_layout_apps_first_words">ordem clássico serviços fileiras</string>
 
-    <!-- en: Turn off Cinema Dock layout first -->
-    <string name="set_needs_layout_dock">Desative o layout Cinema Dock antes</string>
 
     <!-- en: Poster labels -->
     <string name="set_layout_poster_labels">Nomes nos pôsteres</string>
@@ -435,6 +427,33 @@
 
     <!-- en: overscan safe area cropped border padding edges -->
     <string name="set_layout_edge_words">overscan área segura cortado corte borda margem bordas</string>
+
+    <!-- en: Minimalist Mode -->
+    <string name="set_look_minimal">Modo minimalista</string>
+
+    <!-- en: No row titles, and the Spotlight keeps only the logo, an info button and its dots -->
+    <string name="set_look_minimal_help">Sem títulos de fileiras, e o Spotlight mantém só o logo, um botão de informações e os pontos</string>
+
+    <!-- en: minimal clean simple hide titles headings spotlight -->
+    <string name="set_look_minimal_words">minimalista limpo simples ocultar títulos cabeçalhos spotlight</string>
+
+    <!-- en: Info button position -->
+    <string name="set_look_minimal_info">Posição do botão de informações</string>
+
+    <!-- en: Where the Spotlight\'s info button and dots stand -->
+    <string name="set_look_minimal_info_help">Onde ficam o botão de informações e os pontos do Spotlight</string>
+
+    <!-- en: minimal spotlight icon dots top corner logo -->
+    <string name="set_look_minimal_info_words">minimalista spotlight ícone pontos topo canto logo</string>
+
+    <!-- en: Turn on Minimalist Mode first -->
+    <string name="set_needs_look_minimal">Primeiro ative o Modo minimalista</string>
+
+    <!-- en: Below the logo -->
+    <string name="minimal_info_below">Abaixo do logo</string>
+
+    <!-- en: Top corner -->
+    <string name="minimal_info_top">No canto superior esquerdo</string>
 
     <!-- en: Only whole cards -->
     <string name="set_layout_whole_cards">Só cartões inteiros</string>

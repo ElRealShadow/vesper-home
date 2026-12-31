@@ -48,13 +48,20 @@ class View {
     float getAlpha() { return alpha; } int getPaddingLeft() { return padL; }
     Anim animate() { return new Anim(this); }
     boolean isAttachedToWindow() { return attached; }
+    static final int GONE = 8;
+    ViewGroup.MarginLayoutParams lp = new ViewGroup.MarginLayoutParams();
+    ViewGroup.MarginLayoutParams getLayoutParams() { return lp; } int getVisibility() { return 0; }
+    int getMeasuredWidth() { return getWidth(); } int getMeasuredHeight() { return getHeight(); } int getPaddingRight() { return padR; } int padR;
+    void measure(int w, int h) { right = left + w; }
     boolean requestFocus() { return true; }
     HorizontalScrollView in; /** Android asks the row around it to bring it on screen. */
     boolean requestRectangleOnScreen(android.graphics.Rect r, boolean now) {
         int d = in.computeScrollDeltaToGetChildRectOnScreen(new android.graphics.Rect(left + r.left, 0, left + r.right, 100)); if (d != 0) in.scrollTo(in.x + d, 0); return d != 0;
     }
 }
+class MeasureSpec { static final int EXACTLY = 1; static int makeMeasureSpec(int size, int mode) { return size; } }
 class ViewGroup extends View {
+    static class MarginLayoutParams { int leftMargin, rightMargin; }
     final List<View> kids = new ArrayList<>();
     int getChildCount() { return kids.size(); } View getChildAt(int i) { return i < kids.size() ? kids.get(i) : null; }
 }
@@ -69,7 +76,8 @@ class HorizontalScrollView extends ViewGroup {
     void scrollTo(int to, int y) { to = Math.max(0, Math.min(max(), to)); if (to == x) return; int o = x; x = to; onScrollChanged(x, 0, o, 0); }
     void smoothScrollBy(int dx, int dy) {}
     void removeCallbacks(Runnable r) { if (posted == r) posted = null; } void postDelayed(Runnable r, int ms) { posted = r; }
-    void requestLayout() { right = Probe.W; onLayout(true, 0, 0, getWidth(), 100); }
+    void requestLayout() { right = Probe.W; onMeasure(Probe.W, 100); onLayout(true, 0, 0, getWidth(), 100); }
+    protected void onMeasure(int w, int h) { if (!kids.isEmpty()) { ViewGroup c = (ViewGroup) kids.get(0); if (!c.kids.isEmpty()) c.right = c.kids.get(c.kids.size() - 1).right + c.padR; } }
     protected void onScrollChanged(int l, int t, int ol, int ot) {}
     protected void onLayout(boolean c, int l, int t, int r, int b) { scrollTo(x, 0); }
     /** As Android has it: no further than needed, up to the edge of the screen. */
@@ -96,8 +104,8 @@ public class Probe {
     }
     static void fill(Home.AnchoredRow r, int gap, int inset, int... widths) {
         ViewGroup cards = new ViewGroup(); cards.padL = EDGE - inset; int at = cards.padL;
-        for (int i = 0; i < widths.length; i++) { View c = new View(); c.name = "" + i; c.in = r; c.left = at; c.right = at + widths[i] + 2 * inset; at = c.right + gap - 2 * inset; cards.kids.add(c); }
-        cards.right = at - (gap - 2 * inset) + EDGE - inset; r.kids.clear(); r.kids.add(cards);
+        for (int i = 0; i < widths.length; i++) { View c = new View(); c.name = "" + i; c.in = r; c.left = at; c.right = at + widths[i] + 2 * inset; c.lp.leftMargin = i == 0 ? 0 : gap - 2 * inset; at = c.right + gap - 2 * inset; cards.kids.add(c); }
+        cards.padR = EDGE - inset; cards.right = at - (gap - 2 * inset) + cards.padR; r.kids.clear(); r.kids.add(cards);
     }
     static int[] same(int n, int w) { int[] a = new int[n]; Arrays.fill(a, w); return a; }
     static List<View> cards(Home.AnchoredRow r) { return ((ViewGroup) r.kids.get(0)).kids; }
@@ -123,12 +131,15 @@ public class Probe {
         is("", said(), "not laid out yet"); is(false, r.fades, "nothing left to fade in the margins");
         r.requestLayout();
         is("4-0 5-0 6-0 7-0 8-0", said(), "the rest is away at once"); is("0 1 2 3", shown(r), "four whole cards");
-        by = focus(r, 1);
+        for (int i = 1; i <= 3; i++) is(0, focus(r, i), "right over the cards on screen: the row stays");
+        is("", said(), "and no card changes");
+        by = focus(r, 4);
         is("0-160 4+160", said(), "as the row sets off: one goes, one comes"); is(cw + 24, by, "the row slides as before");
         slide(r, by, 7); is("", said(), "nothing more on the way"); rest(r); is("", said(), "nor at rest"); is("1 2 3 4", shown(r), "four again");
-        by = focus(r, 0); is("0+160 4-160", said(), "and back"); slide(r, by, 4); rest(r); is("0 1 2 3", shown(r), "from the start");
+        for (int i = 3; i >= 1; i--) is(0, focus(r, i), "left over the cards on screen: the row stays");
+        by = focus(r, 0); is(-(cw + 24), by, "off the left: a card back"); is("0+160 4-160", said(), "and back"); slide(r, by, 4); rest(r); is("0 1 2 3", shown(r), "from the start");
         // laid out anew just as Android has jumped there and not yet back
-        by = focus(r, 1); said(); r.scrollTo(by, 0); r.requestLayout(); r.scrollTo(4, 0); r.requestLayout(); r.scrollTo(by / 2, 0); r.scrollTo(by, 0); is("", said(), "still on its way: the fade goes on"); rest(r); is("1 2 3 4", shown(r), "and there");
+        by = focus(r, 4); said(); r.scrollTo(by, 0); r.requestLayout(); r.scrollTo(4, 0); r.requestLayout(); r.scrollTo(by / 2, 0); r.scrollTo(by, 0); is("", said(), "still on its way: the fade goes on"); rest(r); is("1 2 3 4", shown(r), "and there");
         r.scrollTo(by / 2, 0); is("4-0", said(), "from rest, not asked by a press: at once"); is("1 2 3", shown(r), "what's whole there"); r.scrollTo(0, 0); rest(r); said();
         // the end of the row: the last card on the right margin
         by = focus(r, 8); slide(r, by, 3); rest(r); is("5 6 7 8", shown(r), "the last four"); said();
@@ -136,14 +147,14 @@ public class Probe {
         // to the start in one go, as when the shelves open
         r.scrollTo(0, 0); is("0+0 1+0 2+0 3+0 5-0 6-0 7-0 8-0", said(), "put back at once: no fade"); is("0 1 2 3", shown(r), "the first four");
         // a second press while it slides
-        by = focus(r, 1); slide(r, by / 2, 2); by = focus(r, 2); slide(r, by, 3); rest(r); is("2 3 4 5", shown(r), "two presses in a row"); said();
+        by = focus(r, 4); slide(r, by / 2, 2); by = focus(r, 5); slide(r, by, 3); rest(r); is("2 3 4 5", shown(r), "two presses in a row"); said();
         // stopped halfway by something else
-        by = focus(r, 3); slide(r, by / 2, 2); rest(r); is("3 4 5", shown(r), "a slide that stopped halfway: what's whole there");
+        by = focus(r, 6); slide(r, by / 2, 2); rest(r); is("3 4 5", shown(r), "a slide that stopped halfway: what's whole there");
         // someone drags it with a mouse
         r.scrollTo(0, 0); said(); r.scrollTo(30, 0); r.scrollTo(60, 0); is("0-0", said(), "moved by hand: what's whole where it is");
         r.scrollTo(0, 0); said();
         // Reduced motion
-        r.setSmoothScrollingEnabled(false); by = focus(r, 1); is("0-0 4+0", said(), "Reduced motion: at once"); slide(r, by, 1); r.setSmoothScrollingEnabled(true); rest(r); said();
+        r.setSmoothScrollingEnabled(false); by = focus(r, 4); is("0-0 4+0", said(), "Reduced motion: at once"); slide(r, by, 1); r.setSmoothScrollingEnabled(true); rest(r); said();
         // a refill in place: the new cards are away at once, the row stays
         fill(r, 24, 0, same(7, cw)); r.requestLayout(); is("0-0 5-0 6-0", said(), "new cards"); is("1 2 3 4", shown(r), "the row where it was");
         fill(r, 24, 0, same(2, cw)); r.requestLayout(); is("0 1", shown(r), "a short row"); is(0, r.x, "back at the start"); said();
@@ -171,6 +182,38 @@ public class Probe {
         slide(r, focus(r, 19), 3); rest(r); is("12 13 14 15 16 17 18 19", shown(r), "and at the end");
         // Classic's apps: every width; the list switch or See all at the start stays with the first title
         Home.lead = 1; r = row(24, 0, same(9, cw)); r.wholeCards(true, EDGE); r.requestLayout(); is(0, focus(r, 1), "what stands before the first title stays"); is("0 1 2 3", shown(r), "whole"); Home.lead = 0;
+        // See all and the list switch before the titles: each press past the screen moves one element, as with none
+        for (int lead = 0; lead <= 2; lead++) for (int small = 0; small <= 1; small++) {
+            int[] w = same(12, cw); for (int i = 0; i < lead; i++) if (small == 1) w[i] = 90;
+            Home.lead = lead; r = row(24, 0, w); r.wholeCards(true, EDGE); r.requestLayout();
+            for (int i = 1; i < w.length; i++) {
+                int was = r.x; boolean there = cards(r).get(i).alpha == 1; slide(r, focus(r, i), 4); rest(r);
+                String what = lead + " before the titles" + (small == 1 ? ", narrow" : "") + ", right to " + i;
+                if (there) { is(was, r.x, what + ": on screen, the row stays"); continue; }
+                int want = -1; for (View c : cards(r)) { int x = Math.min(r.max(), c.left - (EDGE)); if (x > was && cards(r).get(i).right - x <= W - EDGE + 10) { want = x; break; } }
+                is(want, r.x, what + ": only as far as it takes, element by element");
+            }
+            for (int i = w.length - 2; i >= 0; i--) {
+                int was = r.x; boolean there = cards(r).get(i).alpha == 1; slide(r, focus(r, i), 4); rest(r);
+                is(there ? was : Math.max(0, cards(r).get(i).left - EDGE), r.x, lead + " before the titles, left to " + i + ": element by element too");
+                is(1f, cards(r).get(i).alpha, "and whole");
+            }
+            is(0, r.x, "back at the start");
+        }
+        Home.lead = 0;
+        // the apps, each as wide as its name: the one at the left is on the left margin all the way, at the end too
+        Random names = new Random(31);
+        for (int t = 0; t < 300; t++) {
+            int[] w = new int[2 + names.nextInt(16)]; for (int i = 0; i < w.length; i++) w[i] = 150 + names.nextInt(330);
+            r = row(20, 0, w); r.alignEnd = true; r.wholeCards(true, EDGE); r.requestLayout();
+            for (int k = 0; k < 2 * w.length - 1; k++) {
+                int i = k < w.length ? k : 2 * w.length - 2 - k; slide(r, focus(r, i), 3); rest(r);
+                boolean aligned = false; for (View c : cards(r)) aligned |= c.left - r.x == EDGE;
+                is(true, aligned, "a card on the left margin, at " + i);
+                View c = cards(r).get(i); is(1f, c.alpha, "the one you're on is whole"); is(true, c.right - r.x <= W - EDGE + 10, "inside the right margin");
+            }
+            r.wholeCards(false, EDGE); is(true, r.max() == Math.max(0, cards(r).get(w.length - 1).right + EDGE - W), "switch off: the row ends where it did");
+        }
         r = row(20, 0, 300, 2000, 300); r.wholeCards(true, EDGE); r.requestLayout(); is("0", shown(r), "wider than there's room, and not on it");
         slide(r, focus(r, 1), 3); rest(r); is("1", shown(r), "on it: there, though it doesn't fit"); said();
         for (int at = 0; at < 3; at++) for (int from = 0; from <= 2400; from += 300) { fill(r, 20, 0, at == 0 ? new int[] {2000, 300, 300} : at == 1 ? new int[] {300, 2000, 300} : new int[] {300, 300, 2000});

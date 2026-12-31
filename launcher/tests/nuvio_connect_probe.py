@@ -592,4 +592,5 @@ with tempfile.TemporaryDirectory() as d:
     (probe / "Probe.java").write_text(PROBE, encoding="utf-8")
     subprocess.run([tool("javac"), "-nowarn", "-encoding", "UTF-8", "-cp", f"{own}:{classes}:{jar}", "-d", str(fakes)]
                    + [str(fakes / "src" / n) for n in FAKE] + [str(fakes / f"src/org/json/{k}.java") for k in JSON] + [str(probe / "Probe.java")], check=True)
-    sys.exit(subprocess.run([tool("java"), "-cp", f"{fakes}:{own}:{classes}:{jar}", "com.vesper.home.Probe", str(Path(d) / "tv"), str(ports[0]), str(ports[1])], timeout=60).returncode)
+    # nodelay: without it Java's little server holds back every answer for 40 ms on Linux, and there are thousands (GitHub's computer)
+    sys.exit(subprocess.run([tool("java"), "-Dsun.net.httpserver.nodelay=true", "-cp", f"{fakes}:{own}:{classes}:{jar}", "com.vesper.home.Probe", str(Path(d) / "tv"), str(ports[0]), str(ports[1])], timeout=180).returncode)

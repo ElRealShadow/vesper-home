@@ -1345,7 +1345,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             return;
         }
         if ("edge".equals(key) || V.P_SIZE.equals(key) || Finish.P_KIND.equals(key) || "theme".equals(key) || "art_colours".equals(key)
-                || U.P_ONE_SHELF.equals(key) || U.P_LIST_SHELVES.equals(key) || U.P_SHELF_ORDER.equals(key)
+                || U.P_ONE_SHELF.equals(key) || U.P_LIST_SHELVES.equals(key) || U.P_SHELF_ORDER.equals(key) || U.P_APPS_PLACE.equals(key)
+                || U.P_MINIMAL.equals(key) || U.P_MINIMAL_INFO_TOP.equals(key)
                 || U.P_APPS_FIRST.equals(key) || U.P_CINEMA_DOCK.equals(key) || U.P_HDMI_BUTTON.equals(key)) {
             V.loadTheme(this);
             build(true);
@@ -1634,6 +1635,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         Finish.under(shade, heroScrim, topScrim, shelvesScrim);
         Glass.clearHosts(this); // Home's old views only: Settings over Home keeps its own
         cinemaDock = prefs.getBoolean(U.P_CINEMA_DOCK, true); // first: the clock's place in the bar depends on it (1.10)
+        minimal = prefs.getBoolean(U.P_MINIMAL, false); // before the rows and the hero are made
+        infoTop = minimal && prefs.getBoolean(U.P_MINIMAL_INFO_TOP, false);
         titleHigh = false;
         titleRoom = 0;
         barAsks.clear(); // what the old bar still asked for
@@ -1692,6 +1695,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             col.addView(heroGap);
             buildShelves(col);
         }
+        closeRows();
         V.unclip(root);
         detailsSheet = new DetailsSheet(this, root, true, () -> {
             // Opened from Search and closed with Back: return to the search results, not to Home.
@@ -2255,7 +2259,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
      */
     private int barClear() {
         if (cinemaDock) return V.dp(SONG_GAP);
-        return V.dp(BAR_GAP) + (titleHigh ? V.dp(TopPill.TITLE_GAP) + V.dp(TopPill.TITLE_MIN) : 0);
+        return V.dp(BAR_GAP) + (infoTop ? V.dp(SPOT_TOP_W) : 0)
+                + (titleHigh ? V.dp(TopPill.TITLE_GAP) + V.dp(TopPill.TITLE_MIN) : 0);
     }
 
     // ------------------------------------------------------------------ Classic: the title beside the bar (1.10, GitHub #24)
@@ -2274,7 +2279,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private void fitTitle(FrameLayout bar, View left, View right) {
         if (cinemaDock || hero == null || bar.getWidth() == 0) return;
         int inner = barInner(bar), gap = V.dp(TopPill.TITLE_GAP), least = V.dp(TopPill.TITLE_MIN);
-        boolean high = classicFull && TopPill.titleFits(inner, right.getWidth() - songWidth() - dateNow(), least, gap);
+        boolean high = !infoTop && classicFull && TopPill.titleFits(inner, right.getWidth() - songWidth() - dateNow(), least, gap);
         int room = high ? TopPill.titleRoom(inner, right.getWidth(), least, gap) : 0;
         if (high == titleHigh && room == titleRoom) return;
         titleHigh = high;
@@ -3279,6 +3284,10 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             ((View) heroProgFill.getParent()).setVisibility(progress > 0 ? View.VISIBLE : View.GONE);
             heroRemaining.setText(remaining == null ? "" : remaining);
             boolean isTrend = key instanceof String && ((String) key).startsWith("trend:");
+            if (minimal && isTrend) { // the logo speaks for itself (its name in words when it has none)
+                heroLineRow.setVisibility(View.GONE);
+                heroProgRow.setVisibility(View.GONE);
+            }
             heroLogo.setMaxHeight(V.dp(V.still(heroLogoMax(isTrend))));
             if (spotRow != null) {
                 spotRow.setVisibility(isTrend || ("greet".equals(key) && (setupCard || offCard)) || OFF_CARD.equals(key) || (spotBtn != null && spotBtn.hasFocus()) ? View.VISIBLE : View.GONE);
@@ -3783,6 +3792,18 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         U.gone(spotBtnInfo, card != null);
         U.gone(spotBtnStar, card == null);
         U.gone(spotDots, card != null);
+        if (minimal && spotBtn != null) { // just the i, as round as the top bar's buttons; a card keeps its words
+            boolean round = card == null;
+            U.gone(spotBtnLabel, round);
+            spotBtn.setPadding(round ? 0 : V.dp(11), 0, round ? 0 : V.dp(13), 0);
+            ((LinearLayout) spotBtn).setGravity(round ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+            ViewGroup.LayoutParams size = spotBtn.getLayoutParams();
+            size.width = round ? V.dp(28) : U.WRAP;
+            size.height = V.dp(28);
+            spotBtn.setLayoutParams(size);
+            int glyph = V.dp(round ? 13 : 11);
+            spotBtnInfo.setLayoutParams(new LinearLayout.LayoutParams(glyph, glyph));
+        }
         if (spotBtn != null) styleSpotBtn(spotBtn.hasFocus());
     }
 
@@ -3835,6 +3856,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         h.addView(extra, lp(U.WRAP, U.WRAP, 9, 0, 0, 0));
         block.addView(h, U.llp(U.MATCH, U.WRAP, 0, 0, 0, 0));
         growUp(h, extra);
+        if (minimal) h.setVisibility(View.GONE); // gone, not invisible: it takes no room
         return extra;
     }
 
@@ -4001,7 +4023,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         hs.setClipToPadding(false);
         LinearLayout r = U.row(this);
         int inset = V.dp(insetDp), margin = V.dp(gapDp) - 2 * inset;
-        r.setPadding(V.px(EDGE) - inset, V.dp(6), Math.max(0, V.px(EDGE) - inset - margin), V.dp(8));
+        r.setPadding(V.px(EDGE) - inset, V.dp(minimal ? 4 : 6), Math.max(0, V.px(EDGE) - inset - margin), V.dp(minimal ? 4 : 8));
         r.setClipChildren(false);
         r.setTag(margin);
         hs.addView(r, new FrameLayout.LayoutParams(U.WRAP, U.WRAP));
@@ -4023,6 +4045,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         cwBlock.addView(h, hp);
         growUp(h, cwCount);
         cwHead = h;
+        if (minimal) h.setVisibility(View.GONE);
         cwRow = row(cwBlock, SHELF_GAP, 0);
         cwTail = space(8);
         cwBlock.addView(cwTail);
@@ -4067,27 +4090,43 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         col.addView(svcBlock, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
     }
 
-    /** The shelves one above the other, in the order you chose (1.9.3). Classic's apps stay with the services. */
+    /** The shelves one above the other, in the order you chose (1.9.3); in Classic the apps are one of them. */
     private void buildShelves(LinearLayout col) {
-        boolean appsFirst = prefs.getBoolean(U.P_APPS_FIRST, true);
-        for (int shelf : stage.order()) {
+        List<Integer> rows = homeRows();
+        for (int i = 0; i < rows.size(); i++) {
+            int shelf = rows.get(i);
             if (shelf == ShelfStage.COLLECTIONS) continue; // over the dock buildCollections', in Classic in the services' place
             if (shelf == ShelfStage.CONTINUE) buildContinue(col);
             else if (shelf == ShelfStage.WATCHLIST) buildWatchlist(col);
-            else if (cinemaDock) buildServices(col);
-            else {
-                classicMidGap = space(10);
-                if (appsFirst) buildApps(col);
-                else buildServices(col);
-                col.addView(classicMidGap);
-                if (appsFirst) buildServices(col);
-                else buildApps(col);
-            }
-            if (shelf == ShelfStage.SERVICES && !lastShelf(shelf)) { // room for the shelf under it, gone with an empty row
-                svcTail = space(8);
-                (cinemaDock || appsFirst ? svcBlock : col).addView(svcTail);
+            else if (shelf == ShelfStage.APPS) buildApps(col);
+            else buildServices(col);
+            if (cinemaDock) {
+                if (shelf == ShelfStage.SERVICES && !lastShelf(shelf)) { // room for the shelf under it, gone with an empty row
+                    svcTail = space(8);
+                    svcBlock.addView(svcTail);
+                }
+            } else if (shelf == ShelfStage.APPS || shelf == ShelfStage.SERVICES) {
+                // Neither has room of its own under it. Side by side they're a pair: a gap between, one under both.
+                int other = shelf == ShelfStage.APPS ? ShelfStage.SERVICES : ShelfStage.APPS;
+                boolean more = i < rows.size() - 1;
+                boolean pairStarts = more && rows.get(i + 1) == other, pairEnds = i > 0 && rows.get(i - 1) == other;
+                if (pairStarts || (more && !pairEnds && shelf == ShelfStage.APPS)) {
+                    classicMidGap = space(10);
+                    col.addView(classicMidGap);
+                } else if (more) {
+                    svcTail = space(8);
+                    (shelf == ShelfStage.APPS ? col : svcBlock).addView(svcTail); // the services' goes when they do
+                }
             }
         }
+    }
+
+    /** The rows top to bottom: the shelves, and in Classic the apps where you put them. */
+    private List<Integer> homeRows() {
+        if (!cinemaDock) return ShelfStage.classicRows(stage.order(), prefs.getInt(U.P_APPS_PLACE, -1), prefs.getBoolean(U.P_APPS_FIRST, true));
+        List<Integer> out = new ArrayList<>();
+        for (int shelf : stage.order()) out.add(shelf);
+        return out;
     }
 
     /** Whether no other shelf comes below this one; your collections are one only over the Cinema Dock. */
@@ -4099,6 +4138,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private void buildApps(LinearLayout col) {
         LinearLayout block = U.col(this);
         appsRow = row(block, 10, 0);
+        ((AnchoredRow) appsRow.getParent()).alignEnd = true;
         col.addView(block, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
     }
 
@@ -4189,6 +4229,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             setSpace(cwTail, 4);
             setSpace(wlTail, 1);
             setSpace(svcTail, 3);
+            closeRows();
             cwBlock.setGravity(Gravity.BOTTOM); // made as high as the others, its cards stay on the row under it (placeStack)
             buildCollections();
             buildShelfCue();
@@ -4237,6 +4278,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             oneLine((TextView) ((ViewGroup) block.getChildAt(0)).getChildAt(0));
             coRows.add(row(block, SHELF_GAP, CARD_PAD));
             block.addView(space(3)); // as under the Watchlist here
+            if (minimal) setSpace(block.getChildAt(block.getChildCount() - 1), 0);
             block.measure(0, 0);
             stackHigh = block.getMeasuredHeight() + tileH() + 2 * V.dp(CARD_PAD); // with its cards
             block.setVisibility(View.GONE);
@@ -4275,13 +4317,12 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         return out;
     }
 
-    /** Classic's top row, where Up goes to the film: its apps stay with the services, above or below them. */
+    /** Classic's top row, where Up goes to the film: the first in your order with something in it, the apps included. */
     private LinearLayout classicTopRow() {
         List<LinearLayout> shelves = visibleShelves();
-        for (int shelf : stage.order()) {
-            LinearLayout row = shelfRow(shelf);
-            if (shelf == ShelfStage.SERVICES && (prefs.getBoolean(U.P_APPS_FIRST, true) || !shelves.contains(row))) return appsRow;
-            if (shelves.contains(row)) return row;
+        for (int shelf : homeRows()) {
+            if (shelf == ShelfStage.APPS) return appsRow; // never empty: All apps is in it
+            if (shelves.contains(shelfRow(shelf))) return shelfRow(shelf);
         }
         return appsRow;
     }
@@ -4427,6 +4468,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         }
         for (LinearLayout row : shelfRows()) blockOf(row).setMinimumHeight(more ? stackHigh : 0);
         cwHead.setVisibility(more || rows.indexOf(cwRow) > 0 ? View.VISIBLE : View.GONE); // there's room for it then, or it needs its name between the others (1.9.3)
+        if (minimal) U.gone(cwHead, true); // no headings at all in Minimalist Mode
         shelfCue.setVisibility(!more ? View.GONE : next < rows.size() ? View.VISIBLE : View.INVISIBLE);
         if (next < rows.size()) shelfCue.setText("\u2193  " + rowName(rows.get(next)));
     }
@@ -4693,11 +4735,13 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         setSpace(cwTail, full ? 4 : 8);
         setSpace(wlTail, full ? 0 : 6);
         setSpace(svcTail, full ? 1 : 8);
+        closeRows();
         setAbove(heroLogo, full ? 4 : 8);
         setAbove(heroLineRow, full ? 5 : 7);
-        setAbove(spotRow, full ? 8 : 12);
+        if (!infoTop) setAbove(spotRow, full ? 8 : 12);
         if (barView != null && barView.getWidth() > 0) fitBar(barView, barLeft, barRight);
         else titleHigh = full; // the bar isn't laid out yet: beside it, as it nearly always is, and then looked at again
+        if (infoTop) titleHigh = false; // the info button has the top left
         placeTitle();
     }
 
@@ -4737,7 +4781,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
      */
     private void syncHeroEyebrow(Object key) {
         if (heroLabel == null) return;
-        boolean hide = cinemaDock && shelvesOpen && !"svc:live".equals(key);
+        boolean hide = cinemaDock && shelvesOpen && !"svc:live".equals(key) || minimal && isTrendKey(key);
         heroLabel.setVisibility(hide ? View.GONE : View.VISIBLE);
     }
 
@@ -8209,6 +8253,15 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private final java.util.Map<String, String> trendLogos = new java.util.HashMap<>();
     private int trendIdx;
     private LinearLayout spotRow, spotDots;
+    /** Minimalist Mode, and its info button at the top left: as Home was last built. */
+    private boolean minimal, infoTop;
+    /** The room the info button and seven dots take in the bar, dp. */
+    private static final float SPOT_TOP_W = 130;
+
+    /** Minimalist Mode: the rows stand close together, with no extra room under them. */
+    private void closeRows() {
+        if (minimal) for (View gap : new View[] {classicMidGap, cwTail, wlTail, svcTail}) setSpace(gap, 0);
+    }
     private View spotBtn;
     private TextView spotBtnLabel;
     private Icon spotBtnInfo, spotBtnStar;
@@ -8573,7 +8626,21 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
         spotRow.setVisibility(View.GONE);
         dressSpotBtn(); // built again with the setup card up: its own words, not More info (1.9.3)
-        hero.addView(spotRow, lp(U.WRAP, U.WRAP, 0, 12, 0, 0));
+        if (infoTop) placeSpotTop();
+        else hero.addView(spotRow, lp(U.WRAP, U.WRAP, 0, 12, 0, 0));
+    }
+
+    /**
+     * Minimalist Mode's other place for the info button and dots: the top left, on the line of the bar's buttons, in
+     * front of the clock over the Cinema Dock. Not one of {@code topBarBtns}: it's still the spotlight's button.
+     */
+    private void placeSpotTop() {
+        spotRow.setClipToPadding(false);
+        if (cinemaDock) {
+            ((LinearLayout) barLeft).addView(spotRow, 0, lp(U.WRAP, U.WRAP, 0, 0, 10, 0));
+        } else {
+            ((FrameLayout) barView).addView(spotRow, U.flp(U.WRAP, U.WRAP, Gravity.START | Gravity.CENTER_VERTICAL));
+        }
     }
 
     /** Original hero-action fill with Cinema Glass's neutral focus edge. */
@@ -8581,11 +8648,11 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         if (spotBtn == null) return;
         Drawable surface;
         if (focused) {
-            surface = focusGlass(spotBtn, V.dpf(13));
+            surface = focusGlass(spotBtn, V.dpf(minimal ? 14 : 13));
         } else {
-            GradientDrawable g = V.shape(0x280A0E16, 13, 0);
+            GradientDrawable g = V.shape(0x280A0E16, minimal ? 14 : 13, 0);
             g.setStroke(Math.max(1, V.dp(0.85f)), V.LINE);
-            surface = Finish.onPicture(spotBtn, V.dpf(13), false, g);
+            surface = Finish.onPicture(spotBtn, V.dpf(minimal ? 14 : 13), false, g);
         }
         spotBtn.setBackground(surface);
         V.tint(spotBtn, focused ? V.TEXT : U.alpha(V.TEXT, 0.70f));
@@ -9584,6 +9651,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     /**
      * Rows scroll so the focused card always sits at the left margin (like Google TV / Apple TV),
      * so nothing is ever pushed against the screen edge where the focus ring and scale get clipped.
+     * With Only whole cards the focus travels over the cards on screen instead, and the row moves only for one that
+     * isn't whole there ({@link #reach}).
      */
     static final class AnchoredRow extends HorizontalScrollView {
         /** For {@link #restoreFocusAfterRefresh}: not a place of its own, but the card on the left margin. */
@@ -9608,6 +9677,11 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
          * can be reached as always. Off, none of this runs.
          */
         private boolean whole;
+        /**
+         * The apps: each as wide as its name, so with the last one on the right margin the left one is rarely on the left.
+         * With Only whole cards this row has room after its last card to stop on the left margin there too.
+         */
+        boolean alignEnd;
         /** The left and right margin; where the row set off, and where it's going (at rest both are where it is). */
         private int margin, from, goal;
         private final java.util.Set<View> hidden = java.util.Collections.newSetFromMap(new WeakHashMap<>());
@@ -9617,6 +9691,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             if (on == whole) return;
             whole = on;
             setHorizontalFadingEdgeEnabled(!on); // nothing left in the margins to fade
+            if (alignEnd) requestLayout(); // the room after the last card comes and goes with the switch
             if (on) goTo(getScrollX());
             else for (View card : new ArrayList<>(hidden)) show(card, true, 0);
         }
@@ -9659,6 +9734,28 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             requestLayout();
         }
 
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            super.onMeasure(widthSpec, heightSpec);
+            if (!alignEnd || !whole || !(getChildAt(0) instanceof ViewGroup)) return;
+            ViewGroup cards = (ViewGroup) getChildAt(0);
+            int pad = cards.getPaddingLeft(), at = pad, count = 0;
+            int[] lefts = new int[cards.getChildCount()];
+            for (int i = 0; i < cards.getChildCount(); i++) {
+                View card = cards.getChildAt(i);
+                if (card.getVisibility() == View.GONE) continue;
+                ViewGroup.MarginLayoutParams p = (ViewGroup.MarginLayoutParams) card.getLayoutParams();
+                lefts[count++] = at + p.leftMargin;
+                at += p.leftMargin + card.getMeasuredWidth() + p.rightMargin;
+            }
+            int end = at + cards.getPaddingRight() - getMeasuredWidth(); // as far as it went before
+            for (int i = 0; end > 0 && i < count; i++) {
+                if (lefts[i] - pad < end) continue;
+                cards.measure(MeasureSpec.makeMeasureSpec(lefts[i] - pad + getMeasuredWidth(), MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(cards.getMeasuredHeight(), MeasureSpec.EXACTLY));
+                return;
+            }
+        }
+
         @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
             View target = restoreTarget;
             boolean restore = target != null && restoreAllowed != null && restoreAllowed.getAsBoolean();
@@ -9690,9 +9787,29 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             if (restoringFocus) return super.computeScrollDeltaToGetChildRectOnScreen(r);
             if (getChildCount() == 0) return 0;
             int max = Math.max(0, getChildAt(0).getWidth() - getWidth());
-            int x = Math.max(0, Math.min(max, anchor(r.left)));
+            int x = whole && getWidth() > 0 ? reach(r, max) : anchor(r.left);
+            x = Math.max(0, Math.min(max, x));
             if (whole) goTo(x);
             return x - getScrollX();
+        }
+
+        /**
+         * Only whole cards: where the row goes for the card at {@code r}. Nowhere while it's whole where the row is (or
+         * is going). Off the left, it comes to the left margin; off the right, the row moves on card by card until it's
+         * whole, so the focus stays at that end. Both go by where things really are, not {@link #anchor}: that one counts
+         * See all, the list switch and the first title all as the row's start, so one press would pass them all.
+         */
+        private int reach(android.graphics.Rect r, int max) {
+            int at = Math.min(goal, max), slack = V.dp(5);
+            if (Glide.whole(r.left - at, r.right - at, margin, getWidth() - margin, slack)) return at;
+            if (r.left - at > margin && getChildAt(0) instanceof ViewGroup) {
+                ViewGroup cards = (ViewGroup) getChildAt(0);
+                for (int i = 0; i < cards.getChildCount(); i++) {
+                    int x = Math.min(max, cards.getChildAt(i).getLeft() - cards.getPaddingLeft());
+                    if (x > at && Glide.whole(r.left - x, r.right - x, margin, getWidth() - margin, slack)) return x;
+                }
+            }
+            return r.left - getChildAt(0).getPaddingLeft();
         }
 
         /**

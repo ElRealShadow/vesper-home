@@ -66,7 +66,7 @@ def part(a, b):
 
 methods = "\n\n".join(method(s) for s in [
     "    private boolean[] filledShelves()", "    private boolean stackKey(int code, View f)", "    private boolean heroCompact()", "    private void startRowsOver()", "    private List<LinearLayout> visibleShelves()", "    private List<LinearLayout> stackRows()", "    private List<LinearLayout> shelfRows()", "    private static View blockOf(", "    private void bringRow(LinearLayout to, boolean down)", "    private void placeStack(LinearLayout to)", "    private String rowName(LinearLayout row)", "    private void stackCollections(",
-    "    private void buildShelves(LinearLayout col)", "    private LinearLayout classicTopRow()", # 1.9.3
+    "    private void buildShelves(LinearLayout col)", "    private List<Integer> homeRows()", "    private LinearLayout classicTopRow()", # 1.9.3
     "    private LinearLayout shelfRow(int shelf)", "    private LinearLayout shelfBlock(int shelf)",
     "    private View firstShelfItem()", "    static int leads(ViewGroup row)", "    private boolean lastShelf(int shelf)", "    private boolean sharedRow()", "    private void buildCollections()", "    static List<String> collectionShelves(", "    private boolean shelfKey(int code, View f)",
     "    private void moveShelf(boolean down)", "    private boolean bringList()", "    private String rowShelf()", "    private static boolean isCollection(", "    static List<String> listShelves(", "    private void showShelf(boolean down, boolean focus)",
@@ -258,14 +258,14 @@ public class HomeActivity {
     static final List<Timed> timed = new ArrayList<>();
     static class SystemClock { static long uptimeMillis() { return clock; } }
     static class U { static final int MATCH = -1, WRAP = -2; static LinearLayout col(Object c) { LinearLayout l = new LinearLayout(); l.focusable = false; return l; }
-        static final Main MAIN = new Main(); static final String P_APPS_FIRST = "apps_first", P_SERVICES = "services_shelf", P_SHELF_ORDER = "shelf_order"; }
+        static final Main MAIN = new Main(); static final String P_APPS_FIRST = "apps_first", P_APPS_PLACE = "apps_place", P_SERVICES = "services_shelf", P_SHELF_ORDER = "shelf_order"; }
     static class Prefs {
         boolean getBoolean(String k, boolean d) { return k.equals(U.P_APPS_FIRST) ? appsFirst : d; }
-        int getInt(String k, int d) { if (!k.equals("shelf_order") || d != 0) throw new AssertionError(k); return chosen; }
+        int getInt(String k, int d) { if (k.equals("apps_place") && d == -1) return appsPlace; if (!k.equals("shelf_order") || d != 0) throw new AssertionError(k); return chosen; }
     }
     // Order of the rows (1.9.3), as the settings hold them; and what each choice must come to: C, L (your lists), S and,
     // since 1.9.4, K (your collections), which 1.9.3 had right after your lists: its six are the first six
-    static int chosen; static boolean appsFirst = true;
+    static int chosen, appsPlace = -1; static boolean appsFirst = true;
     static final String[] WAYS = {"CLKS", "CSLK", "LKCS", "LKSC", "SCLK", "SLKC", "KCLS", "KCSL", "KLCS", "KLSC", "KSCL", "KSLC",
             "CKLS", "CKSL", "SKCL", "SKLC", "CLSK", "CSKL", "LCKS", "LCSK", "LSKC", "LSCK", "SCKL", "SLCK"};
     static String way() { return chosen < 0 || chosen >= WAYS.length ? WAYS[0] : WAYS[chosen]; }
@@ -1576,10 +1576,10 @@ public class HomeActivity {
         }
         for (int odd : new int[] {-1, 24, 99}) { chosen = odd; HomeActivity h = home(); h.ways("a choice this Vesper doesn't have (" + odd + ")"); h = home(true); h.ways("the same, all shelves"); }
 
-        // Classic: the rows below each other, the apps with the services; its top row is where Up goes to the film
-        for (chosen = 0; chosen < WAYS.length; chosen++) for (int mix = 0; mix < 8; mix++) for (boolean first : new boolean[] {true, false}) {
-            appsFirst = first;
-            String m = "Classic, " + way() + (first ? ", apps first" : ", services first") + ", " + mix;
+        // Classic: the rows below each other, the apps where you put them; its top row is where Up goes to the film
+        for (chosen = 0; chosen < WAYS.length; chosen++) for (int mix = 0; mix < 8; mix++) for (boolean first : new boolean[] {true, false}) for (int place = -1; place <= 3; place++) {
+            appsFirst = first; appsPlace = place;
+            String m = "Classic, " + way() + (first ? ", apps first" : ", services first") + ", apps at " + place + ", " + mix;
             HomeActivity h = home();
             h.cinemaDock = false;
             if ((mix & 1) == 0) h.cw = list("c"); if ((mix & 2) == 0) h.wl = list("w"); if ((mix & 4) == 0) h.svc = list("s");
@@ -1592,13 +1592,21 @@ public class HomeActivity {
                 on.append(row == h.cwRow ? 'C' : row == h.wlRow ? 'L' : row == h.svcRow ? 'S' : 'A');
                 if (top == null && row.getChildCount() > 0) top = row;
             }
-            is(on.toString().equals(way().replace("K", "").replace("S", first ? "AS" : "SA")), m + ": " + on); // no row of collections in Classic
-            int apps = on.indexOf(first ? "A" : "S");
-            boolean last = apps == 2;
-            is(gaps.toString().equals("" + (apps + 1) + (last || first ? "" : apps + 2)), m + ": a gap between the apps and the services, and one under the apps when a row follows: " + gaps);
-            is(h.svcBlock.kids.size() == (first && !last ? 2 : 1), m + ": or under the services, gone when they are");
+            String shelves = way().replace("K", ""); // no row of collections in Classic
+            // never put in order: where "Apps row first" had them
+            String want = place < 0 ? shelves.replace("S", first ? "AS" : "SA") : shelves.substring(0, place) + "A" + shelves.substring(place);
+            is(on.toString().equals(want), m + ": " + on);
+            String under = ""; boolean inServices = false;
+            for (int i = 0; i + 1 < want.length(); i++) {
+                char c = want.charAt(i), next = want.charAt(i + 1);
+                if (c != 'A' && c != 'S') continue;
+                if (c == 'S' && next != 'A') inServices = true; else under += i + 1;
+            }
+            is(gaps.toString().equals(under), m + ": a gap under the apps and the services where a row follows: " + gaps + ", wanted " + under);
+            is(h.svcBlock.kids.size() == (inServices ? 2 : 1), m + ": or under the services, gone when they are");
             is(h.classicTopRow() == top, m + ": the first row with something in it");
         }
+        appsPlace = -1;
         appsFirst = true; chosen = 0;
     }
 

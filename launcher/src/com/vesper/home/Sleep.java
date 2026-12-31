@@ -37,7 +37,7 @@ final class Sleep {
     static final String P_END = "sleep_end";
     /** Where the timer's end goes in its label: it's written when it's read, as the clock can change in between. */
     static final String END = "{end}";
-    static final String WARN = "com.vesper.home.SLEEP_WARN", NOW = "com.vesper.home.SLEEP_NOW", BEDTIME = "com.vesper.home.SLEEP_BEDTIME";
+    static final String WARN = "com.vesper.minimalist.SLEEP_WARN", NOW = "com.vesper.minimalist.SLEEP_NOW", BEDTIME = "com.vesper.minimalist.SLEEP_BEDTIME";
     /** Bedtime in minutes of the day, for this TV (off without one); until when tonight's is off (cancelled, or been). */
     static final String P_BEDTIME = "bedtime", P_SKIP = "sleep_skip";
     /** The timer's mode when Bedtime set it. */

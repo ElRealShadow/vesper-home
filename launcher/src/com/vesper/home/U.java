@@ -60,7 +60,10 @@ final class U {
     static final String P_HERO_SECS = "hero_secs";
     static final String P_HERO_FILL = "hero_fill";
     static final String P_NAME = "name";
+    /** No longer a setting: read for those who never put the rows in order since (and in older backups). */
     static final String P_APPS_FIRST = "apps_first";
+    /** Classic: how many rows stand above the apps (Order of the rows). */
+    static final String P_APPS_PLACE = "apps_place";
     static final String P_CINEMA_DOCK = "cinema_dock";
     /** Over the Cinema Dock, Down shows one shelf at a time (1.8.0); off: every shelf together, as in 1.7.2 (1.8.2). TV-wide. */
     static final String P_ONE_SHELF = "one_shelf";
@@ -70,6 +73,10 @@ final class U {
     static final String P_SEE_ALL_FIRST = "see_all_first";
     /** Only whole cards in the rows (1.10, GitHub #29): no part of the next one in the margins. Off unless chosen. */
     static final String P_WHOLE_CARDS = "whole_cards";
+    /** Minimalist Mode: no row headings, and the Spotlight shows only the logo, an info button and its dots. */
+    static final String P_MINIMAL = "minimal_mode";
+    /** In Minimalist Mode: the info button and dots at the top left instead of under the logo. */
+    static final String P_MINIMAL_INFO_TOP = "minimal_info_top";
     /** Which row comes first on Home (1.9.3): a place in {@link ShelfStage#ORDERS}. TV-wide. */
     static final String P_SHELF_ORDER = "shelf_order";
     /** The streaming services' shelf on Home (1.9.2, GitHub #21); on until switched off. */
@@ -237,7 +244,7 @@ final class U {
         }
         /** True when a stremio:// intent handler is actually Stremio (Nuvio also handles stremio:// for addon installs). */
         static boolean acceptStremioHandler(String pkg, Set<String> nuvioPkgs) {
-            if (pkg == null || pkg.isEmpty() || "com.vesper.home".equals(pkg)) return false;
+            if (pkg == null || pkg.isEmpty() || ("com.vesper.home".equals(pkg) || "com.vesper.minimalist".equals(pkg))) return false;
             return !matches(pkg) && (nuvioPkgs == null || !nuvioPkgs.contains(pkg));
         }
         /**
@@ -245,7 +252,7 @@ final class U {
          * Fire TV, apps of Amazon's own answer it too (1.9.3). A player we know always counts.
          */
         static boolean answers(String pkg, boolean cameWithTv) {
-            if (pkg == null || pkg.isEmpty() || "com.vesper.home".equals(pkg)) return false;
+            if (pkg == null || pkg.isEmpty() || ("com.vesper.home".equals(pkg) || "com.vesper.minimalist".equals(pkg))) return false;
             return !cameWithTv || matches(pkg) || isStremio(pkg);
         }
         static String fallbackLabel(String pkg) {
@@ -373,7 +380,7 @@ final class U {
         return new ArrayList<>(found);
     }
 
-    /** All installed playback apps supported by "Open with…": Nuvio forks, Stremio, VesperTV, then WuPlay, STRMR and Jellyfin. Auto picks the first. */
+    /** All installed playback apps supported by "Open withâ€¦": Nuvio forks, Stremio, VesperTV, then WuPlay, STRMR and Jellyfin. Auto picks the first. */
     static List<String> installedPlayerPkgs(Context c) {
         LinkedHashSet<String> all = new LinkedHashSet<>();
         all.addAll(installedNuvioPkgs(c));
@@ -423,7 +430,7 @@ final class U {
         return Forks.isStremio(pkg) || discoveredStremio.contains(pkg);
     }
 
-    /** The app "Open in …" opens: the one you chose while it's here, else the first of {@link #installedPlayerPkgs}. */
+    /** The app "Open in â€¦" opens: the one you chose while it's here, else the first of {@link #installedPlayerPkgs}. */
     static String playerPkg(Context c) {
         String chosen = chosenPlayer(c);
         return !chosen.isEmpty() ? chosen : pick(autoPlayer(c), "");

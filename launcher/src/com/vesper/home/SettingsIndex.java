@@ -179,6 +179,11 @@ final class SettingsIndex {
     static final Def POSTER_LABELS = def("layout.poster_labels", "look", R.string.set_layout_poster_labels,
             R.string.set_layout_poster_labels_help, R.string.set_layout_poster_labels_words);
     static final Def EDGE = def("layout.edge", "look", R.string.set_layout_edge, 0, R.string.set_layout_edge_words);
+    static final Def MINIMAL = def("look.minimal", "look", R.string.set_look_minimal,
+            R.string.set_look_minimal_help, R.string.set_look_minimal_words);
+    /** Only in Minimalist Mode: where the info button and the Spotlight's dots stand. */
+    static final Def MINIMAL_INFO = add(new Def("look.minimal_info", "look", R.string.set_look_minimal_info, new int[] {R.string.set_look_minimal_info},
+            R.string.set_look_minimal_info_help, R.string.set_look_minimal_info_words, "look.minimal", R.string.set_needs_look_minimal, null));
     static final Def WHOLE_CARDS = def("layout.whole_cards", "look", R.string.set_layout_whole_cards,
             R.string.set_layout_whole_cards_help, R.string.set_layout_whole_cards_words);
     static final Def REDUCED_MOTION = def("look.reduced_motion", "look", R.string.set_look_reduced_motion,
@@ -206,8 +211,6 @@ final class SettingsIndex {
     /** Only with the Cinema Dock (1.9.2): Square, as it always was, Round, Wide or Pill. */
     static final Def DOCK_SHAPE = add(new Def("layout.dock_shape", "layout", R.string.set_layout_dock_shape, new int[] {R.string.set_layout_dock_shape},
             R.string.set_layout_dock_shape_help, R.string.set_layout_dock_shape_words, "layout.dock", R.string.set_needs_layout_dock_on, null));
-    static final Def APPS_FIRST = add(new Def("layout.apps_first", "layout", R.string.set_layout_apps_first, new int[] {R.string.set_layout_apps_first},
-            R.string.set_layout_apps_first_help, R.string.set_layout_apps_first_words, "layout.dock", R.string.set_needs_layout_dock, null));
     static final Def HDMI = add(new Def("layout.hdmi", "layout", R.string.set_layout_hdmi, new int[] {R.string.set_layout_hdmi},
             R.string.set_layout_hdmi_help, R.string.set_layout_hdmi_words, null, 0, "hdmi"));
     static final Def CLOCK_24H = def("layout.clock_24h", "layout", R.string.set_layout_clock_24h,
@@ -380,8 +383,8 @@ final class SettingsIndex {
     static final List<Topic> TOPICS = Collections.unmodifiableList(Arrays.asList(
             new Topic("glass", "look", R.string.topic_theme_icons, FINISH, THEME, ART_COLOURS, ICON_PACK),
             new Topic("backdrop", "look", R.string.topic_backdrop, ATMOSPHERE, BACKDROP, WALLPAPERS, EVENING, BRIGHT),
-            new Topic("size", "look", R.string.topic_size_motion, UI_SIZE, POSTER_LABELS, EDGE, WHOLE_CARDS, REDUCED_MOTION, INTRO),
-            new Topic("dock", "layout", R.string.topic_dock_apps, DOCK, DOCK_SHAPE, APPS_FIRST, HDMI),
+            new Topic("size", "look", R.string.topic_size_motion, UI_SIZE, POSTER_LABELS, EDGE, MINIMAL, MINIMAL_INFO, WHOLE_CARDS, REDUCED_MOTION, INTRO),
+            new Topic("dock", "layout", R.string.topic_dock_apps, DOCK, DOCK_SHAPE, HDMI),
             new Topic("shelves", "layout", R.string.topic_shelves, ONE_SHELF, LIST_SHELVES, SERVICES, SHELF_ORDER, COLLECTIONS, SEE_ALL),
             new Topic("clock", "layout", R.string.sec_clock_weather, WEATHER, TEMP_UNIT, WEATHER_PLACE, CLOCK_24H, CLOCK_DATE),
             new Topic("music", "layout", R.string.topic_music, NOW_PLAYING, AMBIENT_MUSIC),
