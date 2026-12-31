@@ -199,6 +199,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private SearchSheet searchSheet;
     private GlassMenu glassMenu;
     private View searchBtn, lastDetailsFocus, heroGap;
+    private boolean detailsFromSpotlight = false;
+    private boolean detailsClosedByHome = false;
     private FrameLayout sportsBtn;
     /**
      * Classic layout with Continue watching and the Watchlist row both up: four rows under the hero
@@ -1038,7 +1040,10 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         if (searchSheet != null) searchSheet.phoneStop();
         searchUnderDetails = false;
         if (searchSheet != null && searchSheet.isOpen()) searchSheet.dismiss();
-        if (detailsSheet != null && detailsSheet.isOpen()) detailsSheet.dismiss();
+        if (detailsSheet != null && detailsSheet.isOpen()) {
+            detailsClosedByHome = true;
+            detailsSheet.dismiss();
+        }
         if (ambient) exitAmbient(true);
         if (cinemaDock && shelvesOpen) setShelvesOpen(false, false);
         if (infoTop && sportsBtn != null) {
@@ -1759,10 +1764,19 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             }
             if (searchSheet != null) searchSheet.phoneStop(); // Search under it has closed with it
             updateAtmospherePause();
-            View target = detailsReturnTarget();
+            boolean restoreSpotlight = detailsFromSpotlight && !detailsClosedByHome
+                    && detailsSheet != null && detailsSheet.closedByBack();
+            boolean closedByHome = detailsClosedByHome;
+            detailsFromSpotlight = false;
+            detailsClosedByHome = false;
+            if (restoreSpotlight && spotRow != null && spotBtn != null) {
+                spotlightExpanded = true;
+                spotRow.setVisibility(View.VISIBLE);
+            }
+            View target = restoreSpotlight ? spotBtn : detailsReturnTarget();
             lastDetailsFocus = null;
             lastDetailsRow = null;
-            if (target != null) target.post(target::requestFocus);
+            if (!closedByHome && target != null) target.post(target::requestFocus);
         });
         if (searchSheet != null) { // the one replaced lets go of its speech recognizer, and of the phone
             searchSheet.destroyVoice();
@@ -1881,6 +1895,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         if (item == null || detailsSheet == null) return;
         searchUnderDetails = false;
         View f = getCurrentFocus();
+        detailsFromSpotlight = infoTop && f == spotBtn && spotlightExpanded;
+        detailsClosedByHome = false;
         lastDetailsFocus = (f != null && f.isAttachedToWindow()) ? f : spotBtn;
         lastDetailsRow = f != null && f.getParent() instanceof ViewGroup ? (ViewGroup) f.getParent() : null;
         lastDetailsTag = f == null ? null : f.getTag();
@@ -8779,7 +8795,13 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         styleSpotBtn(false);
         spotRow.addView(btn, new LinearLayout.LayoutParams(U.WRAP, V.dp(22)));
 
-        spotDots = U.row(this);
+        // Top left, the dots sit in a column under the i, inside the 28 dp top bar: measured there they'd get 0 dp
+        // of height, and centering would then push half of them up over the i. So the column takes its own height.
+        spotDots = !infoTop ? U.row(this) : new LinearLayout(this) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                super.onMeasure(widthSpec, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            }
+        };
         spotDots.setOrientation(infoTop ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         spotDots.setGravity(Gravity.CENTER);
                 if (infoTop) {
