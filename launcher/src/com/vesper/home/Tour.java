@@ -10,11 +10,11 @@ final class Tour {
     private Tour() {}
 
     /**
-     * The steps of 1.10: connecting your apps, linking the profiles, a longer Watchlist, back and on in Ambient, and Back to undo. {@link #ELSE}: for
-     * whoever comes from the guide to connecting ({@link Setup#NEWS}), which opens first on a TV with a film app.
+     * The steps of 1.10.1: another picture for a film, the posters behind a folder, and Rest. Whoever comes from the guide to
+     * connecting ({@link Setup#NEWS}), which opens first on a TV with a film app, gets the same.
      */
-    static final int APPS = 0, LINK = 1, SAVED = 2, LOOK = 3, UNDO = 4;
-    static final int[] STEPS = {APPS, LINK, SAVED, LOOK, UNDO}, ELSE = {SAVED, LOOK, UNDO};
+    static final int PICTURE = 0, FOLDERS = 1, REST = 2;
+    static final int[] STEPS = {PICTURE, FOLDERS, REST};
 
     /** The longest a step's title and its line may be, in any language, so the card fits a TV at every size. */
     static final int MAX_TITLE = 32, MAX_TEXT = 140;
@@ -25,21 +25,17 @@ final class Tour {
     /** A step's title: the thing's own name, as it's on screen. */
     static int title(int step) {
         switch (step) {
-            case APPS: return R.string.su_guide;
-            case LINK: return R.string.su_pic_who;
-            case SAVED: return R.string.hm_watchlist;
-            case LOOK: return R.string.wn_ambient;
-            default: return R.string.cw_continue_watching;
+            case PICTURE: return R.string.op_another;
+            case FOLDERS: return R.string.ps_col_title;
+            default: return R.string.set_layout_ambient_rest;
         }
     }
 
     static int line(int step) {
         switch (step) {
-            case APPS: return R.string.wn_apps;
-            case LINK: return R.string.wn_link;
-            case SAVED: return R.string.wn_saved;
-            case LOOK: return R.string.wn_look;
-            default: return R.string.wn_undo;
+            case PICTURE: return R.string.wn_picture;
+            case FOLDERS: return R.string.wn_folders;
+            default: return R.string.wn_rest;
         }
     }
 

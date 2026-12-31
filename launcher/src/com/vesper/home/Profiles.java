@@ -30,6 +30,7 @@ final class Profiles {
             Opened.PREF_KEY,       // 1.9.2
             U.P_FY_CACHE,
             U.P_FY_HIDDEN,
+            U.P_FY_SHOWN,          // 1.10.1
             U.P_CW_HIDDEN,
             "theme",
             U.P_TMDB_LANG,

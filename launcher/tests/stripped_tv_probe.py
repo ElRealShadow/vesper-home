@@ -1,7 +1,7 @@
 """A TV with parts missing, and a player that's gone or goes by another name: runs that with the app's own code (1.9.4).
 
 Two presses of Home where the TV's own recent apps screen exists but never comes; Continue watching where the Nuvio app you chose
-is no longer there, was renamed, or is one of two. The code is cut out of HomeButtonService, U and Nuvio as it is; Android's
+is no longer there, was renamed, or is one of two, and which of two Auto takes (1.10.1). The code is cut out of HomeButtonService, U and Nuvio as it is; Android's
 clock, its package list and the TV's own lists are small stand-ins.
 What it can't tell: what a real TV's recent apps screen does, and what a real Nuvio app shares.
 """
@@ -44,7 +44,7 @@ PARTS = {
     "//FORKS": block(u, "    static final class Forks {") + "\n" + between(u, "    private static boolean cameWithTv(", "    /** Human-readable name for a Nuvio package")
         + between(u, "    /** The app saved under {@code key}, installed or not;", "    static String playerLabel(")
         + block(u, "    static boolean isInstalled(") + "\n" + block(u, "    static boolean isNuvioPkg("),
-    "//LOAD": block(nuvio, "    static final class Result {") + "\n" + block(nuvio, "    static Result load(Context c, final String active, boolean fillFromOthers) {")
+    "//LOAD": between(nuvio, "    private static final String[] BOTH = {", "    /**\n     * When you last watched it;") + block(nuvio, "    static final class Result {") + "\n" + block(nuvio, "    static Result load(Context c, final String active, boolean fillFromOthers) {")
         + "\n" + block(nuvio, "    static String standIn(") + "\n" + block(nuvio, "    static Map<String, Integer> counts(") + "\n" + block(nuvio, "    static String told(")
         + "\n" + block(nuvio, "    static boolean mayFill(") + "\n" + block(nuvio, "    private static void dedupe("),
 }
@@ -73,6 +73,7 @@ class Handler {
 class SharedPreferences {
     final Map<String, Object> m = new HashMap<>();
     int getInt(String k, int d) { return m.containsKey(k) ? (Integer) m.get(k) : d; }
+    long getLong(String k, long d) { return m.containsKey(k) ? (Long) m.get(k) : d; }
     String getString(String k, String d) { return m.containsKey(k) ? (String) m.get(k) : d; }
     Editor edit() { return new Editor(); }
     class Editor { Editor putInt(String k, int v) { m.put(k, v); return this; } Editor putString(String k, String v) { m.put(k, v); return this; } void apply() {} }
@@ -89,6 +90,14 @@ class PackageManager {
     static boolean screen = true;                                     // the recent apps screen is in the TV's software
     static final Map<String, String> apps = new LinkedHashMap<>();    // package: the links it takes
     static int scans;
+    static String always;                                             // chosen in Android for good
+    ResolveInfo resolveActivity(Intent i, int f) {
+        if ("broken".equals(always)) throw new RuntimeException("the TV's own fault");
+        List<ResolveInfo> l = queryIntentActivities(i, f);
+        for (ResolveInfo r : l) if (r.activityInfo.packageName.equals(always)) return r;
+        if (l.size() < 2) return l.isEmpty() ? null : l.get(0);       // the only one, chosen or not
+        ResolveInfo asks = new ResolveInfo(); asks.activityInfo = new ActivityInfo(); asks.activityInfo.packageName = "android"; return asks;
+    }
     Object getActivityInfo(ComponentName c, int f) throws NameNotFoundException { if (!screen) throw new NameNotFoundException(); return c; }
     Object getPackageInfo(String p, int f) throws NameNotFoundException { if (!apps.containsKey(p)) throw new NameNotFoundException(); return p; }
     List<ApplicationInfo> getInstalledApplications(int f) {
@@ -120,7 +129,7 @@ class Cursor {
 class ContentResolver {
     static final Map<String, List<Item>> lists = new HashMap<>();
     static boolean gone;                                              // the TV's own provider isn't there
-    Cursor query(String uri, String[] cols, Object a, Object b, Object c) { return gone ? null : new Cursor(lists.getOrDefault(uri, new ArrayList<>())); }
+    Cursor query(String uri, String[] cols, Object a, Object b, Object c) { if (cols == null) throw new RuntimeException("no such column: split_id"); return gone ? null : new Cursor(lists.getOrDefault(uri, new ArrayList<>())); }
 }
 class TvContract {
     static class Channels { static final String CONTENT_URI = "channels", _ID = "id", COLUMN_DISPLAY_NAME = "name"; }
@@ -137,7 +146,8 @@ class Apps { static Set<String> fillOff(String s) { return new HashSet<>(Arrays.
 class Events { static class What { static final Object HOME_TWICE = null; } static void note(Object c, Object what) {} }
 class Opened {
     static boolean looked(boolean h, boolean a, boolean f) { return !f; } static boolean listHere(Context c) { return true; } static boolean allowed(Context c) { return true; }
-    static void noteSharing(Context c, Set<String> now) {} static void noteLast(Context c, Map<String, Long> now) {}
+    static void noteSharing(Context c, Set<String> now) {} static final Map<String, Long> watched = new HashMap<>();
+    static void noteLast(Context c, Map<String, Long> now) { for (String p : now.keySet()) watched.merge(p, now.get(p), Math::max); } static Map<String, Long> last(Context c) { return watched; }
 }
 class StremioRow { // no Stremio here: its row has a check of its own
     static class Row { List<Item> titles = new ArrayList<>(); boolean shares, again; }
@@ -237,7 +247,7 @@ public class Probe {
 
     static void apps(String chosen, String player, String... here) {
         Context.PREFS.m.clear(); Context.PREFS.m.put("nuvio_pkg", chosen); Context.PREFS.m.put("player_pkg", player);
-        PackageManager.apps.clear();
+        PackageManager.apps.clear(); PackageManager.always = null; Opened.watched.clear();
         for (String p : here) PackageManager.apps.put(p, p.contains("stremio") ? "stremio" : p.equals(OTHER) ? "x" : "nuvio stremio");
         U.clearNuvioCache();
     }
@@ -271,6 +281,34 @@ public class Probe {
         same("Nuvio RS", U.Forks.fallbackLabel(RS), "its name when it's gone"); same("Nuvio", U.Forks.fallbackLabel(OLD), "the official test builds have this one too");
     }
 
+    /** Opened, or in front, at that time (Apps.noteLaunch, noteFront). */
+    static void used(String pkg, long at) { Context.PREFS.m.put("last_" + pkg, at); }
+    static void takes(String want, String what) { same(want, U.nuvioPkg(c), what); same(want, U.playerPkg(c), what + ": to open too"); }
+    static void auto() {
+        final String ARC = "com.nuvio.tv.test", STREMIO = "com.stremio.one";
+        apps("", "", ARC, STD, RS, STREMIO);
+        takes(ARC, "nothing used yet: the usual order");
+        used(STD, 5); int scans = PackageManager.scans;
+        takes(STD, "the one you used last"); used(RS, 9); takes(RS, "and now that one"); used(ARC, 7); takes(RS, "not the first because it's Arc");
+        same(scans, PackageManager.scans, "without looking for the apps again"); same("", U.chosenPlayer(c), "Settings says Auto"); same(RS, U.autoPlayer(c), "and in its list");
+        used(OLD, 99); takes(RS, "one that's gone doesn't count"); used(STREMIO, 100); takes(RS, "nor another player: that has to be chosen");
+        PackageManager.always = STD; takes(RS, "asked once"); U.askAlways(); takes(STD, "back on Home: the one Android always opens their links with goes first");
+        PackageManager.always = "broken"; U.askAlways(); takes(RS, "Android says nothing: the one used last");
+        PackageManager.always = null; PackageManager.apps.put(ARC, "stremio"); PackageManager.apps.put(RS, "stremio"); U.clearNuvioCache();
+        takes(RS, "the only one that takes links wasn't chosen for that");
+        Context.PREFS.m.put("nuvio_pkg", ARC); takes(ARC, "your own choice in Vesper goes before all that"); same(RS, U.autoPlayer(c), "what Auto would take, for its list");
+        Context.PREFS.m.put("nuvio_pkg", ""); Context.PREFS.m.put("player_pkg", STREMIO); same(STREMIO, U.playerPkg(c), "another player chosen: that one opens"); same(RS, U.nuvioPkg(c), "and Continue watching is from the Nuvio used last");
+        apps("", "", ARC, STD); used(STD, 5); PackageManager.apps.remove(STD); U.clearNuvioCache(); takes(ARC, "it's gone: the one that's here");
+        apps("", "", ARC, STD, RS); Opened.watched.put(RS, 3L); Opened.watched.put(STD, 2L); Opened.watched.put(OLD, 8L);
+        takes(RS, "none opened since Vesper is here: the one you watched in last"); used(STD, 1); takes(STD, "until you open one");
+        apps("", "", STREMIO); same(STREMIO, U.playerPkg(c), "no Nuvio here: the first player");
+        // how Kristof judges it: you watch in the one that isn't Arc, and go Home
+        apps("", "", ARC, STD); used(ARC, 1); next(ARC, "a", 1, STD, "s", 2);
+        same(ARC + " 1: a", shows(true), "Arc's titles"); used(STD, 3); same(STD + " 1: s", shows(true), "back from the other one: its titles, and not both"); same(STD, U.playerPkg(c), "which open there");
+        next(ARC, "a", 1); same(ARC + " 1: a", shows(true), "it has nothing to continue: Arc's stand in"); same(STD, U.playerPkg(c), "a new title still opens in the one used last");
+        ContentResolver.lists.clear();
+    }
+
     static void next(Object... rows) {
         List<Item> l = new ArrayList<>();
         for (int i = 0; i < rows.length; i += 3) l.add(new Item((String) rows[i], (String) rows[i + 1], (Integer) rows[i + 2]));
@@ -297,10 +335,11 @@ public class Probe {
         apps("", "", STD, RS, OWN);
         next(RS, "a", 1, RS, "b", 5, OWN, "x", 2, OTHER, "o", 9);
         same(RS + " 2: b a o", shows(true), "the first shares nothing: the one that does"); same(RS + " 2: b a", shows(false), "without the other apps");
+        apps("", "", STD, RS, OWN); used(STD, 1);
         next(OLD, "old", 3, RS, "b", 5, RS, "a", 4);
         same(RS + " 2: b a", shows(true), "of two more: the one you watched in last, and only that one");
         next(STD, "s", 1, RS, "a", 9);
-        same(STD + " 1: s", shows(true), "the first shares: only that one, a copy on the same account isn't added");
+        same(STD + " 1: s", shows(true), "the one in use shares: only that one, a copy on the same account isn't added");
         next(RS, "a", 9);
         same(RS + " 1: a", shows(true), "you went on in the other one: that one, also when the first did share before");
         ContentResolver.lists.put("rows", Arrays.asList(new Item(RS, "row", 0), new Item(OLD, "old", 0)));
@@ -323,7 +362,7 @@ public class Probe {
         ContentResolver.gone = false;
     }
 
-    public static void main(String[] a) { home(); players(); rows(); System.out.println("PASS stripped TV: " + n + " checks"); }
+    public static void main(String[] a) { home(); players(); auto(); rows(); System.out.println("PASS stripped TV: " + n + " checks"); }
 }
 """
 

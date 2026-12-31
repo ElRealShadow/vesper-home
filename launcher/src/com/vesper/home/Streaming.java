@@ -642,16 +642,8 @@ final class Streaming {
         String k = tmdbKey(c), title = it.tmdbPath();
         if (TextUtils.isEmpty(k) || title == null) return null;
         String prefLang = LocaleCfg.langCode(contentLanguage(c));
-        JSONObject images = cachedObj(c, "https://api.themoviedb.org/3/" + title
-                + "/images?api_key=" + k + "&include_image_language=" + LocaleCfg.logoLanguages(prefLang), 6 * 3600_000L);
-        // Is there text on its picture (1.9.3)? On Home's, and on its app's own, which Details shows.
-        if (images != null) for (String own : new String[] {SpotSource.picture(it), it.art()}) {
-            if (FilmPictures.known(own)) continue;
-            final List<FilmPictures.Backdrop> all = backdrops(images.optJSONArray("backdrops"));
-            FilmPictures.learn(own, all, !own.equals(it.wide) && !TextUtils.isEmpty(it.episode));
-            FilmPictures.ROOM.execute(() -> FilmPictures.room(c, own, all)); // the logo doesn't wait for it, and nothing else either
-            if (FilmPictures.known(own)) Log.d(TAG, FilmPictures.clean(own) == null ? "film picture: its own" : "film picture: text on it, one without comes");
-        }
+        JSONObject images = images(c, k, title);
+        learnPictures(c, it, images, it.surePath() != null); // the logo doesn't wait for it, and nothing else either
         JSONArray logos = images == null ? null : images.optJSONArray("logos");
         if (logos == null || logos.length() == 0) return null;
         String bestRaster = null, bestSvg = null;
@@ -681,7 +673,7 @@ final class Streaming {
         }
         String chosen = bestRaster != null ? bestRaster
                 : (bestSvg != null ? bestSvg.substring(0, bestSvg.length() - 4) + ".png" : null);
-        return chosen == null ? null : "https://image.tmdb.org/t/p/w500" + chosen;
+        return chosen == null ? null : "https://image.tmdb.org/t/p/" + Sizes.NAME + chosen;
     }
 
     /**
@@ -689,13 +681,75 @@ final class Streaming {
      * see {@link FilmPictures#choose}. Null without a key, without a sure TMDB id, or when none fits. Background thread.
      */
     static String tmdbAlternate(Context c, Nuvio.Item it, String first) {
-        String k = tmdbKey(c), title = it == null ? null : it.tmdbPath();
-        if (TextUtils.isEmpty(k) || title == null || FilmPictures.tmdbFile(first) == null) return null;
-        String prefLang = LocaleCfg.langCode(contentLanguage(c));
-        JSONArray all = cachedGet(c, "https://api.themoviedb.org/3/" + title
-                + "/images?api_key=" + k + "&include_image_language=" + LocaleCfg.logoLanguages(prefLang), "backdrops");
-        if (all == null || all.length() == 0) return null;
-        return Art.backdrop(FilmPictures.choose(backdrops(all), first));
+        if (FilmPictures.tmdbFile(first) == null) return null;
+        List<FilmPictures.Backdrop> all = pictures(c, it, new String[1]);
+        return all == null || all.isEmpty() ? null : Art.backdrop(FilmPictures.choose(all, first));
+    }
+
+    /** TMDB's answer with all pictures of a title ("tv/42"), its name's too; kept for six hours. */
+    private static JSONObject images(Context c, String key, String path) {
+        return cachedObj(c, "https://api.themoviedb.org/3/" + path + "/images?api_key=" + key
+                + "&include_image_language=" + LocaleCfg.logoLanguages(LocaleCfg.langCode(contentLanguage(c))), 6 * 3600_000L);
+    }
+
+    /**
+     * TMDB's list of a title's backdrops, by its certain number ({@code path[0]} gets it); empty without one, null without an
+     * answer. On a background thread.
+     */
+    static List<FilmPictures.Backdrop> pictures(Context c, Nuvio.Item it, String[] path) {
+        if (FilmPictures.number(it) == null) return new ArrayList<>();
+        String k = tmdbKey(c);
+        path[0] = TextUtils.isEmpty(k) ? null : certainPath(c, k, it);
+        if ("".equals(path[0])) {
+            path[0] = null;
+            return new ArrayList<>();
+        }
+        JSONObject images = path[0] == null ? null : images(c, k, path[0]);
+        return images == null ? null : backdrops(images.optJSONArray("backdrops"));
+    }
+
+    /**
+     * The title as TMDB names it ("tv/42"), by its TMDB number, or by its IMDb number looked up there (1.10.1: a title of an
+     * add-on's list often has only that one). Null when neither is certain or TMDB can't be asked, "" when it doesn't know
+     * the number; never by name.
+     */
+    static String certainPath(Context c, String key, Nuvio.Item it) {
+        String path = it == null ? null : it.surePath(), imdb = path != null || it == null ? null : Addons.imdbOf(it.imdbId);
+        if (imdb == null) return path;
+        JSONObject f = cachedObj(c, "https://api.themoviedb.org/3/find/" + imdb + "?api_key=" + key + "&external_source=imdb_id");
+        boolean tv = "series".equals(it.type);
+        for (boolean kind : new boolean[] {tv, !tv}) { // the kind its list says, else the other
+            JSONArray r = f == null ? null : f.optJSONArray(kind ? "tv_results" : "movie_results");
+            JSONObject o = r == null ? null : r.optJSONObject(0);
+            if (o != null && o.optLong("id", 0) > 0) return (kind ? "tv/" : "movie/") + o.optLong("id");
+        }
+        return f == null ? null : "";
+    }
+
+    /** Asks about a title's pictures ({@link FilmPictures#learn}), also of one with only an IMDb number. On a background thread. */
+    static void askPictures(Context c, Nuvio.Item it) {
+        if (it.surePath() != null || Addons.imdbOf(it.imdbId) == null) {
+            tmdbLogo(c, it); // the same answer
+            return;
+        }
+        String k = tmdbKey(c), path = TextUtils.isEmpty(k) ? null : certainPath(c, k, it);
+        if (!TextUtils.isEmpty(path)) learnPictures(c, it, images(c, k, path), true);
+    }
+
+    /**
+     * What the answer says of Home's picture of it, and of its app's own, which Details shows: text on it (1.9.3), or soft
+     * (1.10.1)? Not {@code sure} it's this title's: only of a picture that's in the answer itself.
+     */
+    private static void learnPictures(final Context c, Nuvio.Item it, JSONObject images, boolean sure) {
+        if (images != null) for (String own : new String[] {SpotSource.picture(it), it.art()}) {
+            if (FilmPictures.known(it, own)) continue;
+            final String key = FilmPictures.key(it, own);
+            final List<FilmPictures.Backdrop> all = backdrops(images.optJSONArray("backdrops"));
+            if (!sure && !FilmPictures.among(all, own)) continue;
+            FilmPictures.learn(key, own, all, !own.equals(it.wide) && !TextUtils.isEmpty(it.episode));
+            FilmPictures.ROOM.execute(() -> FilmPictures.room(c, key, own, all));
+            if (FilmPictures.known(it, own)) Log.d(TAG, FilmPictures.clean(it, own) == null ? "film picture: its own" : "film picture: another one comes");
+        }
     }
 
     /** TMDB's list of a title's backdrops; empty without one. */
@@ -784,6 +838,19 @@ final class Streaming {
         /** How many episodes each season has, and the last one that aired: {season, episode}. */
         final java.util.TreeMap<Integer, Integer> seasons = new java.util.TreeMap<>();
         int[] last;
+        /** The day each season began, and the last episode aired: "2026-12-30". */
+        final java.util.Map<Integer, String> began = new java.util.HashMap<>();
+        String lastDay;
+        /** The day anything of it last aired, a special too. And its number at TMDB. */
+        String lately = "";
+        long id;
+
+        /** The day an episode came out, as far as this answer says: a season's first, or the last one there is. Else "". */
+        String day(int season, int episode) {
+            String d = last != null && last[0] == season && last[1] == episode ? lastDay : null;
+            if (TextUtils.isEmpty(d) && episode == 1) d = began.get(season);
+            return d == null ? "" : d;
+        }
     }
 
     /**
@@ -814,6 +881,7 @@ final class Streaming {
             AccountTitle t = new AccountTitle();
             t.item = one.get(0);
             t.item.matched(n, series);
+            t.id = n;
             t.item.wide = Art.backdrop(d.optString("backdrop_path", null));
             t.item.kids = forKids(genres);
             JSONObject other = d.optJSONObject("external_ids");
@@ -823,12 +891,16 @@ final class Streaming {
             t.numbers.add(id);
             for (int i = 0; all != null && i < all.length(); i++) {
                 JSONObject s = all.optJSONObject(i);
-                if (s != null && s.optInt("season_number") > 0) t.seasons.put(s.optInt("season_number"), s.optInt("episode_count"));
+                if (s == null || s.optInt("season_number") <= 0) continue;
+                t.seasons.put(s.optInt("season_number"), s.optInt("episode_count"));
+                t.began.put(s.optInt("season_number"), airDay(s));
             }
             t.last = episode(d.optJSONObject("last_episode_to_air"));
+            t.lately = t.lastDay = airDay(d.optJSONObject("last_episode_to_air"));
             if (t.last != null && t.last[0] == 0) { // a special aired last, which says nothing about the others: up to what comes next, or all of it
                 int[] next = episode(d.optJSONObject("next_episode_to_air"));
                 t.last = next != null && next[0] > 0 ? new int[] {next[0], next[1] - 1} : new int[] {Integer.MAX_VALUE, 0};
+                t.lastDay = ""; // that was the special's
             }
             return t;
         } catch (org.json.JSONException e) {
@@ -836,7 +908,42 @@ final class Streaming {
         }
     }
 
+    private static String airDay(JSONObject o) { return o == null || o.isNull("air_date") ? "" : o.optString("air_date", ""); }
+
+    /** The day an episode came out, from its season's own list: for one that {@link AccountTitle#day} can't tell. "" when it isn't known, null without an answer. Background thread. */
+    static String episodeDay(Context c, long id, int season, int episode) {
+        String k = tmdbKey(c);
+        JSONObject d = TextUtils.isEmpty(k) ? null : cachedObj(c, "https://api.themoviedb.org/3/tv/" + id + "/season/" + season + "?api_key=" + k);
+        if (d == null) return null;
+        JSONArray all = d.optJSONArray("episodes");
+        for (int i = 0; all != null && i < all.length(); i++) {
+            JSONObject e = all.optJSONObject(i);
+            if (e != null && e.optInt("episode_number") == episode) return airDay(e);
+        }
+        return "";
+    }
+
     private static int[] episode(JSONObject o) { return o == null ? null : new int[] {o.optInt("season_number"), o.optInt("episode_number")}; }
+
+    /** The IMDb numbers of these, by their TMDB ones; "" where TMDB has none, null where it doesn't answer. They don't change, so each is asked for once in a long while. */
+    static String[] imdbNumbers(Context c, List<Nuvio.Item> items) {
+        String[] out = new String[items.size()];
+        String k = tmdbKey(c);
+        if (TextUtils.isEmpty(k)) return out;
+        for (int from = 0; from < out.length; from += 4) { // each is a request at the same time: four is enough
+            String[] urls = new String[Math.min(4, out.length - from)];
+            for (int i = 0; i < urls.length; i++) {
+                Nuvio.Item it = items.get(from + i);
+                urls[i] = "https://api.themoviedb.org/3/" + ("series".equals(it.type) ? "tv/" : "movie/") + it.tmdbId + "/external_ids?api_key=" + k;
+            }
+            JSONObject[] got = cachedObjAll(c, urls, 90 * 86_400_000L);
+            for (int i = 0; i < urls.length; i++) {
+                String imdb = got[i] == null ? null : Addons.imdbOf(got[i].optString("imdb_id", ""));
+                out[from + i] = got[i] != null && imdb == null ? "" : imdb;
+            }
+        }
+        return out;
+    }
 
     /** A recommendation from TMDB based on the most recent grown-up title you're watching (a different one each day). */
     static Nuvio.Item becauseYouWatched(Context c, List<Nuvio.Item> cw) {
@@ -861,6 +968,7 @@ final class Streaming {
                         || (!TextUtils.isEmpty(it.origTitle) && watching.contains(it.origTitle.toLowerCase(java.util.Locale.ROOT)));
                 if (!TextUtils.isEmpty(it.poster) && !dupId && !dupTitle) recs.add(it);
             }
+            recs = ForYou.unseen(c, recs, NuvioConnect.seen(c, Profiles.activeId(c)), 5, new ArrayList<>());
             if (recs.isEmpty()) return null;
             Nuvio.Item pick = recs.get((int) ((System.currentTimeMillis() / 86400000L) % Math.min(5, recs.size())));
             pick.channel = Tr.s(R.string.st_because_watched, src.title);
@@ -2430,16 +2538,16 @@ final class Streaming {
         if (!TextUtils.isEmpty(it.imdbId) && it.imdbId.startsWith("tt")) return it.imdbId;
         String k = tmdbKey(c);
         if (TextUtils.isEmpty(k) || it.tmdbId <= 0) return null;
-        boolean series = "series".equals(it.type);
-        JSONObject o = cachedObj(c, "https://api.themoviedb.org/3/" + (series ? "tv" : "movie") + "/" + it.tmdbId
-                + "/external_ids?api_key=" + k);
-        if (o == null) return null;
-        String imdb = o.optString("imdb_id", "");
-        if (imdb.startsWith("tt")) {
-            if (!it.guess()) it.imdbId = imdb; // a guess's stays out of the title: it would pass for its own
-            return imdb;
-        }
-        return null;
+        String imdb = imdbNumber(c, k, ("series".equals(it.type) ? "tv" : "movie") + "/" + it.tmdbId);
+        if (imdb != null && !it.guess()) it.imdbId = imdb; // a guess's stays out of the title: it would pass for its own
+        return imdb;
+    }
+
+    /** The IMDb number of a title of TMDB ("movie/42"), or null. On a background thread. */
+    static String imdbNumber(Context c, String key, String path) {
+        JSONObject o = cachedObj(c, "https://api.themoviedb.org/3/" + path + "/external_ids?api_key=" + key);
+        String imdb = o == null ? "" : o.optString("imdb_id", "");
+        return imdb.startsWith("tt") ? imdb : null;
     }
 
     // ---------------------------------------------------------------- http + disk cache

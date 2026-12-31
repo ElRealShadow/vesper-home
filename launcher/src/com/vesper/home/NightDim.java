@@ -106,7 +106,7 @@ final class NightDim {
         for (View decor : new ArrayList<>(LAYERS.keySet())) {
             if (decor == null || decor.getWindowVisibility() != View.VISIBLE) continue;
             SharedPreferences p = U.prefs(decor.getContext());
-            apply(decor, p.getBoolean(U.P_REDUCED_MOTION, false), true);
+            apply(decor, Motion.reduced(decor.getContext()), true);
             dark |= on(p);
         }
         if (dark) U.MAIN.postDelayed(MORNING, LOOK_MS);

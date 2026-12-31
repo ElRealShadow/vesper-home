@@ -495,6 +495,7 @@ final class DetailsSheet {
         personCreditsScroll.setClipChildren(false);
         personCreditsScroll.setClipToPadding(false);
         personCreditsRow = U.row(a);
+        personCreditsRow.setGravity(Gravity.TOP); // the posters in line, whether a title has one line or two
         personCreditsRow.setPadding(V.dp(4), V.dp(8), V.dp(24), V.dp(6));
         personCreditsRow.setClipChildren(false);
         personCreditsScroll.addView(personCreditsRow);
@@ -881,15 +882,22 @@ final class DetailsSheet {
     /** Asks for the film's picture, and for its logo if that isn't up. */
     private void pictures(Nuvio.Item it, final int token) {
         final String art = it.art();
-        if (!TextUtils.isEmpty(art)) {
-            final Img.Cb show = bm -> { if (token == loadToken && bm != null) filmArt(bm); };
-            final String clean = FilmPictures.clean(art); // without text, as in the Spotlight (1.9.3)
-            Img.load(act, Img.sized(clean == null ? art : clean, "w780"), V.dp(720), Img.Lane.HERO, this, null, bm -> {
-                if (bm != null || clean == null || token != loadToken) show.done(bm);
-                else Img.load(act, Img.sized(art, "w780"), V.dp(720), Img.Lane.HERO, this, null, show); // it doesn't load: its own after all
-            });
-        }
+        // the one you chose (1.10.1), then without text, as in the Spotlight (1.9.3), then its own: the first that loads
+        film(new String[] {OtherPicture.of(act, it), FilmPictures.clean(it, art), TextUtils.isEmpty(art) ? null : art}, 0, token);
         if (logoView.getDrawable() == null && !TextUtils.isEmpty(it.logo)) loadLogo(it.logo, token);
+    }
+
+    private void film(final String[] pictures, final int at, final int token) {
+        if (at >= pictures.length || token != loadToken) return;
+        if (pictures[at] == null) {
+            film(pictures, at + 1, token);
+            return;
+        }
+        // in the very size Home asks for (1.10.1): it's shown nearly as large, and a film Home shows is there already
+        Img.load(act, Img.sized(pictures[at], HomeActivity.tmdbWallSize()), HomeActivity.WALL_W, Img.Lane.HERO, this, null, bm -> {
+            if (bm == null) film(pictures, at + 1, token);
+            else if (token == loadToken) filmArt(bm);
+        });
     }
 
     private void bindTitle(final Nuvio.Item it) {
@@ -935,9 +943,7 @@ final class DetailsSheet {
         filmArt(null);
         pictures(it, token);
 
-        playBtnText.setText(it.account != null || Nuvio.Resume.useOwnLink(it.watchNext, it.positionMs, it.intentUri)
-                ? Nuvio.Resume.label(it.watchNextType, it.positionMs, U.nuvioLabel(act, it.pkg))
-                : openLabel());
+        nameOpen(it);
         showSaveState(it);
         playBtn.post(playBtn::requestFocus);
 
@@ -953,7 +959,7 @@ final class DetailsSheet {
                 return;
             }
             final boolean noLogo = TextUtils.isEmpty(it.logo);
-            if (noLogo || !FilmPictures.known(it.art())) { // or it was saved with the title, and whether its picture has text isn't known yet (1.9.3)
+            if (noLogo || !FilmPictures.known(it, it.art())) { // or it was saved with the title, and whether its picture has text isn't known yet (1.9.3)
                 final String l = Streaming.tmdbLogo(app, it);
                 if (noLogo && l != null) {
                     it.logo = l;
@@ -1205,8 +1211,9 @@ final class DetailsSheet {
                 if (!TextUtils.isEmpty(cm.role)) {
                     TextView rl = V.text(act, cm.role, 8, 400, U.alpha(V.TEXT, 0.55f));
                     rl.setGravity(Gravity.CENTER);
-                    rl.setSingleLine(true);
+                    rl.setMaxLines(2);
                     rl.setEllipsize(TextUtils.TruncateAt.END);
+                    V.fitWords(rl, V.dp(64));
                     c.addView(rl, lp(V.dp(64), U.WRAP, 0, 1, 0, 0));
                 }
 
@@ -1446,10 +1453,11 @@ final class DetailsSheet {
             col.setClipChildren(false);
             col.setGravity(Gravity.CENTER_HORIZONTAL);
             TextView t = V.text(act, cr.title, 9.5f, 600, V.TEXT);
-            View cardView = posterTile(cr, pw, ph, pad, t, false, token);
+            View cardView = posterTile(cr, pw, ph, pad, null, false, token);
             col.addView(cardView, new LinearLayout.LayoutParams(pw + pad * 2, ph + pad * 2));
-            t.setSingleLine(true);
+            t.setMaxLines(2);
             t.setEllipsize(TextUtils.TruncateAt.END);
+            V.fitWords(t, pw + pad * 2);
             t.setGravity(Gravity.CENTER);
             col.addView(t, lp(pw + pad * 2, U.WRAP, 0, 3, 0, 0));
             if (!TextUtils.isEmpty(sub)) {
@@ -1521,6 +1529,18 @@ final class DetailsSheet {
 
     /** The widest the first button's words get, in dp: "Open in Nuvio" fits, a long name leaves "Open". */
     private static final int OPEN_W = 140;
+
+    private void nameOpen(Nuvio.Item it) {
+        if (it.account != null) it.pkg = NuvioConnect.app(act); // as it is now, also on a page you come back to (1.10.1)
+        playBtnText.setText(it.account != null || Nuvio.Resume.useOwnLink(it.watchNext, it.positionMs, it.intentUri)
+                ? Nuvio.Resume.label(it.watchNextType, it.positionMs, U.nuvioLabel(act, it.pkg))
+                : openLabel());
+    }
+
+    /** You're back, with this page still up: Auto may open another app than when it came up (1.10.1). */
+    void nameOpen() {
+        if (open && current != null && current.item != null) nameOpen(current.item);
+    }
 
     /** Which app Open opens, where there is one and its name is short enough: the same one as {@link Streaming#open}. */
     private String openLabel() {

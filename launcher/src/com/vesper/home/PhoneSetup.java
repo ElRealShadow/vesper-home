@@ -1010,7 +1010,7 @@ final class PhoneSetup {
                 "Layout", !p.getBoolean(U.P_CINEMA_DOCK, true) ? "Classic" : "Cinema Dock, " + (p.getBoolean(U.P_ONE_SHELF, true) ? "one row at a time" : "all rows"),
                 "Size", size == V.NORMAL ? "Normal" : size < V.NORMAL ? "Compact" : "Large",
                 "Player", player + " " + version, "Continue watching", watching(), "Vesper Home button", HomeUnlock.serviceOn(app) ? "on" : "off",
-                "Last stop of Home", CrashGuard.lastNote(app)) + Events.told(app);
+                "Last stop of Home", CrashGuard.lastNote(app), "Android says", CrashGuard.byAndroid(app)) + Events.told(app);
     }
 
     /** What the TV shares for Continue watching: numbers and the names of Nuvio apps, never a title. */

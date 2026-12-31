@@ -98,7 +98,7 @@ public final class FinishingChecks {
     }
 
     private static int[] shown(int[] px, int w, int h, float more, int boxW, int boxH, boolean fills) {
-        return LogoFit.placed(LogoFit.measure(px, w, h), w, h, more, boxW, boxH, fills);
+        return LogoFit.placed(LogoFit.measure(px, w, h), w, h, more, 1f, boxW, boxH, fills);
     }
 
     private static void filmNames() throws Exception {
@@ -158,7 +158,7 @@ public final class FinishingChecks {
         truth(way(amb, "private void load(String url, Img.Cb done) {").contains("LogoFit.name(app, url, V.dp(MAX_W), V.dp(MAX_H), true, Img.Lane.SHOWN, owner, box, done);") && !amb.contains("logo.setLayoutParams("), "Ambient: in the size it comes in");
         // measured once, away from the main thread
         String name = way(fit, "static void name(Context c,");
-        truth(in(name, "if (made != null) { cb.done(made); return; }", "new Img.Still(owner, target);", "U.ART.execute(() -> {", "if (!still.wanted()) return;", "made(app, url, bm, boxW, boxH, fills);", "if (turn == cleared) names.put(key, now);", "if (still.wanted()) cb.done(now);"), "measured off the main thread, once, and only while it's wanted (finishing_probe.py runs it)");
+        truth(in(name, "if (made != null) { cb.done(made); return; }", "new Img.Still(owner, target);", "U.ART.execute(() -> {", "if (!still.wanted()) return;", "made(app, url, bm, boxW, boxH, fills);", "boolean own = Img.there(app, url);", "if (turn == cleared && own) names.put(key, now);", "if (still.wanted()) cb.done(now);"), "measured off the main thread, once, and only while it's wanted (finishing_probe.py runs it)");
         truth(in(way(fit, "static void clear() {"), "cache.clear();", "names.clear();") && fit.contains("return size() > 12;"), "a few are kept, and let go with the other pictures");
     }
 
@@ -211,8 +211,8 @@ public final class FinishingChecks {
 
         // the helper: the switch as it is now, never remembered, and both ways written out
         String m = src("Motion.java");
-        truth(m.contains("static boolean reduced(Context c) { return U.prefs(c).getBoolean(U.P_REDUCED_MOTION, false); }"), "the switch as it is now");
-        truth(!m.matches("(?s).*\\bstatic (?!final |boolean reduced|int ms|void )\\w+ .*"), "nothing about it is remembered");
+        truth(way(m, "static boolean reduced(Context c) {").contains("return p.contains(U.P_REDUCED_MOTION) ? p.getBoolean(U.P_REDUCED_MOTION, false) : off(tvSpeed(c));"), "the switch as it is now");
+        truth(!m.matches("(?s).*\\bstatic (?!final |boolean reduced|boolean off|float tvSpeed|int ms|void )\\w+ .*"), "nothing about it is remembered");
         String zoom = way(m, "static void zoom(View v, float to, int ms) {");
         truth(in(zoom, "if (reduced(v.getContext())) {", "v.animate().cancel();", "v.setScaleX(1f);", "v.setScaleY(1f);", "} else {", "v.animate()"), "nothing grows, and what had grown goes back");
         String fade = way(m, "static void fade(View v, float to, int ms) {");
@@ -433,7 +433,7 @@ public final class FinishingChecks {
             truth(build.contains(t), "the text stays on the dark side: " + t);
         // no flash: Home's blurred picture is never bright, and the film before goes out before this one comes up
         String bind = cut(det, "private void bindTitle(final Nuvio.Item it) {", "\n    }\n"), art = cut(det, "private void filmArt(Bitmap bm) {", "\n    }\n");
-        truth(in(bind, "Glass.latestBlurred();", "homeArt.setImageBitmap(blurred); homeArt.setAlpha(Finish.art(0.24f));", "filmArt(null);", "pictures(it, token);") && cut(det, "private void pictures(Nuvio.Item it, final int token) {", "\n    }\n").contains("if (token == loadToken && bm != null) filmArt(bm);") && !bind.contains("cardArt"), "Home's picture stays faint");
+        truth(in(bind, "Glass.latestBlurred();", "homeArt.setImageBitmap(blurred); homeArt.setAlpha(Finish.art(0.24f));", "filmArt(null);", "pictures(it, token);") && cut(det, "private void film(final String[] pictures, final int at, final int token) {", "\n    }\n").contains("else if (token == loadToken) filmArt(bm);") && !bind.contains("cardArt"), "Home's picture stays faint");
         truth(in(art, "art = bm;", "film.removeCallbacks(putArt);", "if (film.getAlpha() == 0f) {", "putArt.run();", "return;", "Motion.fade(film, 0f, 140);", "film.postDelayed(putArt, Motion.ms(act, 140));"), "first out, then in");
         truth(in(det, "cardArt.setImageBitmap(art);", "if (art != null && Finish.art(1f) > 0f) Motion.fade(film, 1f, 240);"), "Basalt stays stone, and no picture means none");
         truth(in(cut(det, "private void openWith(NavNode node) {", "\n    }\n"), "if (!open) {", "noFilm();", "Motion.open(overlay,") && in(det, "private void noFilm() {", "film.removeCallbacks(putArt);", "film.animate().cancel();", "film.setAlpha(0f);"), "opened again: not with the film of last time");

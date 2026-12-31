@@ -70,7 +70,7 @@ final class Games {
             here = row >= 0;
             if (row < 0 || !wanted) return out;
             cur.close();
-            cur = c.getContentResolver().query(TvContract.buildPreviewProgramsUriForChannel(row), null, null, null, null);
+            cur = c.getContentResolver().query(TvContract.buildPreviewProgramsUriForChannel(row), Nuvio.CARD, null, null, null);
             if (cur == null) return null;
             while (cur.moveToNext()) {
                 Game g = isRow(get(cur, "package_name"), ROW) ? read(cur) : null;

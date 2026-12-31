@@ -52,6 +52,7 @@ public class Probe {
     static boolean rowThere = true, broken, silent;
 
     public static android.database.Cursor query(String what, String[] cols) {
+        if (cols == null) throw new RuntimeException("no such column: split_id"); // a TV brought up to Android 12: asked for everything it says nothing
         if (broken && !what.equals("watching")) throw new RuntimeException("busy");
         if (silent && !what.equals("watching")) return null;
         List<Map<String, Object>> rows = new ArrayList<>();

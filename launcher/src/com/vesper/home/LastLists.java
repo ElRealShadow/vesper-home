@@ -314,7 +314,7 @@ final class LastLists {
                 String[] f = {it.title, it.episode, it.numbered ? "1" : "", it.type, "" + it.watchNextType, "" + it.engaged, "" + it.positionMs,
                         "" + it.durationMs, it.shareOnly ? "1" : "", link(it.intentUri), "" + it.tmdbId, it.imdbId, "" + it.matchId, it.matchType,
                         it.guessed ? "1" : "", it.kids ? "1" : "", it.given ? "1" : "", it.year, it.genre, it.rating, it.contentRating, it.desc, it.wide,
-                        Watchlist.keepArt(it, it.poster), Watchlist.keepArt(it, it.thumb), Watchlist.keepArt(it, it.logo), it.account == null ? "" : it.account.text()};
+                        Watchlist.keepArt(it, it.poster), Watchlist.keepArt(it, it.thumb), Watchlist.keepArt(it, it.logo), it.account == null ? "" : it.account.text(), it.news == 0 ? "" : "" + it.news};
                 for (String x : f) b.append('|').append(esc(x));
             }
         }
@@ -367,6 +367,8 @@ final class LastLists {
                     it.logo = text(f);
                     String account = f.hasNext() ? text(f) : null; // since beta 4; only in the lists NuvioConnect keeps
                     if (account != null) it.account = NuvioConnect.Spot.of(account);
+                    String news = f.hasNext() ? text(f) : null; // since 1.10.1
+                    if (news != null) it.news = Long.parseLong(news);
                     if (!s.kept.containsKey(id)) s.kept.put(id, new ArrayList<Nuvio.Item>());
                     s.kept.get(id).add(it);
                 }

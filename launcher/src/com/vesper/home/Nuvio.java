@@ -41,6 +41,11 @@ final class Nuvio {
         String type, imdbId, posterTall, runtime;
         long tmdbId;
         long durationMs, positionMs, engaged;
+        /** When the next episode came out, if that was after you last watched and not long ago (1.10.1, {@link NuvioConnect#news}); 0: no news. */
+        long news;
+
+        /** Its place in Continue watching: by when you watched it, or by its new episode. */
+        long when() { return Math.max(engaged, news); }
         float vote;
         String spot;           // spotlight label: the TMDB list this title came from
         boolean watchedPick;   // Streaming.becauseYouWatched's pick, which Home's spotlight shows first
@@ -88,6 +93,9 @@ final class Nuvio {
         }
 
         /** The title as TMDB names it ("tv/42"); null without an id, or with one that's only a guess by name: no namesake's logo. */
+        /** The same, but not for a title on your Watchlist that was found by its name (1.10.1): another film's pictures would come with it. */
+        String surePath() { return byName ? null : tmdbPath(); }
+
         String tmdbPath() {
             if (guess()) return null;
             if (tmdbId != 0) return ("series".equals(type) ? "tv/" : "movie/") + tmdbId;
@@ -296,7 +304,7 @@ final class Nuvio {
         final Set<String> fillOff = Apps.fillOff(U.prefs(c).getString(U.P_FILL_OFF, ""));
         Cursor cur = null;
         try {
-            cur = c.getContentResolver().query(TvContract.PreviewPrograms.CONTENT_URI, null, null, null, null);
+            cur = c.getContentResolver().query(TvContract.PreviewPrograms.CONTENT_URI, CARD, null, null, null);
             if (cur != null) {
                 while (cur.moveToNext()) {
                     Item it = read(cur, false);
@@ -326,14 +334,13 @@ final class Nuvio {
         final Set<String> sharing = new HashSet<>(); // also the apps left out below: Recently opened never comes for one of these (1.9.2)
         final Map<String, Long> last = new HashMap<>(); // and when you last watched in them, for Settings
         try {
-            cur = c.getContentResolver().query(TvContract.WatchNextPrograms.CONTENT_URI, null, null, null, null);
+            cur = c.getContentResolver().query(TvContract.WatchNextPrograms.CONTENT_URI, WATCH_NEXT, null, null, null);
             answered = cur != null;
             if (cur != null) {
                 while (cur.moveToNext()) {
                     Item it = read(cur, true);
                     if (it == null) continue;
                     if (it.pkg != null) sharing.add(it.pkg);
-                    it.engaged = getLong(cur, "last_engagement_time_utc_millis");
                     if (it.pkg != null && !((it.episode == null || it.episode.isEmpty()) && HomeActivity.barelyStarted(it))) last.merge(it.pkg, it.engaged, Math::max); // Home leaves such a film out
                     final boolean mine = active.equals(it.pkg), build = !mine && U.isNuvioPkg(it.pkg);
                     if (!mine && !build && !mayFill(it.pkg, fillOff)) continue;
@@ -449,11 +456,10 @@ final class Nuvio {
         List<Item> rows = new ArrayList<>();
         Cursor cur = null;
         try {
-            cur = c.getContentResolver().query(TvContract.WatchNextPrograms.CONTENT_URI, null, null, null, null);
+            cur = c.getContentResolver().query(TvContract.WatchNextPrograms.CONTENT_URI, WATCH_NEXT, null, null, null);
             if (cur != null) while (cur.moveToNext()) {
                 Item it = read(cur, true);
                 if (it == null || !U.isValidPackageName(it.pkg) || U.isNuvioPkg(it.pkg) || it.pkg.equals(c.getPackageName())) continue;
-                it.engaged = getLong(cur, "last_engagement_time_utc_millis");
                 rows.add(it);
             }
         } catch (Throwable t) {
@@ -558,10 +564,36 @@ final class Nuvio {
         list.addAll(out);
     }
 
+    private static final String[] BOTH = {"package_name", "title", "episode_title", "season_display_number", "episode_display_number",
+            "short_description", "long_description", "poster_art_uri", "thumbnail_uri", "logo_uri", "intent_uri", "duration_millis",
+            "last_playback_position_millis", "type", "release_date", "canonical_genre", "content_rating", "review_rating", "review_rating_style"};
+    /**
+     * What Vesper asks the TV for by name: of the rows apps publish, and of Continue watching. Asked for everything, a TV that
+     * lacks one newer column (split_id, on some brought up to Android 12) answers nothing at all, and Continue watching stayed
+     * empty there (1.10.1). {@link #read} quietly finds nothing in a column that isn't named here, so RefreshRegression compares them.
+     */
+    static final String[] CARD = and(BOTH, "channel_id", "internal_provider_id", "live"),
+            WATCH_NEXT = and(BOTH, "watch_next_type", "last_engagement_time_utc_millis");
+
+    private static String[] and(String[] these, String... more) {
+        String[] all = java.util.Arrays.copyOf(these, these.length + more.length);
+        System.arraycopy(more, 0, all, these.length, more.length);
+        return all;
+    }
+
+    /**
+     * When you last watched it; 0: not said. Android asks for thousandths of a second, but Wholphin (1.1.0 to 1.1.2) writes
+     * seconds: its titles looked untouched since 1970 and never came up (1.10.1). A number that small is taken for seconds. Pure.
+     */
+    static long watchedAt(long said) { return said > 0 && said < 100_000_000_000L ? said * 1000 : said; }
+
     static Item read(Cursor c, boolean watchNext) {
         Item it = new Item();
         it.watchNext = watchNext;
-        if (watchNext) it.watchNextType = getInt(c, "watch_next_type", -1);
+        if (watchNext) {
+            it.watchNextType = getInt(c, "watch_next_type", -1);
+            it.engaged = watchedAt(getLong(c, "last_engagement_time_utc_millis"));
+        }
         it.pkg = get(c, "package_name");
         it.title = get(c, "title");
         if (TextUtils.isEmpty(it.title)) return null;

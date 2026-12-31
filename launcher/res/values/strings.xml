@@ -369,7 +369,7 @@
     <string name="set_livetv_guide_help">Channels and listings from your playlist or Live TV add-on</string>
     <string name="set_livetv_guide_words">epg channels listings</string>
     <string name="set_livetv_home">Live TV on Home</string>
-    <string name="set_livetv_home_help">Show Live TV in the dock (or the services row in Classic layout). Off, the guide still opens from here</string>
+    <string name="set_livetv_home_help">Show Live TV in the dock (or between the apps in Classic layout). Off, the guide still opens from here</string>
     <string name="set_livetv_home_words">dock</string>
     <string name="set_livetv_opens">Live TV opens</string>
     <string name="set_livetv_opens_help">Vesper\'s TV guide, or another app with its own guide, such as Nuvio or an IPTV app</string>
@@ -995,7 +995,7 @@
     <string name="upd_value">Update v%s</string>
     <string name="upd_status_intact">%s (your settings stay intact)</string>
     <string name="upd_ready">Update v%s is ready. Press OK to download and install it here. Android asks you to confirm the install; your settings stay (or enter 4975548 in Downloader).</string>
-    <string name="about_text">Ad-free home for %s. Open source (GPL-3.0). Press OK to check for updates. Film and series data and images come from TMDB: this product uses the TMDB API but is not endorsed or certified by TMDB.</string>
+    <string name="about_text">Ad-free home for %s. Open source (GPL-3.0). Press OK to check for updates. Data from TMDB and JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
     <string name="upd_already">Update is already downloading…</string>
     <string name="upd_install_q">Download and install v%s on this TV? Android will ask you to confirm the install. Your settings stay intact.</string>
     <string name="upd_install_now">Install v%s now</string>
@@ -1240,6 +1240,10 @@
     <!-- The last card of an add-on list's row on Home, where the list has more: opens all of it as a grid of posters (1.9.1) -->
     <string name="hm_see_all">See all</string>
     <string name="hm_pill_title">At the top</string>
+    <!-- In that menu while a song plays: what OK does with it (1.10.1) -->
+    <string name="hm_song_pause">Pause</string>
+    <string name="hm_song_play">Play</string>
+    <string name="hm_song_next">Next song</string>
     <string name="hm_pill_settings">Clock &amp; weather in Settings</string>
     <!-- While an app in the dock is moved; %s is its name -->
     <string name="hm_move_app">Move %s</string>
@@ -1270,8 +1274,7 @@
     <string name="hm_svc_pin">Pin to front</string>
     <string name="hm_svc_unpin">Unpin service</string>
     <string name="hm_svc_show_hidden">Show all hidden services (%d)</string>
-    <!-- Live TV; Live is a small badge in capitals -->
-    <string name="hm_live">Live</string>
+    <!-- Live TV -->
     <string name="hm_tv_guide">TV Guide</string>
     <string name="hm_live_guide">Live TV Guide</string>
     <string name="hm_live_tv">Live TV</string>
@@ -2015,24 +2018,18 @@
     <string name="upd_http">GitHub answered HTTP %d</string>
     <!-- Under Home for a moment after Later or Done. %s: where What's new is in Settings, like Settings › Backup & updates -->
     <string name="wn_find_again">Find this again under %s</string>
-    <!-- What's new, a walkthrough since 1.9.1 (WhatsNew, Tour): Home offers it once after an update. The offer's title, %s: the version; its line, %d: how many steps; its first button (the second is Later) -->
+    <!-- What's new, a walkthrough since 1.9.1 (WhatsNew, Tour): Home offers it once after an update. The offer's title, %s: the version; its first button (the second is Later) -->
     <string name="wn_updated">Updated to %s</string>
-    <plurals name="wn_things">
-        <item quantity="one">%d new thing.</item>
-        <item quantity="other">%d new things, shown one by one.</item>
-    </plurals>
     <string name="wn_see">See what’s new</string>
     <!-- The walkthrough's button to the next step (not "up next"); the last step's button is Done. Under it, small: Left goes a step back, the Back button closes -->
     <string name="wn_next">Next</string>
     <string name="wn_previous">← Previous</string>
     <string name="wn_back_closes">Back closes</string>
-    <!-- The steps of 1.10: a title within 32 characters and a line within about 140, so the card fits a TV. Their other titles are Connect your apps, Link the profiles, Watchlist and Continue watching. wn_apps: at the end where to do it, by the names on screen. wn_link, both: Nuvio and Vesper. A name in a line is the one on screen: See all. Ambient is Vesper's name for its film pictures over the whole screen -->
+    <!-- The steps of 1.10.1: a title within 32 characters and a line within about 140, so the card fits a TV. Their titles are Another picture, Nuvio collections and Rest, as on screen; the first line names the choice in a film’s hold-OK menu, the last the page in Settings. Ambient is only a label on the drawing -->
     <string name="wn_ambient">Ambient</string>
-    <string name="wn_apps">Vesper works with Nuvio, Stremio, Jellyfin, Simkl and MDBList. Connect yours in Settings › Setup.</string>
-    <string name="wn_link">Link each Nuvio profile to a profile in Vesper. Continue watching and the Watchlist can then be the same in both.</string>
-    <string name="wn_saved">It holds 300 titles now. The newest 40 are on Home. With more than that, “See all” in the row opens them all.</string>
-    <string name="wn_look">A picture went by too soon? Left goes back, Right goes on. The TV’s own screensaver still ends with any button.</string>
-    <string name="wn_undo">Hid a title by mistake? Press Back within about four seconds, before any other button, and it’s there again.</string>
+    <string name="wn_picture">Hold OK on a film and choose “Another picture”. Left and Right show the others, OK keeps one. It needs a TMDB key.</string>
+    <string name="wn_folders">Folders with twelve films or more and no background of their own show their posters. The first time takes a few seconds.</string>
+    <string name="wn_rest">Ambient can go dark after an hour or at night. Only a small clock stays. Turn it on in Settings › Home &amp; ambient.</string>
     <!-- All apps (AllAppsActivity), 1.7.0 -->
     <!-- Under the All apps title: two hints, shown side by side -->
     <string name="aa_ok_open">OK to open</string>
@@ -2190,4 +2187,19 @@
     <string name="wx_automatic">Automatic</string>
     <string name="wx_no_location">Couldn\'t find location — set city</string>
     <string name="wx_service_down">Weather service unreachable</string>
+    <!-- Another picture for a film or series, behind Home (1.10.1): the row in its hold-OK menu, and what you hear when TMDB has no other -->
+    <string name="op_another">Another picture</string>
+    <string name="op_none">No other pictures found</string>
+    <!-- The first of the pictures: the one Vesper picks by itself -->
+    <string name="op_automatic">Automatic</string>
+    <!-- One line under the picture: OK (the button) keep, Back (the button) as it was -->
+    <string name="op_keep">keep</string>
+    <string name="op_back">Back</string>
+    <string name="op_as_it_was">as it was</string>
+    <!-- 1.10.1: Ambient goes to rest, after an hour or at night (between 23:00 and 6:00): only a small, dim clock on black -->
+    <string name="set_layout_ambient_rest">Rest</string>
+    <string name="set_layout_ambient_rest_help">Only a small clock on black. At night: from 23:00 to 6:00. A TV that isn\'t OLED still gives some light</string>
+    <string name="set_layout_ambient_rest_words">black dark night clock oled burn-in screensaver</string>
+    <string name="rest_hour">After an hour</string>
+    <string name="rest_night">At night</string>
 </resources>

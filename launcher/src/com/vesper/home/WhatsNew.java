@@ -28,7 +28,7 @@ final class WhatsNew {
     private WhatsNew() {}
 
     /** The release the walkthrough is about: Home offers it once per TV for this name. */
-    static final String RELEASE = "1.10.0";
+    static final String RELEASE = "1.10.1";
 
     // ------------------------------------------------------------------ when Home offers it
 
@@ -127,7 +127,7 @@ final class WhatsNew {
             this.host = host;
             this.told = told;
             walk = new Tour.Walk(steps, onHome);
-            still = U.prefs(act).getBoolean(U.P_REDUCED_MOTION, false);
+            still = Motion.reduced(act);
         }
 
         boolean isOpen() {
@@ -275,9 +275,6 @@ final class WhatsNew {
             TextView t = V.text(act, Tr.s(R.string.wn_updated, RELEASE), 19, 800, V.TEXT);
             t.setLetterSpacing(-0.015f);
             card.addView(t, lp(U.WRAP, U.WRAP, 11, 0));
-            TextView l = V.text(act, Tr.n(R.plurals.wn_things, walk.count()), 12, 400, U.alpha(V.TEXT, 0.82f));
-            l.setLineSpacing(V.dpf(2.5f), 1f);
-            card.addView(l, lp(U.WRAP, U.WRAP, 6, 0));
             LinearLayout row = U.row(act);
             row.setClipChildren(false);
             see = button(Tr.s(R.string.wn_see), 12, 17);
@@ -288,13 +285,13 @@ final class WhatsNew {
             LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(U.WRAP, V.dp(34), 1f);
             rp.leftMargin = V.dp(7);
             row.addView(later, rp);
-            card.addView(row, lp(U.MATCH, U.WRAP, 13, 0));
+            card.addView(row, lp(U.MATCH, U.WRAP, 14, 0));
             FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(V.dp(320), U.WRAP, Gravity.TOP | Gravity.RIGHT);
             cp.topMargin = V.dp(80);
             cp.rightMargin = V.px(V.edge(act)); // in line with the top bar's buttons
             scrim.addView(card, cp);
             focus(see);
-            scrim.announceForAccessibility(t.getText() + ". " + l.getText());
+            scrim.announceForAccessibility(t.getText());
         }
 
         private void picked(boolean onLater) {

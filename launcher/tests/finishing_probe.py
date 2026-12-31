@@ -33,7 +33,7 @@ def line(text, start):
 
 HOME = "package com.vesper.home;\nimport android.content.*; import android.graphics.*; import android.view.*; import android.widget.*; import java.util.*;\n"
 FILES = {
-    "Img": HOME + "class Img {\n interface Cb { void done(Bitmap b); }\n" + "\n".join([line(img, "    private static final Map<Object, Long> CURRENT"), line(img, "    private static long lastId;"),
+    "Img": HOME + "class Img {\n static boolean there(Context c, String u) { return true; }\n interface Cb { void done(Bitmap b); }\n" + "\n".join([line(img, "    private static final Map<Object, Long> CURRENT"), line(img, "    private static long lastId;"),
         line(img, "    private static final Map<Object, int[]> OWNER_GEN"), "static final Lane DECODE = new Lane(64), FETCH = new Lane(32);", block(img, "    static final class Lane {"), block(img, "    static final class Still {"),
         block(img, "    private static boolean wanted(Lane.Waiter w) {"), block(img, "    static void forget(Object target) {"), block(img, "    static void cancel(Object owner) {")]) + """
     static int asked; static boolean none; static List<Runnable> slow; static String sized(String uri, String size) { return uri; }
@@ -50,10 +50,12 @@ FILES = {
     "LogoFit": HOME + "class LogoFit {\n static int made; static Bitmap made(Context app, String url, Bitmap bm, int w, int h, boolean fills) { made++; Bitmap b = new Bitmap(\"cut \" + url); b.high = h; return b; }\n static final Map<String, Object> cache = new HashMap<>();\n"
         + fit[fit.index("    private static final Map<String, Bitmap> names"):fit.index("    private LogoFit() {}")] + block(fit, "    static void clear() {") + block(fit, "    static void name(Context c,") + "\n}\n",
     "GuideActivity": HOME + "class GuideActivity { static boolean darkLogo(Bitmap b) { return false; } }\n",
+    "Sizes": (src / "Sizes.java").read_text(encoding="utf-8"),
+    "HomeActivity": HOME + "class HomeActivity { static final int WALL_W = 1920; static String tmdbWallSize() { return Sizes.wall(WALL_W); } }\n",
     "SeeAll": HOME + "class SeeAll {\n" + block((src / "SeeAll.java").read_text(encoding="utf-8"), "    static int atTheEnd(") + "\n}\n",
     "Page": HOME + "class Page {\n" + block(page, "    static final class AnchoredScroll extends ScrollView {") + "\n}\n",
     "Cover": (src / "Cover.java").read_text(encoding="utf-8"),
-    "V": HOME + "class V { static final int TEXT = -1; static final float SMALL = 9; static int dp(float d) { return Math.round(d * 2); } static float dpf(float d) { return d * 2; } static Typeface font(Context c, int w) { return null; } static float still(float v) { return v; } static int px(float v) { return dp(v); } static int accent() { return -2; } " + line((src / "V.java").read_text(encoding="utf-8"), "    static float narrower(") + " }\n",
+    "V": HOME + "class V { static final int TEXT = -1; static final float SMALL = 9; static int dp(float d) { return Math.round(d * 2); } static float dpf(float d) { return d * 2; } static Typeface font(Context c, int w) { return null; } static float still(float v) { return v; } static int px(float v) { return dp(v); } static int accent() { return -2; } " + "".join(line((src / "V.java").read_text(encoding="utf-8"), s) for s in ("    private static final float NARROWEST =", "    static float narrower(")) + " }\n",
     "U": HOME + """class U {
     static final List<Runnable> art = new ArrayList<>(), main = new ArrayList<>();
     static final java.util.concurrent.Executor ART = art::add;
@@ -61,24 +63,25 @@ FILES = {
     static void run(List<Runnable> l) { List<Runnable> now = new ArrayList<>(l); l.clear(); for (Runnable r : now) r.run(); }
     static int alpha(int c, float a) { return c; }
     static final int W = 1920; static final String P_REDUCED_MOTION = "reduced"; static boolean still; static Prefs prefs(Context c) { return new Prefs(); }
-    static class Prefs { boolean getBoolean(String k, boolean d) { return still; } }
+    static class Prefs implements android.content.SharedPreferences { public boolean contains(String k) { return true; } public boolean getBoolean(String k, boolean d) { return still; } }
 }
 """,
     "Motion": (src / "Motion.java").read_text(encoding="utf-8"),
     "R": "package com.vesper.home;\nclass R { static class string { static final int ds_more = 1; } }\n",
     "Tr": "package com.vesper.home;\nclass Tr { static String s(int id) { return \"more\"; } }\n",
     "Finish": "package com.vesper.home;\nclass Finish { static float art(float a) { return a; } }\n",
-    "FilmPictures": "package com.vesper.home;\nclass FilmPictures { static String clean(String a) { return null; } }\n",
+    "OtherPicture": "package com.vesper.home;\nclass OtherPicture { static String of(Object c, Nuvio.Item it) { return null; } }\n",
+    "FilmPictures": "package com.vesper.home;\nclass FilmPictures { static String clean(Nuvio.Item it, String a) { return null; } }\n",
     "Nuvio": HOME + "import android.text.TextUtils;\nclass Nuvio { static class Item { String title, year, genre, runtime, contentRating, rating, art, logo; long durationMs; String art() { return art; } boolean minutesKnown() { return durationMs > 0; } String duration(long ms) { return ms / 60000 + \"m\"; }\n"
         + line(nuvio, "        String meta() {") + "\n" + block(nuvio, "        String meta(String genres, boolean all) {") + "\n} }\n",
     # a film's page: its story, its pictures and letting go of them
     "DetailsSheet": HOME + "import android.util.TypedValue; import android.text.TextUtils;\nclass DetailsSheet {\n static class NavNode { Nuvio.Item item; boolean person; boolean isPerson() { return person; } }\n boolean open = true; int loadToken; NavNode current; final Context act = new Context(); final ImageView cardArt = new ImageView(), homeArt = new ImageView(), logoView = new ImageView(); final View film = new View(); final TextView titleText = new TextView(act);\n void styleTextFocus(TextView t, boolean has) {}\n"
-        + "\n".join([block(film, s) for s in ("    private void updateExpandableFocus(", "    private static void sayMore(", "    static String whole(", "    private static boolean follows(", "    private void loadLogo(", "    private void filmArt(", "    private void noFilm() {", "    void letGo() {", "    void picturesBack() {", "    private void faintFilm() {", "    private void pictures(")] + [block(film, "    private final Runnable putArt =") + ";"]
+        + "\n".join([block(film, s) for s in ("    private void film(final String[] pictures,", "    private void updateExpandableFocus(", "    private static void sayMore(", "    static String whole(", "    private static boolean follows(", "    private void loadLogo(", "    private void filmArt(", "    private void noFilm() {", "    void letGo() {", "    void picturesBack() {", "    private void faintFilm() {", "    private void pictures(")] + [block(film, "    private final Runnable putArt =") + ";"]
             + [line(film, s) for s in ("    private Bitmap art;", "    static String flat(", "    static String oneLess(")]) + "\n void ask(TextView t, String story) { t.setText(flat(story)); updateExpandableFocus(t, story); } void again(TextView t, String story) { updateExpandableFocus(t, story); } void show(NavNode n) { current = n; loadToken++; if (n.person) { faintFilm(); return; } noFilm(); logoView.setImageDrawable(null); homeArt.setImageBitmap(new Bitmap(\"home\")); filmArt(null); pictures(n.item, loadToken); }\n}\n",
     "Line": HOME + "import android.text.TextUtils;\nclass Line {\n static final float EDGE = 64; boolean oneLine = true; final TextView titleText = new TextView(new Context()), meta = new TextView(new Context());\n"
         + "\n".join([block(page, s) for s in ("    private String behindName(", "    private float lineWide(", "    private float lineEnd(")] + [line(page, "    private boolean lineFits(")]) + "\n String of(Nuvio.Item it) { titleText.setText(it.title); String m = behindName(it); meta.setText(m == null ? \"\" : m); return m; } boolean whole() { return titleText.getPaint().measureText(titleText.getText().toString()) <= 1920 - 256 - V.dp(14) - (float) Math.ceil(meta.getPaint().measureText(meta.getText().toString())); } float end() { return lineEnd(); }\n}\n",
     "Strip": HOME + "class Strip {\n final LinearLayout peopleSec = new LinearLayout(); final View peopleCue = new View(); final ScrollView found = new ScrollView(new Context());\n" + block(search, "    private void peopleBelow() {") + block(search, "    static int rowTo(") + "\n boolean says() { peopleBelow(); return peopleCue.vis == View.VISIBLE; }\n}\n",
-    "Home": HOME + "class Home {\n boolean classicFull, away; int heroToken; String heroLogoUrl; final ImageView heroLogo = new ImageView(); final View heroTitle = new View(); final Context c = new Context(); boolean heroCompact() { return classicFull; } boolean picturesAway() { return away; }\n"
+    "Home": HOME + "class Home {\n boolean classicFull, classicThree, away; int heroToken; String heroLogoUrl; final ImageView heroLogo = new ImageView(); final View heroTitle = new View(); final Context c = new Context(); boolean heroCompact() { return classicFull; } boolean picturesAway() { return away; }\n"
         + "\n".join([block(home, s) for s in ("    private void loadHeroLogo(", "    private void logoAgain() {")] + [line(home, "    private int logoHigh;"), line(home, "    private int shownToken;"), line(home, "    private int heroLogoMax(")]).replace("LogoFit.name(this,", "LogoFit.name(c,").replace("private void loadHeroLogo(", "void loadHeroLogo(")
         + "\n void room() { heroLogo.setMaxHeight(V.dp(heroLogoMax(false))); logoAgain(); } void film(String url) { heroToken++; shown(url); } void shown(String url) { shownToken = heroToken; heroLogo.setImageDrawable(null); heroLogoUrl = null; heroLogo.setMaxHeight(V.dp(heroLogoMax(false))); heroLogo.setVisibility(View.GONE); heroTitle.setVisibility(View.VISIBLE); if (url != null) loadHeroLogo(url); } int high() { return heroLogo.bm == null ? 0 : heroLogo.bm.high; }\n}\n",
     "Probe": HOME + r"""
@@ -244,7 +247,9 @@ public class Probe {
 """,
 }
 FAKE = {
-    "android/content/Context": "public class Context { public Context getApplicationContext() { return this; } }",
+    "android/content/Context": "public class Context { public Context getApplicationContext() { return this; } public Object getContentResolver() { return this; } }",
+    "android/content/SharedPreferences": "public interface SharedPreferences { boolean contains(String k); boolean getBoolean(String k, boolean d); }",
+    "android/provider/Settings": "public class Settings { public static class Global { public static final String ANIMATOR_DURATION_SCALE = \"a\"; public static float getFloat(Object r, String k, float d) { return d; } } }",
     "android/graphics/Bitmap": "public class Bitmap { public final String name; public int high; public Bitmap(String n) { name = n; } }",
     "android/graphics/Canvas": "public class Canvas { public int calls; public void drawRect(Rect r, Paint p) { calls++; } public void save() {} public void restore() {} public void translate(float x, float y) {} }",
     "android/graphics/ColorFilter": "public class ColorFilter {}",

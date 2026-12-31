@@ -833,6 +833,7 @@
 
     <!-- en: Only in Nuvio -->
     <string name="nc_only">Alleen in Nuvio</string>
+
     <!-- en: Add someone else -->
     <string name="nc_someone">Nog iemand toevoegen</string>
 
@@ -954,8 +955,8 @@
     <!-- en: Live TV on Home -->
     <string name="set_livetv_home">Live tv op het startscherm</string>
 
-    <!-- en: Show Live TV in the dock (or the services row in Classic layout). Off, the guide still opens from here -->
-    <string name="set_livetv_home_help">Toont Live tv in het dock (of in de rij met diensten in de klassieke indeling). Staat het uit, dan opent de gids nog steeds vanaf hier</string>
+    <!-- en: Show Live TV in the dock (or between the apps in Classic layout). Off, the guide still opens from here -->
+    <string name="set_livetv_home_help">Toont Live tv in het dock (of tussen de apps in de klassieke indeling). Staat het uit, dan opent de gids nog steeds vanaf hier</string>
 
     <!-- en: dock -->
     <string name="set_livetv_home_words">dock</string>
@@ -1540,26 +1541,37 @@
 
     <!-- en: Change something -->
     <string name="su_change">Iets aanpassen</string>
+
     <!-- en: Add someone else? -->
     <string name="su_someone">Nog iemand toevoegen?</string>
+
     <!-- en: Everyone can have their own profile in Vesper, linked to one in Nuvio. First choose “Add Profile” in Nuvio. -->
     <string name="su_someone_text">Iedereen kan een eigen profiel in Vesper hebben, gekoppeld aan een profiel in Nuvio. Kies eerst “Profiel toevoegen” in Nuvio.</string>
+
     <!-- en: %s has no Nuvio profile yet -->
     <string name="su_none">%s heeft nog geen Nuvio-profiel</string>
+
     <!-- en: First choose “Add Profile” in Nuvio. %s then gets their own Continue watching from there. -->
     <string name="su_none_text">Kies eerst “Profiel toevoegen” in Nuvio. Daarna krijgt %s hier een eigen Verder kijken uit Nuvio.</string>
+
     <!-- en: Not everyone has a Nuvio profile yet -->
     <string name="su_none_all">Nog niet iedereen heeft een Nuvio-profiel</string>
+
     <!-- en: First choose “Add Profile” in Nuvio, for %s. They then get their own Continue watching from there. -->
     <string name="su_none_all_text">Kies eerst “Profiel toevoegen” in Nuvio, voor %s. Daarna krijgen ze hier een eigen Verder kijken uit Nuvio.</string>
+
     <!-- en: has no Nuvio profile yet -->
     <string name="su_none_yet">heeft nog geen Nuvio-profiel</string>
+
     <!-- en: I’ve done that -->
     <string name="su_did">Dat heb ik gedaan</string>
+
     <!-- en: Asking Nuvio… -->
     <string name="su_asking">Kijken in Nuvio…</string>
+
     <!-- en: There’s no new profile in Nuvio yet. -->
     <string name="su_no_new">Er is nog geen nieuw profiel in Nuvio.</string>
+
     <!-- en: Or later, in %s. -->
     <string name="su_later_in">Of later, in %s.</string>
 
@@ -2489,8 +2501,8 @@
     <!-- en: Update v%s is ready. Press OK to download and install it here. Android asks you to confirm the install; your settings stay (or enter 4975548 in Downloader). -->
     <string name="upd_ready">Update v%s staat klaar. Druk op OK om die hier te downloaden en te installeren. Android vraagt je de installatie te bevestigen; je instellingen blijven (of voer 4975548 in bij Downloader).</string>
 
-    <!-- en: Ad-free home for %s. Open source (GPL-3.0). Press OK to check for updates. Film and series data and images come from TMDB: this product uses the TMDB API but is not endorsed or certified by TMDB. -->
-    <string name="about_text">Reclamevrij startscherm voor %s. Open source (GPL-3.0). OK zoekt updates. Gegevens en beelden: TMDB. Dit product gebruikt de TMDB API, maar wordt niet door TMDB onderschreven of gecertificeerd.</string>
+    <!-- en: Ad-free home for %s. Open source (GPL-3.0). Press OK to check for updates. Data from TMDB and JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB. -->
+    <string name="about_text">Reclamevrij startscherm voor %s. Open source (GPL-3.0). OK zoekt updates. Gegevens: TMDB en JustWatch. Dit product gebruikt de TMDB API, maar is niet door TMDB onderschreven of gecertificeerd.</string>
 
     <!-- en: Update is already downloading… -->
     <string name="upd_already">De update wordt al gedownload…</string>
@@ -3115,6 +3127,15 @@
     <!-- en: At the top -->
     <string name="hm_pill_title">Bovenaan</string>
 
+    <!-- en: Pause -->
+    <string name="hm_song_pause">Pauzeren</string>
+
+    <!-- en: Play -->
+    <string name="hm_song_play">Afspelen</string>
+
+    <!-- en: Next song -->
+    <string name="hm_song_next">Volgend nummer</string>
+
     <!-- en: Clock & weather in Settings -->
     <string name="hm_pill_settings">Klok en weer in Instellingen</string>
 
@@ -3189,9 +3210,6 @@
 
     <!-- en: Show all hidden services (%d) -->
     <string name="hm_svc_show_hidden">Alle verborgen diensten tonen (%d)</string>
-
-    <!-- en: Live -->
-    <string name="hm_live">Live</string>
 
     <!-- en: TV Guide -->
     <string name="hm_tv_guide">Tv-gids</string>
@@ -4923,13 +4941,6 @@
     <!-- en: Updated to %s -->
     <string name="wn_updated">Bijgewerkt naar %s</string>
 
-    <!-- en one: %d new thing. -->
-    <!-- en other: %d new things, shown one by one. -->
-    <plurals name="wn_things">
-        <item quantity="one">%d nieuw ding.</item>
-        <item quantity="other">%d nieuwe dingen, één voor één getoond.</item>
-    </plurals>
-
     <!-- en: See what’s new -->
     <string name="wn_see">Bekijk wat nieuw is</string>
 
@@ -4945,20 +4956,14 @@
     <!-- en: Ambient -->
     <string name="wn_ambient">Ambient</string>
 
-    <!-- en: Vesper works with Nuvio, Stremio, Jellyfin, Simkl and MDBList. Connect yours in Settings › Setup. -->
-    <string name="wn_apps">Vesper werkt met Nuvio, Stremio, Jellyfin, Simkl en MDBList. Koppel ze via Instellingen › Aan de slag.</string>
+    <!-- en: Hold OK on a film and choose “Another picture”. Left and Right show the others, OK keeps one. It needs a TMDB key. -->
+    <string name="wn_picture">Houd OK ingedrukt op een film en kies “Andere afbeelding”. Links en Rechts tonen de andere, OK bewaart er een. Vereist een TMDB-sleutel.</string>
 
-    <!-- en: Link each Nuvio profile to a profile in Vesper. Continue watching and the Watchlist can then be the same in both. -->
-    <string name="wn_link">Koppel elk Nuvio-profiel aan een profiel in Vesper. Verder kijken en de Kijklijst kunnen dan in beide dezelfde zijn.</string>
+    <!-- en: Folders with twelve films or more and no background of their own show their posters. The first time takes a few seconds. -->
+    <string name="wn_folders">Mappen met twaalf films of meer en zonder eigen achtergrond tonen nu hun posters. De eerste keer duurt dat een paar seconden.</string>
 
-    <!-- en: It holds 300 titles now. The newest 40 are on Home. With more than that, “See all” in the row opens them all. -->
-    <string name="wn_saved">Er passen nu 300 titels in. De nieuwste 40 staan op het startscherm. Zijn het er meer, dan opent “Alles bekijken” in de rij ze allemaal.</string>
-
-    <!-- en: A picture went by too soon? Left goes back, Right goes on. The TV’s own screensaver still ends with any button. -->
-    <string name="wn_look">Beeld te snel voorbij? Met Links ga je terug, met Rechts verder. De screensaver van de tv zelf stopt nog steeds bij elke knop.</string>
-
-    <!-- en: Hid a title by mistake? Press Back within about four seconds, before any other button, and it’s there again. -->
-    <string name="wn_undo">Per ongeluk een titel verborgen? Druk binnen zo’n vier seconden op Terug, vóór een andere knop, en hij staat er weer.</string>
+    <!-- en: Ambient can go dark after an hour or at night. Only a small clock stays. Turn it on in Settings › Home & ambient. -->
+    <string name="wn_rest">Ambient kan na een uur of \'s nachts donker worden, met alleen een kleine klok. Zet het aan via Instellingen › Startscherm en Ambient.</string>
 
     <!-- en: OK to open -->
     <string name="aa_ok_open">OK om te openen</string>
@@ -5278,4 +5283,37 @@
 
     <!-- en: Weather service unreachable -->
     <string name="wx_service_down">Weerdienst niet bereikbaar</string>
+
+    <!-- en: Another picture -->
+    <string name="op_another">Andere afbeelding</string>
+
+    <!-- en: No other pictures found -->
+    <string name="op_none">Geen andere afbeeldingen gevonden</string>
+
+    <!-- en: Automatic -->
+    <string name="op_automatic">Automatisch</string>
+
+    <!-- en: keep -->
+    <string name="op_keep">bewaren</string>
+
+    <!-- en: Back -->
+    <string name="op_back">Terug</string>
+
+    <!-- en: as it was -->
+    <string name="op_as_it_was">zoals het was</string>
+
+    <!-- en: Rest -->
+    <string name="set_layout_ambient_rest">Rust</string>
+
+    <!-- en: Only a small clock on black. At night: from 23:00 to 6:00. A TV that isn\'t OLED still gives some light -->
+    <string name="set_layout_ambient_rest_help">Alleen een kleine klok op zwart. \'s Nachts: van 23:00 tot 6:00. Een tv zonder OLED geeft nog wat licht</string>
+
+    <!-- en: black dark night clock oled burn-in screensaver -->
+    <string name="set_layout_ambient_rest_words">zwart donker nacht klok oled inbranden screensaver</string>
+
+    <!-- en: After an hour -->
+    <string name="rest_hour">Na een uur</string>
+
+    <!-- en: At night -->
+    <string name="rest_night">\'s Nachts</string>
 </resources>

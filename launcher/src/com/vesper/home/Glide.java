@@ -66,6 +66,17 @@ final class Glide {
         return left >= from - slack && (right <= to + slack || left <= from + slack);
     }
 
+    /**
+     * And where a row then comes to rest (1.10.1, GitHub #29): {@code x}, or a little further, with the first card that's
+     * whole there on the left margin. {@code lefts}: where the row stands with each card on it. Cards of one width come out
+     * right by themselves; an app is as wide as its name, so at the end of its row the first one was cut off, and away.
+     * Past the last one (it's wider than there's room): {@code x}.
+     */
+    static int stand(int[] lefts, int x, int slack) {
+        for (int left : lefts) if (left >= x - slack) return Math.max(x, left);
+        return x;
+    }
+
     /** Frames an Up/Down from a shelf card waits at most for its rows' layout; then it goes with what's there. */
     static final int LAYOUT_WAITS = 3;
 

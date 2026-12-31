@@ -330,11 +330,16 @@ final class Stremio {
 
     /** One page of a catalog's items (its "metas"), as the add-on sent them. */
     static JSONArray catalogPage(String base, Catalog c, String genre, int skip) throws Failure {
+        JSONArray a = pageOrNone(base, c, genre, skip, 0);
+        return a == null ? new JSONArray() : a;
+    }
+
+    /** That page as it came: null for an answer without a list in it, like an error with a normal status (1.10.1). {@code wait}: see {@link #fetch}. */
+    static JSONArray pageOrNone(String base, Catalog c, String genre, int skip, int wait) throws Failure {
         String url = resourceUrl(base, "catalog", c.type, c.id, "genre", genre, "skip", skip > 0 ? String.valueOf(skip) : null);
         try {
             // without the items' episode lists ("videos"): nothing here uses them (a channel's schedule comes from its meta)
-            JSONArray a = new JSONObject(fetch(url, MAX_CATALOG, "videos", MAX_CATALOG_READ)).optJSONArray("metas");
-            return a == null ? new JSONArray() : a;
+            return new JSONObject(fetch(url, MAX_CATALOG, "videos", MAX_CATALOG_READ, wait)).optJSONArray("metas");
         } catch (Failure f) {
             throw f;
         } catch (Throwable e) { // also a list too big for memory, or nested too deep to read
@@ -518,6 +523,11 @@ final class Stremio {
      * up to {@code maxRead} is read, and what's kept counts against {@code maxBytes}. See {@link Trim}.
      */
     static String fetch(String url, long maxBytes, String dropKey, long maxRead) throws Failure {
+        return fetch(url, maxBytes, dropKey, maxRead, 0);
+    }
+
+    /** {@code wait}: how many ms a silent server gets at most, 0 for as long as usual (1.10.1). */
+    private static String fetch(String url, long maxBytes, String dropKey, long maxRead, int wait) throws Failure {
         HttpURLConnection con = null;
         try {
             String at = url;
@@ -526,8 +536,8 @@ final class Stremio {
             // (and an old http:// link someone pastes) rely on.
             for (int hop = 0; ; hop++) {
                 con = (HttpURLConnection) new URL(at).openConnection();
-                con.setConnectTimeout(8000);
-                con.setReadTimeout(15000);
+                con.setConnectTimeout(wait > 0 ? wait : 8000);
+                con.setReadTimeout(wait > 0 ? wait : 15000);
                 con.setInstanceFollowRedirects(false);
                 con.setRequestProperty("User-Agent", UA);
                 con.setRequestProperty("Accept", "application/json");

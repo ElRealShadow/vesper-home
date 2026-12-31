@@ -98,16 +98,6 @@ final class Ambient {
         return photos > 0 ? PHOTOS : NONE;
     }
 
-    /** How wide a full-screen picture is asked for, by the TV's memory in bytes: Home's own rule (initWallWidth). */
-    static int wallWidth(long totalMem) {
-        return totalMem >= (2L << 30) ? 1920 : 1280;
-    }
-
-    /** TMDB's size name for a full-screen picture of that width (HomeActivity.tmdbWallSize). */
-    static String tmdbSize(int wallWidth) {
-        return wallWidth >= 1920 ? "original" : "w1280";
-    }
-
     /** Minutes between pictures; long enough to look at one, short enough that nothing rests on the panel. */
     static final long ART_MS = 60_000L;
     /** A first picture that didn't come is asked for again this soon, this many times, before the minute's rhythm. */

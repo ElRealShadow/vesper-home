@@ -301,6 +301,7 @@ final class Folders {
 
     static void remove(Context c) {
         synchronized (LOCK) { U.prefs(c).edit().remove(P_FILE).apply(); }
+        Collage.removeAll(c); // 1.10.1
     }
 
     static String write(Kept set) {

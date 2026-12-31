@@ -18,10 +18,12 @@ fi
 JAR="$SDK/platforms/android-30/android.jar"
 [ -f "$JAR" ] || JAR="$(ls -d "$SDK"/platforms/android-3*/android.jar | sort -V | tail -1)"
 rm -rf launcher/build/test-classes && mkdir -p launcher/build/test-classes
-javac -nowarn -encoding UTF-8 -cp "launcher/build/classes:$JAR" -d launcher/build/test-classes launcher/tests/RefreshRegression.java launcher/tests/FinishingChecks.java launcher/tests/TenChecks.java
+javac -nowarn -encoding UTF-8 -cp "launcher/build/classes:$JAR" -d launcher/build/test-classes launcher/tests/RefreshRegression.java launcher/tests/FinishingChecks.java launcher/tests/TenChecks.java launcher/tests/SharperChecks.java launcher/tests/MoreChecks.java
 java -Dfile.encoding=UTF-8 -cp "launcher/build/test-classes:launcher/build/classes:$JAR" com.vesper.home.RefreshRegression
 java -Dfile.encoding=UTF-8 -cp "launcher/build/test-classes:launcher/build/classes:$JAR" com.vesper.home.FinishingChecks
 java -Dfile.encoding=UTF-8 -cp "launcher/build/test-classes:launcher/build/classes:$JAR" com.vesper.home.TenChecks
+java -Dfile.encoding=UTF-8 -cp "launcher/build/test-classes:launcher/build/classes:$JAR" com.vesper.home.SharperChecks
+java -Dfile.encoding=UTF-8 -cp "launcher/build/test-classes:launcher/build/classes:$JAR" com.vesper.home.MoreChecks
 python3 launcher/tests/settings_navigation_probe.py
 python3 launcher/tests/sleep_timer_probe.py
 python3 launcher/tests/title_ids_probe.py
@@ -51,3 +53,6 @@ python3 launcher/tests/phone_sign_in_probe.py
 python3 launcher/tests/setup_probe.py
 python3 launcher/tests/finishing_probe.py
 python3 launcher/tests/home_helper_probe.py
+python3 launcher/tests/sharper_probe.py
+python3 launcher/tests/ambient_probe.py
+python3 launcher/tests/collage_probe.py

@@ -368,7 +368,7 @@ LIST = r"""    // --------------------------------------------------------------
 
 """
 main = swap(main, ("work = new File(a[0]);", 'System.setProperty("sun.net.http.retryPost", "false"); work = new File(a[0]);'),  # this Java sends it twice by itself, a TV doesn't
-            ("titles(); rule(); history(); asking(); passes(); turns(); people(); opening();", "titles(); both(); numbers(); finished(); offline(); many(); changing(); ends(); switching(); names(); meanwhile(); big();"),
+            ("titles(); rule(); history(); seasons(); seen(); asking(); passes(); turns(); people(); opening();", "titles(); both(); numbers(); finished(); offline(); many(); changing(); ends(); switching(); names(); meanwhile(); big();"),
             ("Nuvio Connect, against a pretend Nuvio and a pretend TMDB", "One Watchlist with Nuvio, against a pretend Nuvio and a pretend TMDB"),
             ('? "S%1$s E%2$s" : "text"', '? "S%1$s E%2$s" : id == R.string.nc_one_stays ? "stays" : id == R.string.nc_one_again ? "again" : "text"'))
 rest = swap(rest, ('"SignIn.java"):', '"SignIn.java", "OneList.java", "Watchlist.java"):'), ('        (copy / f).write_text(text, encoding="utf-8")', '        text = text.replace("static final int MAX = 300;", "static int MAX = 40;"); text = text.replace("static void savedChanged() {", "static int saw; static void savedChanged() { saw++;")\n        (copy / f).write_text(text, encoding="utf-8")'))

@@ -81,6 +81,8 @@ Polish declines the names: *Vespera* (genitive), *Vesperowi*, *Vesperem*. Other 
 | collection (Nuvio's) | collectie | collection | Sammlung | raccolta | colección | coleção | kolekcja |
 | folder (in a collection) | map | dossier | Ordner | cartella | carpeta | pasta | folder |
 | Connections (Settings page, 1.10) | Koppelingen | Connexions | Verbindungen | Collegamenti | Conexiones | Conexões | Połączenia |
+| Another picture (hold OK on a film) | Andere afbeelding | Autre image | Anderes Bild | Altra immagine | Otra imagen | Outra imagem | Inny obraz |
+| Rest (Ambient goes dark) | Rust | Repos | Ruhe | Riposo | Reposo | Repouso | Spoczynek |
 | Connected / Disconnect (Nuvio Connect) | Gekoppeld / Ontkoppelen | Connecté / Déconnecter | Verbunden / Trennen | Collegato / Scollega | Conectado / Desconectar | Conectado / Desconectar | Połączono / Odłącz |
 | One Watchlist with Nuvio | Eén Kijklijst met Nuvio | Une seule liste avec Nuvio | Eine Merkliste mit Nuvio | Un'unica lista con Nuvio | Una sola lista con Nuvio | Uma só lista com o Nuvio | Jedna lista z Nuvio |
 | Not linked (a person without a profile in Nuvio) | Niet gekoppeld | Non associé | Nicht verknüpft | Non associato | Sin vincular | Não vinculado | Niepowiązany |

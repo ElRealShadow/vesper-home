@@ -203,11 +203,14 @@ public class Probe {
         tmdb.put("movie/" + n, "{\"id\":" + n + ",\"title\":\"" + title + "\",\"overview\":\"o\",\"backdrop_path\":\"/b" + n + ".jpg\",\"poster_path\":\"/p" + n + ".jpg\",\"release_date\":\"2020-01-01\",\"genres\":[{\"id\":28}],\"external_ids\":{\"imdb_id\":" + (imdb == null ? "null" : "\"" + imdb + "\"") + "}}");
         if (imdb != null) tmdb.put("find/" + imdb, "{\"movie_results\":[{\"id\":" + n + "}],\"tv_results\":[]}");
     }
+    /** "100:2" and "100:last": the day that season began, or the last episode came out. */
+    static final Map<String, String> days = new HashMap<>();
+    static String daysAgo(int n) { return java.time.LocalDate.now().minusDays(n).toString(); }
     /** {@code seasons}: "0:3 1:10 2:8", the last episode that aired: "2:5". */
     static void show(int n, String imdb, String title, String seasons, String last, String next, int genre) {
         List<String> l = new ArrayList<>();
-        for (String s : seasons.split(" ")) l.add("{\"season_number\":" + s.split(":")[0] + ",\"episode_count\":" + s.split(":")[1] + "}");
-        tmdb.put("tv/" + n, "{\"id\":" + n + ",\"name\":\"" + title + "\",\"overview\":\"o\",\"backdrop_path\":\"/b" + n + ".jpg\",\"poster_path\":null,\"first_air_date\":\"2020-01-01\",\"genres\":[{\"id\":" + genre + "}],\"seasons\":[" + String.join(",", l) + "],\"last_episode_to_air\":" + aired(last) + ",\"next_episode_to_air\":" + aired(next) + ",\"external_ids\":{\"imdb_id\":\"" + imdb + "\"}}");
+        for (String s : seasons.split(" ")) l.add("{\"season_number\":" + s.split(":")[0] + ",\"episode_count\":" + s.split(":")[1] + (days.containsKey(n + ":" + s.split(":")[0]) ? ",\"air_date\":\"" + days.get(n + ":" + s.split(":")[0]) + "\"" : "") + "}");
+        tmdb.put("tv/" + n, "{\"id\":" + n + ",\"name\":\"" + title + "\",\"overview\":\"o\",\"backdrop_path\":\"/b" + n + ".jpg\",\"poster_path\":null,\"first_air_date\":\"2020-01-01\",\"genres\":[{\"id\":" + genre + "}],\"seasons\":[" + String.join(",", l) + "],\"last_episode_to_air\":" + aired(last).replace("}", days.containsKey(n + ":last") ? ",\"air_date\":\"" + days.get(n + ":last") + "\"}" : "}") + ",\"next_episode_to_air\":" + aired(next) + ",\"external_ids\":{\"imdb_id\":\"" + imdb + "\"}}");
         tmdb.put("find/" + imdb, "{\"movie_results\":[],\"tv_results\":[{\"id\":" + n + "}]}");
     }
     static String aired(String s) { return s == null ? "null" : "{\"season_number\":" + s.split(":")[0] + ",\"episode_number\":" + s.split(":")[1] + "}"; }
@@ -265,8 +268,11 @@ public class Probe {
         for (String s : who.split(" ")) m.put(ids.get(s.split("=", -1)[0]), s.split("=")[1]);
         truth(NuvioConnect.start(c, p), "kept"); NuvioConnect.connect(c, p, m, all);
         final int[] said = {9, 0}; NuvioConnect.lookAll(c, w -> { said[0] = w; said[1]++; }); settle();
+        for (String who1 : m.keySet()) longAgo(who1, NOW); // what's longer ago is asked for at the second look: apart, in longer()
         truth(said[0] != 9, "it says when it's done"); eq(m.containsKey(Profiles.activeId(c)) ? 2 : 1, said[1], "and before that, when whoever is on has theirs");
     }
+    /** As if everything longer ago was read {@code at} that moment, and there was nothing. */
+    static void longAgo(String person, long at) { NuvioConnect.prefs(c).edit().putString("old:" + person, new NuvioConnect.Read(0, 0, at, new ArrayList<>()).text()).apply(); }
     /** Signed in again: as Settings does it. */
     static boolean again() throws Exception { NuvioAccount.Pass p = signIn(); return NuvioConnect.same(c, p) && NuvioConnect.back(c, p); }
     static void settle() throws Exception { for (int i = 0; i < 3; i++) soon(() -> null); while (!main.isEmpty()) main.remove(0).run(); }
@@ -409,6 +415,8 @@ public class Probe {
         eq(NuvioConnect.CHANGED, look(), "it aired, though Nuvio has nothing new"); eq("Weekly S1 E4", row(), "there");
     }
 
+    /** What the TV kept of TMDB is gone. */
+    static void uncached() { File[] l = new File(dir("cache"), "img").listFiles(); if (l != null) for (File x : l) x.delete(); }
     static final String[] IDEAS = {"Alex", "Sam", "Noor"};
     static void ideas() { for (String who : IDEAS) { Profiles.profilePrefs(c, ids.get(who)).edit().putString(U.P_FY_CACHE, who).apply(); if (ids.get(who).equals(Profiles.activeId(c))) U.prefs(c).edit().putString(U.P_FY_CACHE, who).apply(); } }
     /** Whose For you is still there, and with a star the one on Home now. */
@@ -438,6 +446,71 @@ public class Probe {
         for (int linked = 1; linked >= 0; linked--) { home("Alex Sam"); if (linked == 1) connect("Alex=n-alex Sam=n-sam"); see("Sam"); Profiles.delete(c, ids.get("Alex")); U.prefs(c).edit().putString(U.P_FY_CACHE, "Because").apply(); t = NuvioConnect.turn(); truth(Profiles.turnOff(c), "off"); eq(linked == 0, U.prefs(c).contains(U.P_FY_CACHE), linked == 1 ? "it was made of Sam's list" : "never connected: nothing changes"); eq(linked == 1, t != NuvioConnect.turn(), "nor does Home read again"); }
         // the first look with the clock of the TV far ahead: too little was asked, and Nuvio says nothing changed
         home("Alex"); watch(1, "tt1", 0, 0, 0.5, MIN); connect("Alex=n-alex"); SharedPreferences f = c.getSharedPreferences("nuvio_connect", 0); String had = f.getString("read:p1", ""), first = had.split("\n")[0]; f.edit().putString("read:p1", first.substring(0, first.lastIndexOf('|') + 1) + (NOW + 40 * DAY)).remove("row:p1").apply(); eq("", row(), "nothing in it"); eq(NuvioConnect.CHANGED, look(), "the clock is right again: asked again"); eq("Film One", row(), "and there it is"); asked.clear(); eq(NuvioConnect.SAME, look(), "after that as always"); eq(0, count("sync_pull_watch"), "no lists");
+    }
+    static String show(Nuvio.Item it) { return it.watchNextType + " " + (it.news == 0 ? "-" : (NOW - it.news) / DAY) + " " + (NOW - it.engaged + MIN) / DAY; }
+    /** A season that came out after you finished the last one (1.10.1): back in the row, also from longer ago than the row goes. */
+    static void seasons() throws Exception {
+        days.put("200:3", daysAgo(10)); days.put("200:last", daysAgo(3)); show(200, "tt200", "Back", "1:10 2:8 3:8", "3:2", "3:3", 18);
+        days.put("201:3", daysAgo(70)); show(201, "tt201", "Long back", "1:10 2:8 3:8", "3:8", null, 18);
+        days.put("202:last", daysAgo(1)); show(202, "tt202", "Weekly", "1:10", "1:5", "1:6", 18);
+        show(206, "tt206", "After the break", "1:20", "1:11", "1:12", 18); days.put("206:last", daysAgo(2)); show(206, "tt206", "After the break", "1:20", "1:11", "1:12", 18);
+        tmdb.put("tv/206/season/1", "{\"episodes\":[{\"episode_number\":8,\"air_date\":\"" + daysAgo(120) + "\"},{\"episode_number\":9,\"air_date\":\"" + daysAgo(16) + "\"},{\"episode_number\":10,\"air_date\":null}]}");
+        days.put("203:2", daysAgo(4)); show(203, "tt203", "Halfway", "1:10 2:8", "2:2", "2:3", 18);
+        days.put("204:2", daysAgo(-9)); show(204, "tt204", "Soon", "1:10 2:8", "1:10", "2:1", 18);
+        days.put("205:2", daysAgo(5)); show(205, "tt205", "Behind", "1:10 2:8", "2:2", "2:3", 18);
+        home("Alex Sam"); String me = ids.get("Alex"); SharedPreferences f = c.getSharedPreferences("nuvio_connect", 0);
+        watch(1, "tt1", 0, 0, 0.5, 5 * DAY); watch(1, "tt2", 0, 0, 0.5, 20 * DAY);
+        finish(1, "tt200", 2, 8, 300 * DAY); finish(1, "tt201", 2, 8, 300 * DAY); finish(1, "tt204", 1, 10, 200 * DAY); finish(1, "tt205", 1, 4, 200 * DAY); finish(1, "tt50", 0, 0, 400 * DAY);
+        finish(1, "tt202", 1, 4, 8 * DAY); watch(1, "tt203", 2, 1, 0.4, 2 * DAY); finish(1, "tt203", 1, 10, 100 * DAY);
+        connect("Alex=n-alex Sam=n-sam"); see("Alex"); f.edit().remove("old:" + me).apply(); asked.clear();
+        eq("Weekly S1 E5, Halfway S2 E1, Film One, Film Two", row(), "the first look: the row as always, and the weekly one is new");
+        eq(NuvioConnect.CHANGED, look(), "the next one reads what's longer ago"); eq(1, count("sync_pull_watched_items"), "once for both"); truth(asked.toString().contains("\"p_page\":1"), "from the start");
+        eq("Weekly S1 E5, Halfway S2 E1, Film One, Back S3 E1, Film Two", row(), "the new season is in, at the day it came out; one of two months ago isn't, nor one still to come, nor one you're far behind in");
+        eq("2 10 300", show(item("Back")).replace("9 300", "10 300"), "new episode, its day, and when you watched it stays as it was"); eq(Nuvio.Resume.NEW + " 1 8", show(item("Weekly")).replace(" 0 8", " 1 8"), "the weekly one too"); eq(Nuvio.Resume.CONTINUE + " - 2", show(item("Halfway")), "what you stopped halfway is just that");
+        LastLists.State kept0 = new LastLists.State(); kept0.kept.put("p1", new ArrayList<>(Arrays.asList(item("Back")))); eq(item("Back").news, LastLists.parse(null, LastLists.format(kept0)).kept("p1").get(0).news, "its day is written down"); truth(item("Back").news > 0, "and there is one");
+        asked.clear(); int t0 = tmdbAsked; eq(NuvioConnect.SAME, look(), "nothing new"); eq(0, count("sync_pull_watch"), "no lists again"); eq(t0, tmdbAsked, "and each series once a day");
+        restart(); tmdbDown = true; eq("Weekly S1 E5, Halfway S2 E1, Film One, Back S3 E1, Film Two", row(), "after a restart without internet: as it was"); eq(Nuvio.Resume.NEW + " 10 300", show(item("Back")).replace(" 9 300", " 10 300"), "with its label and its day"); tmdbDown = false;
+        eq("", see("Sam"), "Sam didn't watch it"); eq("Weekly S1 E5, Halfway S2 E1, Film One, Back S3 E1, Film Two", see("Alex"), "Alex's is theirs");
+        // you watch it: from then on it's an ordinary one
+        watch(1, "tt200", 3, 1, 1, 0); eq(NuvioConnect.CHANGED, look(), "watched"); eq("Back S3 E2, Weekly S1 E5, Halfway S2 E1, Film One, Film Two", row(), "the next one, first"); eq(Nuvio.Resume.NEXT + " - 0", show(item("Back")), "no news");
+        // a week later what's longer ago is read again, also when nothing else changed
+        longAgo(me, NOW - 8 * DAY); asked.clear(); look(); eq(1, count("sync_pull_watched_items"), "a week on"); asked.clear(); look(); eq(0, count("sync_pull_watched_items"), "and then not");
+        // your account goes, and so does all of it
+        truth(file().contains("old:") && file().contains("news:"), "kept while you're connected"); people.put("n-alex", "1|Alex|pin"); look(); truth(!f.contains("old:" + me) && !f.contains("news:" + me), "a PIN in Nuvio: nothing left of it"); people.put("n-alex", "1|Alex"); connect("Alex=n-alex Sam=n-sam"); look(); NuvioConnect.disconnect(c); truth(!file().contains("old:") && !file().contains("news:"), "nor after disconnecting");
+        // weekly again after a break: the one you're at came out in between, and stays news when the next one has come too
+        home("Alex"); finish(1, "tt206", 1, 8, 100 * DAY); connect("Alex=n-alex"); c.getSharedPreferences("nuvio_connect", 0).edit().remove("old:p1").apply(); look(); eq("After the break S1 E9", row(), "nine is new, though eleven is out"); eq(Nuvio.Resume.NEW + " 16 100", show(item("After the break")), "at its own day");
+        home("Alex"); finish(1, "tt206", 1, 7, 100 * DAY); connect("Alex=n-alex"); c.getSharedPreferences("nuvio_connect", 0).edit().remove("old:p1").apply(); look(); eq("", row(), "one behind: that one came out long ago"); home("Alex"); finish(1, "tt206", 1, 9, 100 * DAY); connect("Alex=n-alex"); c.getSharedPreferences("nuvio_connect", 0).edit().remove("old:p1").apply(); look(); eq("", row(), "a day nobody knows");
+        // a day on, and TMDB doesn't answer: as it was; and when only the season's own list doesn't
+        home("Alex"); finish(1, "tt206", 1, 8, 100 * DAY); connect("Alex=n-alex"); f = c.getSharedPreferences("nuvio_connect", 0); f.edit().remove("old:p1").apply(); look(); String kept = f.getString("news:p1", ""); truth(NOW - Long.parseLong(kept.replaceAll(".*\\|", "")) < MIN, "an answer is good for a day");
+        for (int i = 0; i < 2; i++) { f.edit().putString("news:p1", kept.substring(0, kept.lastIndexOf('|') + 1) + (NOW - 2 * DAY)).apply(); uncached(); String list = i == 0 ? null : tmdb.remove("tv/206/season/1"); tmdbDown = i == 0;
+            look(); tmdbDown = false; if (list != null) tmdb.put("tv/206/season/1", list); truth(!f.getString("news:p1", "").endsWith("|" + (NOW - 2 * DAY)), "asked again"); eq("After the break S1 E9", row(), "no answer: as it was"); }
+        // a special that aired last says nothing about the next one, nor does its season's first day
+        days.put("207:last", daysAgo(2)); show(207, "tt207", "Specials", "0:5 1:20", "0:5", "1:10", 18); days.put("208:1", daysAgo(4)); show(208, "tt208", "First day", "1:10", "1:3", "1:4", 18);
+        home("Alex"); finish(1, "tt207", 1, 8, 100 * DAY); finish(1, "tt208", 1, 1, 100 * DAY); connect("Alex=n-alex"); f = c.getSharedPreferences("nuvio_connect", 0); f.edit().remove("old:p1").apply(); look(); truth(f.contains("old:p1"), "what is longer ago is in"); eq("", row(), "neither is news");
+        // suggestions: a film and a series can have the same number, and one without a number stays
+        tmdb.put("movie/1/external_ids", "{\"imdb_id\":\"tt1\"}"); tmdb.put("movie/2/external_ids", "{\"imdb_id\":\"tt2\"}"); tmdb.put("movie/3/external_ids", "{\"imdb_id\":null}"); tmdb.put("tv/200/external_ids", "{\"imdb_id\":\"tt200\"}");
+        java.util.Set<String> seen = new java.util.HashSet<>(Arrays.asList("series|tmdb:3", "movie|tt1", "series|tt200")); List<Nuvio.Item> some = new ArrayList<>(); for (int i = 1; i <= 3; i++) some.add(Streaming.accountTitle(c, "tmdb:" + i, false, true).item); some.add(Streaming.accountTitle(c, "tt200", true, true).item);
+        List<Nuvio.Item> left = new ArrayList<>(); List<Nuvio.Item> unsure = new ArrayList<>(); left.addAll(ForYou.unseen(c, some, seen, 9, unsure)); eq(0, unsure.size(), "each had its answer"); String l = ""; for (Nuvio.Item x : left) l += x.title + " "; eq("Film Two Film Three ", l, "the one you saw and the series you started go");
+        uncached(); tmdbDown = true; eq(2, ForYou.unseen(c, some.subList(0, 3), seen, 2, unsure).size(), "no answer: only to fill what's left"); eq(2, unsure.size(), "it's known that nobody knows, and the rest isn't asked for"); tmdbDown = false;
+        // many of them: a few at each look
+        home("Alex"); for (int i = 0; i < 10; i++) { days.put((210 + i) + ":2", daysAgo(3 + i)); show(210 + i, "tt" + (210 + i), "Old " + i, "1:3 2:8", "2:1", "2:2", 18); finish(1, "tt" + (210 + i), 1, 3, (100 + i) * DAY); }
+        connect("Alex=n-alex"); f = c.getSharedPreferences("nuvio_connect", 0); f.edit().remove("old:p1").apply(); eq("", row(), "nothing yet"); look(); eq(NuvioConnect.A_LOOK, row().split(", ").length, "six at a look"); eq(NuvioConnect.CHANGED, look(), "the rest with the next, though Nuvio has nothing new"); eq("Old 0 S2 E1, Old 1 S2 E1, Old 2 S2 E1, Old 3 S2 E1, Old 4 S2 E1, Old 5 S2 E1, Old 6 S2 E1, Old 7 S2 E1, Old 8 S2 E1, Old 9 S2 E1", row(), "the newest season first");
+        // taken out of the row, it stays out
+        Map<String, Long> h = new LinkedHashMap<>(); Nuvio.Item gone = item("Old 3"); h.put(HomeActivity.cwHideKey(gone), gone.engaged); U.prefs(c).edit().putString(U.P_CW_HIDDEN, HomeActivity.formatHiddenCw(h)).apply(); truth(!row().contains("Old 3"), "hidden: it stays that way");
+    }
+    /** What you've seen isn't suggested again, as far as your account says (1.10.1). */
+    static void seen() throws Exception {
+        home("Alex Sam"); watch(1, "tt1", 0, 0, 0.5, MIN); finish(1, "tt50", 0, 0, 10 * DAY); finish(1, "tmdb:51", 0, 0, 20 * DAY); watch(1, "tt53", 0, 0, 0.5, 30 * DAY); finish(1, "tt54", 1, 1, 40 * DAY); connect("Alex=n-alex Sam=n-sam"); String alex = see("Alex").isEmpty() ? "" : ids.get("Alex");
+        eq("[movie|tmdb:51, movie|tt50, series|tt54]", "" + NuvioConnect.seen(c, alex), "finished films and every series"); eq("[]", "" + NuvioConnect.seen(c, ids.get("Sam")), "nobody else's");
+        StringBuilder more = new StringBuilder(); for (int i = 50; i < 62; i++) { more.append(i > 50 ? "," : "").append("{\"id\":" + i + ",\"title\":\"Like " + i + "\",\"backdrop_path\":\"/b.jpg\",\"release_date\":\"2020-01-01\",\"vote_average\":7.5,\"vote_count\":900,\"media_type\":\"movie\"}"); tmdb.put("movie/" + i + "/external_ids", "{\"imdb_id\":\"tt" + i + "\"}"); }
+        tmdb.put("movie/1/recommendations", "{\"results\":[" + more + "]}"); row(); List<Nuvio.Item> had = new ArrayList<>(last.continueWatching); int rev = Profiles.revision(c), then = last.turn;
+        String got = ""; for (Nuvio.Item it : ForYou.build(c, had, null, rev, alex, then).items) got += it.tmdbId + " "; TreeSet<String> all = new TreeSet<>(Arrays.asList(got.trim().split(" "))); eq("[52, 53, 54, 55, 56, 57, 58, 59, 60, 61]", "" + all, "without what you finished; one you stopped halfway and a film with a series' number stay");
+        int t0 = tmdbAsked; eq(10, ForYou.build(c, had, null, rev, alex, then).items.size(), "again"); eq(t0, tmdbAsked, "from what was kept");
+        finish(1, "tt60", 0, 0, 0); look(); row(); got = ""; for (Nuvio.Item it : ForYou.build(c, had, null, rev, alex, last.turn).items) got += it.tmdbId + " "; truth(!got.contains("60") && got.contains("61"), "one you just finished goes: " + got);
+        // on screen on five days, two weeks apart, and never opened
+        long today = ForYou.currentDayIndex(); Map<String, long[]> passed = new LinkedHashMap<>(); passed.put("movie:61", new long[] {today - 15, today - 1, 5}); passed.put("movie:59", new long[] {today - 15, today - 1, 4}); U.prefs(c).edit().putString(U.P_FY_SHOWN, ForYou.Passed.text(passed, today)).remove(U.P_FY_CACHE).apply();
+        got = ""; for (Nuvio.Item it : ForYou.build(c, had, null, rev, alex, last.turn).items) got += it.tmdbId + " "; truth(!got.contains("61") && got.contains("59"), "it rests, one of four days doesn't: " + got);
+        NuvioConnect.disconnect(c); eq("[]", "" + NuvioConnect.seen(c, alex), "disconnected: nothing is known");
     }
     static void passes() throws Exception {
         home("");
@@ -537,7 +610,17 @@ public class Probe {
         U.prefs(c).edit().putString(U.P_PLAYER_PKG, OTHER).apply(); c.pm.has.add(OTHER); Streaming.open(c, item("Film One")); eq(NUVIO, c.opened.get(c.opened.size() - 1).getComponent().getPackageName(), "also with another app as your player: your place is in Nuvio"); U.prefs(c).edit().remove(U.P_PLAYER_PKG).apply();
         // a Nuvio app that only goes by IMDb numbers: a film it can't have opens the way it always did
         String ke = "com.nuvio.tv.ke"; c.pm.has.remove(NUVIO); c.pm.has.add(ke); U.clearNuvioCache(); Nuvio.open(c, item("Film One")); i = c.opened.get(c.opened.size() - 1); eq(ke + " tt1", i.getComponent().getPackageName() + " " + i.extras.get("contentId"), "one it can have: its streams");
-        int had = c.opened.size(); Nuvio.open(c, item("Film Three")); for (Intent o : c.opened.subList(had, c.opened.size())) eq(null, o.extras.get("contentId"), "one it can't: not by a number it doesn't know"); c.pm.has.remove(ke); c.pm.has.add(NUVIO); U.clearNuvioCache();
+        int had = c.opened.size(); Nuvio.open(c, item("Film Three")); for (Intent o : c.opened.subList(had, c.opened.size())) eq(null, o.extras.get("contentId"), "one it can't: not by a number it doesn't know");
+        // both here: the one used last, also when only the other one's titles are on the TV's own list (1.10.1)
+        c.pm.has.add(NUVIO); U.clearNuvioCache(); List<Map<String, Object>> was = tv;
+        for (String[] w : new String[][] {{ke, NUVIO}, {NUVIO, ke}}) {
+            tv = new ArrayList<>(); onTv(w[1], "Theirs", MIN);
+            U.prefs(c).edit().putLong("last_" + w[0], 9).putLong("last_" + w[1], 8).apply();
+            Nuvio.Item one = item("Film One");
+            eq(w[0], one.pkg, "an account's title goes to the one used last"); eq(w[1], last.from, "the TV's list has the other's"); truth(!names(last).contains("Theirs"), "which the account's take the place of");
+            Nuvio.open(c, one); eq(w[0], c.opened.get(c.opened.size() - 1).getComponent().getPackageName(), "and it opens there"); eq(w[0], NuvioConnect.app(c), "which a page that stays up asks for again");
+        }
+        U.prefs(c).edit().remove("last_" + ke).remove("last_" + NUVIO).apply(); tv = was; c.pm.has.remove(ke); U.clearNuvioCache();
         NuvioConnect.choose(c, "p1", new NuvioAccount.Person("n-mila", 3, "Mila", 0, false)); Apps.launchPackage(c, NUVIO); truth((c.opened.get(c.opened.size() - 1).flags & 0x8000) != 0, "another profile chosen: fresh once"); Apps.launchPackage(c, NUVIO); truth((c.opened.get(c.opened.size() - 1).flags & 0x8000) == 0, "once");
         // no Nuvio on this TV: the row is there, and opens in your player
         see("Sam"); c.pm.has.remove(NUVIO); c.pm.has.add("com.stremio.one"); U.clearNuvioCache(); eq("Film Two", row(), "without the Nuvio app too"); Nuvio.Result home = last; Profiles.switchTo(c, "p1"); LastLists.atSwitch(c, home); eq("", names(home), "and a switch takes it out there too"); see("Sam"); int k = c.opened.size(); Nuvio.open(c, item("Film Two")); eq(k + 1, c.opened.size(), "it opens"); eq("com.stremio.one", c.opened.get(k).getPackage(), "in the player there is");
@@ -553,7 +636,7 @@ public class Probe {
             s.createContext("/", x -> { try { if (n) nuvio(x); else tmdb(x); } catch (RuntimeException e) { wrong.add("" + e); } finally { x.close(); } }); s.setExecutor(Executors.newFixedThreadPool(4)); s.start();
         }
         try {
-            titles(); rule(); history(); asking(); passes(); turns(); people(); opening();
+            titles(); rule(); history(); seasons(); seen(); asking(); passes(); turns(); people(); opening();
             eq("[]", "" + wrong, "everything asked the way Nuvio's page says");
             System.out.println("PASS: Nuvio Connect, against a pretend Nuvio and a pretend TMDB (" + n + " checks)");
         } catch (Throwable t) {

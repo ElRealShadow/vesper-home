@@ -133,6 +133,53 @@ final class GlassMenu {
         stay = changed;
     }
 
+    /** The values of the menu that stays changed by themselves (a song that ended, 1.10.1): its rows say so. */
+    void now(String[] now) {
+        if (stay == null || overlay == null || rowsNow == null || rowsNow.length != now.length) return;
+        sayAll(now);
+    }
+
+    /** The rows of the menu on screen, whether it's next to its item, and with many of them the list that scrolls. */
+    private TextView[] rowsNow;
+    private boolean rowsApart;
+    private LinearLayout rowsList;
+    private View rowsBox;
+    private int rowsHigh;
+
+    /** The space between the rows that are there, and as high a list as those need. */
+    private void fitRows() {
+        boolean first = true;
+        for (TextView r : rowsNow) {
+            if (r.getVisibility() == View.GONE) continue;
+            LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) r.getLayoutParams();
+            p.topMargin = first ? 0 : V.dp(7);
+            r.setLayoutParams(p);
+            first = false;
+        }
+        if (rowsBox == null) return;
+        rowsBox.getLayoutParams().height = listHeight(rowsList, rowsBox.getWidth(), rowsHigh);
+        rowsBox.requestLayout();
+    }
+
+    /** Each row's words; null: a row there's nothing to do with now, and it's away. With the highlight on it, the next one gets that. */
+    private void sayAll(String[] now) {
+        boolean went = false; // or came
+        for (int n = 0; n < rowsNow.length; n++) {
+            went |= (now[n] == null) != (rowsNow[n].getVisibility() == View.GONE);
+            boolean had = now[n] == null && rowsNow[n].isFocused();
+            if (had) for (int k = 1; k < now.length; k++) {
+                int next = (n + k) % now.length;
+                if (now[next] == null) continue;
+                rowsNow[next].setVisibility(View.VISIBLE);
+                rowsNow[next].requestFocus();
+                break;
+            }
+            rowsNow[n].setVisibility(now[n] == null ? View.GONE : View.VISIBLE);
+            say(rowsNow[n], now[n] == null ? "" : now[n], rowsApart);
+        }
+        if (went) fitRows();
+    }
+
     /** A menu whose options each start with a colour dot ({@code colors[i]}, or 0 for none). */
     void showSwatches(String title, String[] options, int[] colors, int initialFocus, final Pick pick) {
         Drawable[] dots = new Drawable[colors.length];
@@ -296,7 +343,8 @@ final class GlassMenu {
         for (int i = 0; i < options.length; i++) {
             final int idx = i;
             final TextView row = optionRow("", i == danger);
-            say(row, options[i], item != null);
+            if (options[i] == null) row.setVisibility(View.GONE); // away for now ({@link #sayAll})
+            say(row, options[i] == null ? "" : options[i], item != null);
             rows[i] = row;
             if (marks != null && i < marks.length && marks[i] != null) {
                 row.setCompoundDrawablesRelative(marks[i], null, row.getCompoundDrawablesRelative()[2], null);
@@ -309,8 +357,8 @@ final class GlassMenu {
                 if (overlay != ov) return; // fading out (Back, or a quick second OK): no second pick (sweep, 21 Dec)
                 String[] now = stay == null ? null : stay.after(idx);
                 if (now != null) {
-                    for (int n = 0; n < rows.length; n++) say(rows[n], now[n], item != null);
-                    row.announceForAccessibility(now[idx]); // a screen reader said it when the menu opened again
+                    sayAll(now);
+                    if (now[idx] != null) row.announceForAccessibility(now[idx]); // a screen reader said it when the menu opened again
                     return;
                 }
                 View prev = returnFocus;
@@ -333,11 +381,17 @@ final class GlassMenu {
             if (i > 0) rp.topMargin = V.dp(7);
             if (noted != null && i == options.length - 1) listBox.addView(V.text(act, noted, 10.5f, 400, U.alpha(V.TEXT, 0.55f)), U.llp(U.MATCH, U.WRAP, 0, 10, 0, 2));
             listBox.addView(row, rp);
-            if (i == wantFocus || focusBtn == null) focusBtn = row;
+            if (options[i] != null && (focusBtn == null || i <= wantFocus)) focusBtn = row;
         }
+        rowsNow = rows;
+        rowsApart = item != null;
+        rowsBox = null;
+        fitRows();
 
         if (listBox != card) {
-            card.addView(scroller(listBox), new LinearLayout.LayoutParams(U.MATCH, listHeight(listBox, V.dp(widthDp) - 2 * V.dp(CARD_IN), Math.min(V.dp(360), U.H - V.dp(150)))));
+            rowsList = listBox;
+            rowsHigh = Math.min(V.dp(360), U.H - V.dp(150));
+            card.addView(rowsBox = scroller(listBox), new LinearLayout.LayoutParams(U.MATCH, listHeight(listBox, V.dp(widthDp) - 2 * V.dp(CARD_IN), rowsHigh)));
         }
 
         FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(V.dp(widthDp), U.WRAP, Gravity.CENTER);
@@ -402,6 +456,7 @@ final class GlassMenu {
         int n = list.getChildCount();
         int[] above = new int[n], high = new int[n];
         for (int i = 0; i < n; i++) {
+            if (list.getChildAt(i).getVisibility() == View.GONE) continue; // no height, no gap
             above[i] = ((ViewGroup.MarginLayoutParams) list.getChildAt(i).getLayoutParams()).topMargin;
             high[i] = list.getChildAt(i).getMeasuredHeight();
         }

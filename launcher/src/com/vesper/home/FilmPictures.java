@@ -17,6 +17,12 @@ import java.util.Map;
  * from TMDB's users, so a picture with text can still slip through.
  *
  * <p>And one of its other pictures when that leaves more room for the words ({@link Room}), from the next time it comes up.
+ *
+ * <p>Never a soft one when the film has a sharp one (1.10.1): with one of {@link #SHARP_W} pixels or wider among the pictures
+ * without text, only those count, for all of the above. A normal picture that's narrower steps aside for them, and so does
+ * one that isn't TMDB's (from the Watchlist, or an add-on's list) when the title's number is certain ({@link #number}).
+ *
+ * <p>The one you chose yourself ({@link OtherPicture}) goes before all of that.
  */
 final class FilmPictures {
     /** Pictures a film can have in Ambient: its normal one and one alternate. */
@@ -26,7 +32,7 @@ final class FilmPictures {
     /** Whether a film's normal picture has text isn't known by then: the normal one comes. */
     static final long CLEAN_WAIT_MS = 4_000L;
     /** What a clean alternate must be: this wide or more, and this widescreen or more (width over height). */
-    static final int MIN_W = 1280;
+    static final int MIN_W = 1280, SHARP_W = 1920;
     static final double MIN_ASPECT = 1.65;
 
     /** How many times each film was really on the wall here: not its turn in the shuffle, not a picture that failed. */
@@ -49,32 +55,88 @@ final class FilmPictures {
         @Override protected boolean removeEldestEntry(Map.Entry<String, String[]> e) { return size() > 256; }
     };
 
-    /** For each normal picture TMDB answered about, by its file: the one without text that comes instead, or "" to keep it. */
+    /** For each normal picture TMDB answered about ({@link #key}): the one that comes instead, by its file, or "" to keep it. */
     private static final Map<String, String> CLEAN = java.util.Collections.synchronizedMap(new LinkedHashMap<String, String>(64, 0.75f, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<String, String> e) { return size() > 256; }
     });
 
-    /** The picture without text for this normal one (its address, original size); null: keep the normal one, or nothing known yet. */
-    static String clean(String normal) {
-        String file = tmdbFile(normal), found = file == null ? null : CLEAN.get(file);
-        return found == null || found.isEmpty() ? null : Streaming.Art.backdrop(found);
-    }
-
-    /** Whether there's nothing more to ask about this normal picture: TMDB answered, or it isn't TMDB's. */
-    static boolean known(String normal) {
-        String file = tmdbFile(normal);
-        return file == null || CLEAN.containsKey(file);
+    /**
+     * The title's certain number: TMDB's with its kind ("tv/42"), else IMDb's. Null when it was only found by name: a
+     * namesake's picture never comes.
+     */
+    static String number(Nuvio.Item it) {
+        String path = it == null ? null : it.surePath();
+        return path != null || it == null ? path : Addons.imdbOf(it.imdbId);
     }
 
     /**
-     * TMDB's list of a title's backdrops came, with its logos: whether its normal picture has text, and what comes
-     * instead. {@code still}: it may be a picture of the episode, which that list never has; then it stays.
+     * What an answer about a normal picture is kept under: its file when it's TMDB's; else the title's number (1.10.1), but
+     * not for an episode: its own picture stays, and says nothing about the series. Null: nothing to ask.
      */
-    static void learn(String normal, List<Backdrop> all, boolean still) {
+    static String key(Nuvio.Item it, String normal) {
         String file = tmdbFile(normal);
-        if (file == null || all == null || all.isEmpty()) return;
-        String instead = hasText(all, file, still) ? choose(all, normal) : null;
-        CLEAN.put(file, instead == null ? "" : instead);
+        if (file != null) return file;
+        return it == null || normal == null || normal.isEmpty() || it.episode != null && !it.episode.isEmpty() ? null : number(it);
+    }
+
+    /** The picture that comes instead of this normal one (its address, original size); null: keep the normal one, or nothing known yet. */
+    static String clean(Nuvio.Item it, String normal) {
+        String key = key(it, normal), found = key == null ? null : CLEAN.get(key);
+        return found == null || found.isEmpty() ? null : Streaming.Art.backdrop(found);
+    }
+
+    /** Whether there's nothing more to ask about this normal picture: TMDB answered, or can't be asked. */
+    static boolean known(Nuvio.Item it, String normal) {
+        String key = key(it, normal);
+        return key == null || CLEAN.containsKey(key) || number(it) == null && it.tmdbPath() == null;
+    }
+
+    /**
+     * TMDB's list of a title's backdrops came, with its logos: whether its normal picture has text or is a soft one, and
+     * what comes instead. {@code still}: it may be a picture of the episode, which that list never has; then it stays.
+     * {@code key}: see {@link #key}.
+     */
+    static void learn(String key, String normal, List<Backdrop> all, boolean still) {
+        if (key == null || all == null || all.isEmpty()) return;
+        String file = tmdbFile(normal), instead = null;
+        if (sharp(all) && (file == null || soft(all, file)) || file != null && hasText(all, file, still)) instead = best(all, file);
+        CLEAN.put(key, instead == null ? "" : instead);
+    }
+
+    /** Whether TMDB says this picture is narrower than the screen. One it doesn't list (an episode's): not known, so no. */
+    private static boolean soft(List<Backdrop> all, String file) {
+        for (Backdrop b : all) if (b != null && file.equals(b.file)) return b.width < SHARP_W;
+        return false;
+    }
+
+    /** Whether there's one without text that fills a full-HD screen. */
+    static boolean sharp(List<Backdrop> all) {
+        for (Backdrop b : all) if (fits(b, SHARP_W)) return true;
+        return false;
+    }
+
+    private static boolean fits(Backdrop b, int width) {
+        return b != null && b.file != null && b.file.startsWith("/") && b.file.length() > 1 && (b.lang == null || b.lang.isEmpty())
+                && b.width >= width && b.aspect >= MIN_ASPECT;
+    }
+
+    /**
+     * The files of the pictures that count, the best first: without text, {@link #MIN_ASPECT} or wider, and {@link #SHARP_W}
+     * pixels wide or more; only when there's none of those, {@link #MIN_W}. By their votes, then by their rating. Plain Java.
+     */
+    static List<String> fitting(List<Backdrop> all) {
+        List<Backdrop> l = new java.util.ArrayList<>();
+        int width = sharp(all) ? SHARP_W : MIN_W;
+        for (Backdrop b : all) if (fits(b, width)) l.add(b);
+        java.util.Collections.sort(l, (a, b) -> a.votes != b.votes ? Integer.compare(b.votes, a.votes) : Double.compare(b.rating, a.rating));
+        List<String> files = new java.util.ArrayList<>();
+        for (Backdrop b : l) files.add(b.file);
+        return files;
+    }
+
+    private static String best(List<Backdrop> all, String butNot) {
+        for (String f : fitting(all)) if (!f.equals(butNot)) return f;
+        return null;
     }
 
     /**
@@ -99,11 +161,11 @@ final class FilmPictures {
      * thread of its own; what's on the wall meanwhile stays, and the answer counts from the next time. An episode's own
      * picture isn't in TMDB's list of the series, and stays.
      */
-    static void room(Context c, String normal, List<Backdrop> all) {
-        String file = tmdbFile(normal), clean = file == null ? null : CLEAN.get(file);
+    static void room(Context c, String key, String normal, List<Backdrop> all) {
+        String clean = key == null ? null : CLEAN.get(key);
         if (clean == null) return; // nothing learned about it
-        String now = clean.isEmpty() ? file : clean;
-        if (!listed(all, now)) return;
+        String now = clean.isEmpty() ? tmdbFile(normal) : clean;
+        if (now == null || !listed(all, now)) return;
         List<String> files = Room.files(all, now);
         if (files.size() < 2) return;
         List<Room.Look> looks = new java.util.ArrayList<>();
@@ -112,7 +174,7 @@ final class FilmPictures {
             if (Room.stays(looks.get(0))) return;
         }
         int best = Room.choose(looks);
-        if (best > 0) CLEAN.put(file, files.get(best));
+        if (best > 0) CLEAN.put(key, files.get(best));
     }
 
     static boolean listed(List<Backdrop> all, String file) {
@@ -157,6 +219,13 @@ final class FilmPictures {
      * The file of a TMDB picture's address ("/abc.jpg"), whatever size it asks for; null for another address. Plain
      * Java, for the host checks.
      */
+    /** Whether {@code url} is one of TMDB's pictures of this title: then the answer is about the right one. */
+    static boolean among(List<Backdrop> all, String url) {
+        String file = tmdbFile(url);
+        if (file != null) for (Backdrop b : all) if (file.equals(b.file)) return true;
+        return false;
+    }
+
     static String tmdbFile(String url) {
         if (url == null) return null;
         String at = "image.tmdb.org/t/p/";
@@ -172,21 +241,12 @@ final class FilmPictures {
     }
 
     /**
-     * The alternate's file among a title's backdrops: no language tag, {@link #MIN_W} wide or more, {@link #MIN_ASPECT}
-     * or wider, and not the file of the {@code first} picture; the one with the most votes, then the best rating. Null
-     * when none fits, or when the first picture isn't TMDB's (its file can't be told apart). Plain Java.
+     * The alternate's file among a title's backdrops: the best one that counts ({@link #fitting}), but not the file of the
+     * {@code first} picture. Null when none fits, or when the first picture isn't TMDB's (its file can't be told apart).
      */
     static String choose(List<Backdrop> all, String first) {
         String firstFile = tmdbFile(first);
-        if (all == null || firstFile == null) return null;
-        Backdrop best = null;
-        for (Backdrop b : all) {
-            if (b == null || b.file == null || !b.file.startsWith("/") || b.file.length() < 2 || b.file.equals(firstFile)) continue;
-            if (b.lang != null && !b.lang.isEmpty()) continue;
-            if (b.width < MIN_W || b.aspect < MIN_ASPECT) continue;
-            if (best == null || b.votes > best.votes || (b.votes == best.votes && b.rating > best.rating)) best = b;
-        }
-        return best == null ? null : best.file;
+        return all == null || firstFile == null ? null : best(all, firstFile);
     }
 
     /** A film was on the wall, really: the next time it comes, it may take its other picture. */
@@ -228,7 +288,16 @@ final class FilmPictures {
             });
             return;
         }
-        if (looking || known(picture) || it == null || it.tmdbPath() == null || android.text.TextUtils.isEmpty(Streaming.tmdbKey(app))) {
+        final String mine = OtherPicture.of(app, it); // the one you chose goes before every rule (1.10.1)
+        if (mine != null) {
+            get(app, Img.sized(mine, size), reqW, owner, target, bm -> {
+                if (g != gen) return;
+                if (bm != null) cb.done(bm);
+                else turn(app, it, picture, size, reqW, owner, target, g, false, cb);
+            });
+            return;
+        }
+        if (looking || known(it, picture) || android.text.TextUtils.isEmpty(Streaming.tmdbKey(app))) {
             turn(app, it, picture, size, reqW, owner, target, g, false, cb);
             return;
         }
@@ -244,7 +313,7 @@ final class FilmPictures {
         looking = true;
         U.IO.execute(() -> {
             try {
-                Streaming.tmdbLogo(app, it); // the answer with its logo, which Ambient shows too
+                Streaming.askPictures(app, it); // the answer with its logo, which Ambient shows too
             } catch (Throwable ignored) {
             }
             U.MAIN.post(() -> {
@@ -270,7 +339,7 @@ final class FilmPictures {
     /** The turn itself, once it's known (or late) whether the normal picture has text. */
     private void turn(final Context app, final Nuvio.Item it, final String picture, final String size, final int reqW,
               final Object owner, final Object target, final int g, final boolean again, final Img.Cb cb) {
-        final String clean = clean(picture);
+        final String clean = clean(it, picture);
         final String normal = Img.sized(clean == null ? picture : clean, size);
         // every answer of this turn, the normal picture's too, only while it's still the newest turn
         final Img.Cb mine = bm -> { if (g == gen) cb.done(bm); };

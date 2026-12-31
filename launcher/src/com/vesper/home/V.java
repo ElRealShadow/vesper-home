@@ -175,6 +175,9 @@ final class V {
         return size(p.getInt(P_SIZE, NORMAL), p.getBoolean(U.P_CINEMA_DOCK, true));
     }
 
+    /** A new Vesper on a TV whose letters are set clearly larger starts at Large (1.10.1). One that's in use keeps its size. */
+    static boolean startsLarge(boolean nothingSaved, float letters) { return nothingSaved && letters >= 1.15f; }
+
     /** The size in use. Classic stays at Normal with Large: its four rows leave no room for larger cards and the film's title. */
     static int size(int saved, boolean dock) {
         return saved == COMPACT || (saved == LARGE && dock) ? saved : NORMAL;
@@ -258,11 +261,43 @@ final class V {
     static void fitWords(TextView t, int width) {
         float w = 0f;
         for (String p : t.getText().toString().split(" ")) w = Math.max(w, t.getPaint().measureText(p));
-        t.setTextScaleX(narrower(w, width));
+        float s = narrower(w, width);
+        t.setTextScaleX(s);
+        if (s <= NARROWEST) wholeWords(t, width);
     }
 
-    /** 1 when it fits; never under 0.88, where letters start to look squeezed. */
-    static float narrower(float word, int width) { return word < width ? 1f : Math.max(0.88f, (width - 1) / word); }
+    /** Smaller letters for a word that's still too wide as narrow as it is now: "Chocoladefabriek", not "Cho / coladefabriek". */
+    private static void wholeWords(TextView t, int width) {
+        String longest = "";
+        for (String p : unbroken(t.getText().toString())) if (t.getPaint().measureText(p) > t.getPaint().measureText(longest)) longest = p;
+        final String word = longest;
+        final float size = t.getTextSize();
+        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, size * smaller(percent -> {
+            t.setTextSize(TypedValue.COMPLEX_UNIT_PX, size * percent / 100);
+            return t.getPaint().measureText(word) < width;
+        }) / 100);
+    }
+
+    /** The parts of a name that stay on one line: up to a space or a hyphen, and each character of a language without spaces. */
+    static java.util.List<String> unbroken(String s) {
+        java.util.List<String> l = new java.util.ArrayList<>();
+        java.text.BreakIterator b = java.text.BreakIterator.getLineInstance();
+        b.setText(s);
+        for (int from = b.first(), to = b.next(); to != java.text.BreakIterator.DONE; from = to, to = b.next()) l.add(s.substring(from, to).trim());
+        return l;
+    }
+
+    /** The size it {@code fits} at, in percent; 100 when it doesn't at 85 either, and breaks as before. */
+    static int smaller(java.util.function.IntPredicate fits) {
+        for (int p = 100; p >= 85; p -= 3) if (fits.test(p)) return p;
+        return 100;
+    }
+
+    /** Under this letters start to look squeezed. */
+    private static final float NARROWEST = 0.88f;
+
+    /** 1 when it fits. */
+    static float narrower(float word, int width) { return word < width ? 1f : Math.max(NARROWEST, (width - 1) / word); }
 
     static TextView caps(Context c, String s, float sp, int color) {
         TextView t = drawn(c, s, Math.max(SMALL_CAPS, sp), 700, color);

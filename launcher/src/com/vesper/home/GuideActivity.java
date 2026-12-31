@@ -15,6 +15,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.Log;
@@ -63,6 +64,7 @@ public class GuideActivity extends Activity {
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         if (U.isNetflixButton(e)) return true;
+        pressedAt = SystemClock.elapsedRealtime();
         return super.dispatchKeyEvent(e);
     }
     static final String P_SRC = "guide_src", P_FAV = "guide_fav", P_LAST = "guide_last", P_CAT = "guide_cat", P_LANG = "guide_lang", P_CC = "guide_cc", P_SRC_F = "guide_srcf";
@@ -501,7 +503,7 @@ public class GuideActivity extends Activity {
         // From the view, not the player: a player being released on another thread would block this call.
         int h = video.videoHeight();
         if (rendered || playing == null || !video.isPlaying()) return;
-        if (h == 0) showCover(COVER_AUDIO, playing.name, Tr.s(R.string.gd_audio_only));
+        if (h == 0) { heard = true; showCover(COVER_AUDIO, playing.name, Tr.s(R.string.gd_audio_only)); }
         // a stream that never reports its first frame but plays with a picture: don't keep it covered
         else if (h > 0) { rendered = true; showCover(COVER_NONE, null, null); }
     };
@@ -511,7 +513,7 @@ public class GuideActivity extends Activity {
     private final Runnable previewTask = this::previewFocused;
     private final Runnable infoTask = this::loadFullForFocus;
     private final Runnable hideBanner = () -> Motion.fade(banner, 0f, 250);
-    private final Runnable tick = new Runnable() { public void run() { clock.setText(fmt(System.currentTimeMillis() / 1000)); grid.invalidate(); updateInfo(); U.MAIN.postDelayed(this, nextTick(System.currentTimeMillis())); } };
+    private final Runnable tick = new Runnable() { public void run() { clock.setText(fmt(System.currentTimeMillis() / 1000)); grid.invalidate(); updateInfo(); keepFresh(); U.MAIN.postDelayed(this, nextTick(System.currentTimeMillis())); } };
     /** On the minute itself, and halfway: the clock and the time on the line turn over together. */
     static long nextTick(long now) { return Math.min(30000, 60000 - now % 60000); }
 
@@ -524,7 +526,6 @@ public class GuideActivity extends Activity {
         super.onCreate(b);
         V.init(this);
         U.init(this);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         prefs = U.prefs(this);
         favs = new HashSet<>(prefs.getStringSet(P_FAV, new HashSet<>()));
         if (!prefs.getBoolean("guide_home_v1", false)) {
@@ -671,7 +672,8 @@ public class GuideActivity extends Activity {
             if (Playlist.isCc(cc)) cc = Playlist.CC; // whichever playlist it's from: the guide has them together
             pendingWatch = "1".equals(d.getQueryParameter("play"));
             // loaded here once something was (or waited to be: an add-on list on a cold start); onCreate loads the first
-            if (!cc.equals(country)) { country = cc; prefs.edit().putString(P_CC, country).apply(); loadFilters(); if (loadToken > 0 || loadWaiting) { all.clear(); load(); } }
+            // shown, not saved (1.10.1): next time the guide opens on the country you chose in it
+            if (!cc.equals(country)) { country = cc; loadFilters(); if (loadToken > 0 || loadWaiting) { all.clear(); load(); } }
         }
         setMode(GRID);
     }
@@ -686,8 +688,16 @@ public class GuideActivity extends Activity {
     private static final long STALE_GUIDE_MS = 15 * 60_000L;
 
     @Override protected void onStart() { super.onStart(); stopped = false; }
-    @Override protected void onResume() { super.onResume(); U.MAIN.post(tick); }
-    @Override protected void onPause() { super.onPause(); U.MAIN.removeCallbacks(tick); }
+    @Override
+    protected void onResume() {
+        super.onResume();
+        U.MAIN.post(tick);
+        paused = false;
+        listenNetwork(true);
+        if (zapDue) startZapIn(ZAP_ON_MS); // something stood in front for a moment
+    }
+
+    @Override protected void onPause() { super.onPause(); U.MAIN.removeCallbacks(tick); paused = true; listenNetwork(false); }
 
     @Override
     protected void onStop() {
@@ -711,12 +721,21 @@ public class GuideActivity extends Activity {
             applyGroup();
             relisted(on == null ? null : on.key());
         }
-        if (loadedAt > 0 && System.currentTimeMillis() - loadedAt > STALE_GUIDE_MS) {
-            // schedules are fetched again (an add-on channel only when its add-on has them)
-            for (Ch c : all) if (!Playlist.isCc(c.cc) && (!Addons.isTvCc(c.cc) || c.aoMeta)) { c.full = false; c.fullAt = 0; }
-            load();
-        }
+        if (loadedAt > 0 && System.currentTimeMillis() - loadedAt > STALE_GUIDE_MS) loadAgain();
         schedulePreview(600);
+    }
+
+    /** Schedules are fetched again (an add-on channel only when its add-on has them). */
+    private void loadAgain() {
+        for (Ch c : all) if (!Playlist.isCc(c.cc) && (!Addons.isTvCc(c.cc) || c.aoMeta)) { c.full = false; c.fullAt = 0; }
+        load();
+    }
+
+    /** With the clock: a guide left open all evening is fetched again too, once an hour (1.10.1), and never while you're busy in it. */
+    private void keepFresh() {
+        long now = System.currentTimeMillis();
+        if (loadedAt <= 0 || now - loadedAt < 60 * 60_000L || SystemClock.elapsedRealtime() - pressedAt < 60_000L || paused || glassMenu.isOpen() || dropOpen() || !find.isEmpty() || coverKind == COVER_ERROR) return; // (a channel that doesn't work would be tried again)
+        loadAgain();
     }
 
     @Override
@@ -763,20 +782,28 @@ public class GuideActivity extends Activity {
         root.addView(videoBox, new FrameLayout.LayoutParams(1, 1));
         video.setOnPreparedListener(mp -> {
             mp.setLooping(false);
+            startedAt = SystemClock.elapsedRealtime();
             // radio and other audio-only links never show a first frame: say so instead of a black box
             U.MAIN.removeCallbacks(audioCheck);
             U.MAIN.postDelayed(audioCheck, 3000);
         });
-        video.setOnErrorListener((mp, what, extra) -> { failStream(); return true; });
-        video.setOnCompletionListener(mp -> { if (playing != null) play(playing, streamIdx); });
+        video.setOnErrorListener((mp, what, extra) -> { dropped(); return true; });
+        video.setOnCompletionListener(mp -> closed());
         video.setOnInfoListener((mp, what, extra) -> {
             if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
                 rendered = true;
                 showCover(COVER_NONE, null, null);
                 if (playing != null) LINKS.worked(playing.key(), urlAt(playing, streamIdx)); // first next time
             }
-            else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) showCover(rendered ? COVER_BUFFERING : COVER_TUNING, Tr.s(R.string.gd_buffering), null);
-            else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END && rendered) showCover(COVER_NONE, null, null);
+            else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) {
+                showCover(rendered ? COVER_BUFFERING : COVER_TUNING, Tr.s(R.string.gd_buffering), null);
+                watchFreeze();
+            }
+            else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END) {
+                U.MAIN.removeCallbacks(freezeTask);
+                if (rendered) showCover(COVER_NONE, null, null);
+                else if (heard) audioCheck.run();
+            }
             return false;
         });
 
@@ -807,6 +834,7 @@ public class GuideActivity extends Activity {
         chipCount.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams rest = lp(0, -2, 14, 0, 10, 0);
         rest.weight = 1; // what the buttons and the clock leave: a long one (Polish, at Large) ends in dots, the clock stays
+        chipCount.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol) v.post(this::sayCount); });
         chipBar.addView(chipCount, rest);
         clock = V.text(this, "", 13, 600, V.TEXT);
         clock.setFontFeatureSettings(V.SAME_DIGITS);
@@ -1499,17 +1527,14 @@ public class GuideActivity extends Activity {
     /** Fetches an add-on channel's links, then tunes it ({@link #play}). */
     private void tuneAddon(final Ch c) {
         // New links start again at the first one: the old ones (and their order) may have run out
-        playing = c; streamIdx = 0;
-        final int token = ++playToken;
-        rendered = false;
-        U.MAIN.removeCallbacks(audioCheck);
-        try { video.stopPlayback(); } catch (Exception ignored) {}
+        final int token = goTo(c);
         if (c.aoBase == null || !c.aoStream) {
+            quiet = false;
             showCover(COVER_ERROR, Tr.s(R.string.gd_no_link), Tr.s(R.string.gd_addon_no_links));
             return;
         }
         showCover(COVER_TUNING, Tr.s(R.string.gd_tuning, c.name), null);
-        if (mode == PLAYER) showBanner();
+        if (mode == PLAYER && !quiet && !byItself) showBanner();
         final String base = c.aoBase, id = c.id;
         U.IO.execute(() -> {
             JSONArray got = null;
@@ -1529,6 +1554,7 @@ public class GuideActivity extends Activity {
                     String tip = mode == GRID ? Tr.s(R.string.gd_tip_retry) : Tr.s(R.string.gd_tip_other);
                     showCover(COVER_ERROR, Tr.s(R.string.gd_addon_get_failed),
                             Tr.s(R.string.sentence, Character.toUpperCase(why.charAt(0)) + why.substring(1)) + " " + tip);
+                    tryLater();
                     return;
                 }
                 // a refreshed list may have put a new copy of this channel on screen meanwhile
@@ -1707,7 +1733,7 @@ public class GuideActivity extends Activity {
         if (list != null) {
             carryOver(list, favParts.get(cc), System.currentTimeMillis());
             favParts.put(cc, list);
-            if (playing != null) for (Ch c : list) if (c.key().equals(playing.key())) { playing = c; break; }
+            if (playing != null) for (Ch c : list) if (c.key().equals(playing.key())) { playingIs(c); break; }
         }
         if (!"fav".equals(cat) || (list == null && !last)) return;
         Ch on = grid.sel();
@@ -1745,6 +1771,17 @@ public class GuideActivity extends Activity {
         return from != null ? from[1] : tag(c);
     }
 
+    /** The list came in again, with {@code c} for what plays: its links in the order they're tried in, and on with the one that's on (1.10.1). */
+    private void playingIs(Ch c) {
+        if (c != playing && c.streams != null) {
+            String on = urlAt(playing, streamIdx);
+            c.streams = tryOrder(c);
+            streamIdx = 0;
+            for (int i = 0; i < c.streams.length(); i++) if (urlAt(c, i).equals(on)) { streamIdx = i; break; }
+        }
+        playing = c;
+    }
+
     private void setChannels(String cc, List<Ch> list) {
         if (!cc.equals(country)) return;
         ownIn = true;
@@ -1755,7 +1792,7 @@ public class GuideActivity extends Activity {
         // a refreshed copy of the same list: keep the preview running instead of tuning it again
         if (playing != null) {
             String pk = playing.key();
-            for (Ch c : list) if (c.key().equals(pk)) { playing = c; break; }
+            for (Ch c : list) if (c.key().equals(pk)) { playingIs(c); break; }
         }
         if (pendingCh == null && keepFocus != null) pendingCh = keepFocus.key();
         if (pendingCh == null) { pendingCh = prefs.getString(P_LAST, null); softPending = true; }
@@ -2044,6 +2081,13 @@ public class GuideActivity extends Activity {
         if (coverKind == COVER_ERROR) showCover(COVER_ERROR, null, null);
     }
 
+    /** The line above the channels, and when your playlist was read: left out where it doesn't fit whole (1.10.1; Spanish, at Large). */
+    private String count = "", readAt = "";
+    private void sayCount() {
+        int room = chipCount.getWidth();
+        chipCount.setText(room <= 0 || chipCount.getPaint().measureText(count + readAt) <= room ? count + readAt : count);
+    }
+
     private void updateCount() {
         int g = 0;
         for (Ch c : rows) if (c.guide) g++;
@@ -2052,13 +2096,15 @@ public class GuideActivity extends Activity {
         Addons.TvList ao = Addons.isTvCc(country) ? Addons.find(tvLists, country) : null;
         if (ao != null) s = channels + "  \u00b7  " + Tr.s(R.string.gd_from_addon, ao.addonName)
                 + (g > 0 ? "  \u00b7  " + Tr.s(R.string.gd_with_guide, g) : "");
+        readAt = "";
         if (Playlist.CC.equals(country)) {
             if (!plBusy.isEmpty()) s = channels + "  \u00b7  " + Tr.s(R.string.gd_loading_guide_more);
             long at = 0; // the one that's longest ago
             for (Playlist p : Playlist.set(this)) if (p.updatedAt(this) > 0 && (at == 0 || p.updatedAt(this) < at)) at = p.updatedAt(this);
-            if (at > 0) s += "  \u00b7  " + Tr.s(R.string.gd_updated, sameDay(at / 1000, System.currentTimeMillis() / 1000) ? fmt(at / 1000) : DAY.format(at));
+            if (at > 0) readAt = "  \u00b7  " + Tr.s(R.string.gd_updated, sameDay(at / 1000, System.currentTimeMillis() / 1000) ? fmt(at / 1000) : DAY.format(at));
         }
-        chipCount.setText(s);
+        count = s;
+        sayCount();
     }
 
     private void updateChips() {
@@ -2343,7 +2389,7 @@ public class GuideActivity extends Activity {
         if (c.streams != null && c.streams.length() > 1) {
             says.add(Tr.s(R.string.gd_try_link, c.streams.length()));
             icons.add(Icon.SWAP);
-            does.add(() -> { Ch in = current(c); if (playing == in) nextStream(); else play(in, 1); });
+            does.add(() -> { Ch in = current(c); anew(); if (playing == in) nextStream(); else play(in, 1); });
         }
         android.graphics.drawable.Drawable[] marks = new android.graphics.drawable.Drawable[icons.size()];
         for (int i = 0; i < marks.length; i++) marks[i] = new Icon.Mark(this, icons.get(i), V.TEXT, V.dp(15));
@@ -2367,7 +2413,7 @@ public class GuideActivity extends Activity {
     private void watch(Ch c) {
         findFrom = null; // chosen: a search that ends stays on it
         chose();
-        if (playing != c || !video.isPlaying()) play(c, 0);
+        if (playing != c || !video.isPlaying()) { anew(); play(c, 0); }
         setMode(PLAYER);
     }
 
@@ -2375,16 +2421,19 @@ public class GuideActivity extends Activity {
     private String playingQuality;
 
     private void play(Ch c, int idx) {
+        dropZap();
+        dropWaits();
         if (needsLinks(c)) { tuneAddon(c); return; }
-        if (idx == 0) c.streams = tryOrder(c); // a new tune: the link that worked last first, ones that just failed last
+        if (idx == 0 && !byItself) c.streams = tryOrder(c); // a new tune: the link that worked last first, ones that just failed last
         if (c.streams == null || idx >= c.streams.length()) {
             U.MAIN.removeCallbacks(audioCheck);
             video.stopPlayback();
             int links = c.streams == null ? 0 : c.streams.length();
-            if (links == 0) { showCover(COVER_ERROR, Tr.s(R.string.gd_no_link), null); return; }
+            if (links == 0) { quiet = false; showCover(COVER_ERROR, Tr.s(R.string.gd_no_link), null); return; }
             String tip = mode == GRID ? Tr.s(R.string.gd_tip_retry) : Tr.s(R.string.gd_tip_other);
             showCover(COVER_ERROR, Tr.s(R.string.gd_not_working),
                     (links > 1 ? Tr.n(R.plurals.gd_links_failed, links) + " " : "") + Tr.s(R.string.gd_off_air) + " " + tip);
+            tryLater();
             return;
         }
         playing = c; streamIdx = idx;
@@ -2395,6 +2444,9 @@ public class GuideActivity extends Activity {
         final String url = s.optString("u");
         final int token = ++playToken;
         rendered = false;
+        heard = false;
+        startedAt = 0;
+        U.MAIN.removeCallbacks(pulse);
         U.MAIN.removeCallbacks(audioCheck);
         showCover(COVER_TUNING, Tr.s(R.string.gd_tuning, c.name), null);
         try { video.stopPlayback(); } catch (Exception ignored) {}
@@ -2402,6 +2454,7 @@ public class GuideActivity extends Activity {
         // so pick the sharpest variant (up to 1080p) ourselves and play that directly.
         // Your playlist's (and add-ons') other links (.ts, Xtream /live/ ...) go straight to the player: paid lists
         // often allow one connection at a time or hand out one-time redirect tokens, so an extra look could break them.
+        final boolean tell = !quiet && !byItself; // the banner is for a channel you chose
         final boolean probe = shouldProbe(c.cc, url);
         final boolean own = Playlist.isCc(c.cc) || Addons.isTvCc(c.cc);
         U.IO.execute(() -> {
@@ -2415,10 +2468,10 @@ public class GuideActivity extends Activity {
                     // a link that connects but never sends a picture would say "Tuning…" for ever
                     checkTuning(token, TUNE_LIMIT_MS);
                 } catch (Exception e) { failStream(); }
-                if (mode == PLAYER) showBanner();
+                if (mode == PLAYER && tell) showBanner();
             });
         });
-        if (mode == PLAYER) showBanner();
+        if (mode == PLAYER && tell) showBanner();
     }
 
     /** Request headers for a stream link: "a" user agent, "r" referrer, "h" any others (from your playlist). */
@@ -2574,6 +2627,218 @@ public class GuideActivity extends Activity {
         nextStream();
     }
 
+    // ------------------------------------------------------------------ a channel that stops on its own (1.10.1)
+
+    private final Again again = new Again();
+    /** Tried again behind "not working": what it says stays until there's a picture. */
+    private boolean quiet;
+    /** The same link opens again, and nobody asked for it. */
+    private boolean byItself;
+    /** Only sound, and it played. */
+    private boolean heard;
+    /** When the stream on now could start (elapsed realtime); 0: not yet. */
+    private long startedAt;
+    /** The last button (elapsed realtime). */
+    private long pressedAt;
+    private final Runnable freezeTask = () -> { if (!stopped) froze(); };
+    private final Runnable againTask = this::tryAgain;
+    private final Runnable playsTask = again::plays;
+    private final Runnable reopenTask = () -> { if (playing != null && !stopped) reopen(); };
+    private final Runnable netTask = () -> { if (coverKind == COVER_ERROR && !quiet) tryAgain(); };
+    private android.net.ConnectivityManager.NetworkCallback net;
+
+    /** Buffering since its picture or sound: after {@link Again#FREEZE_MS} it's frozen. */
+    private void watchFreeze() {
+        U.MAIN.removeCallbacks(freezeTask);
+        if (rendered || heard) U.MAIN.postDelayed(freezeTask, Again.FREEZE_MS);
+    }
+
+    /** Every few seconds, while it plays: whether it still moves. */
+    private final Runnable pulse = new Runnable() { public void run() {
+        if (stopped || playing == null) return;
+        if (again.still(video.place(), SystemClock.elapsedRealtime())) froze();
+        else U.MAIN.postDelayed(this, Again.PULSE_MS);
+    } };
+
+    /** The picture stopped for good: the same link once more, and the next one when that happens again soon. */
+    private void froze() {
+        if (playing == null) return;
+        if (again.sameLink(SystemClock.elapsedRealtime())) reopen(); else failStream();
+    }
+
+    private void reopen() {
+        byItself = true;
+        play(playing, streamIdx);
+        byItself = false;
+    }
+
+    /** An error. One that played well only lost its line: the same link first. */
+    private void dropped() {
+        if ((rendered || heard) && startedAt > 0 && SystemClock.elapsedRealtime() - startedAt >= Again.PLAYED_MS) froze(); else failStream();
+    }
+
+    /** The other side closed the stream: it starts over, and one that keeps closing at once is no stream. */
+    private void closed() {
+        if (playing == null) return;
+        long wait = again.closed(startedAt == 0 ? 0 : SystemClock.elapsedRealtime() - startedAt);
+        U.MAIN.removeCallbacks(reopenTask);
+        if (wait < 0) failStream();
+        else if (wait == 0) {
+            // it played, so it's no failure; but one that keeps ending gives its place to the next one, when there is one
+            boolean same = again.sameLink(SystemClock.elapsedRealtime());
+            int links = playing.streams == null ? 0 : playing.streams.length(); // none: the list came in again, and an add-on is asked for them
+            byItself = true;
+            play(playing, links < 2 ? 0 : same ? Math.min(streamIdx, links - 1) : (streamIdx + 1) % links);
+            byItself = false;
+        }
+        else U.MAIN.postDelayed(reopenTask, wait);
+    }
+
+    /** "Not working": tried again by itself for a while, then it's left alone. */
+    private void tryLater() {
+        quiet = false;
+        U.MAIN.removeCallbacks(againTask);
+        long wait = again.next();
+        if (wait > 0 && !stopped) U.MAIN.postDelayed(againTask, wait);
+    }
+
+    private void tryAgain() {
+        U.MAIN.removeCallbacks(againTask);
+        if (stopped || paused || isFinishing() || playing == null || zapDue || coverKind != COVER_ERROR) return;
+        quiet = true;
+        play(playing, 0);
+    }
+
+    /** Chosen, or another channel: nothing of what went wrong before counts. */
+    private void anew() {
+        quiet = false;
+        again.fresh();
+        dropWaits();
+    }
+
+    private void dropWaits() {
+        U.MAIN.removeCallbacks(freezeTask);
+        U.MAIN.removeCallbacks(againTask);
+        U.MAIN.removeCallbacks(reopenTask);
+    }
+
+    /** The internet is back while it says "not working": tried at once. Android calls this on the main thread, and when it starts too. */
+    private void listenNetwork(boolean on) {
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        try {
+            if (on && net == null) {
+                android.net.ConnectivityManager.NetworkCallback cb = new android.net.ConnectivityManager.NetworkCallback() {
+                    @Override public void onAvailable(android.net.Network n) {
+                        U.MAIN.removeCallbacks(netTask);
+                        U.MAIN.postDelayed(netTask, 1500); // it has an address by then
+                    }
+                };
+                cm.registerDefaultNetworkCallback(cb, U.MAIN);
+                net = cb;
+            } else if (!on && net != null) {
+                U.MAIN.removeCallbacks(netTask);
+                android.net.ConnectivityManager.NetworkCallback cb = net;
+                net = null;
+                cm.unregisterNetworkCallback(cb);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "not told when the internet is back", t);
+        }
+    }
+
+    /**
+     * When a channel that stopped by itself is tried again. Until 1.10.1 one that froze after its first picture stayed on
+     * "Buffering…", one whose links had all failed waited for OK, also with the internet back, and a stream that closed at
+     * once started over without end. Plain Java, for the host checks.
+     */
+    static final class Again {
+        /** This long without going on: frozen. */
+        static final long FREEZE_MS = 15_000;
+        /** Stopped once more within this: the link isn't good enough. */
+        static final long TWICE_MS = 3 * 60_000L;
+        /** Played this long: it works, whatever happens next. */
+        static final long PLAYED_MS = 30_000;
+        /** A stream that closed sooner starts over after this, and at most so often. */
+        static final long PAUSE_MS = 3_000;
+        static final int CLOSES = 4;
+        /** After "not working". Then it's enough: the TV may sleep, and OK or the internet coming back still tries. */
+        private static final long[] WAITS = {10_000, 30_000, 60_000, 120_000, 300_000};
+
+        /** How often it's asked where it is. */
+        static final long PULSE_MS = 5_000;
+
+        /**
+         * A good channel on a TV whose player can't tell where it is would be opened again and again: after so many times
+         * without half a minute of going on in between, the picture is left alone until you choose another channel.
+         */
+        static final int STILLS = 3;
+
+        private int tries, closes, stills, place = -1;
+        private boolean moved;
+        private long stoppedAt = Long.MIN_VALUE, since, movedAt;
+
+        void fresh() {
+            tries = 0;
+            closes = 0;
+            stills = 0;
+            stoppedAt = Long.MIN_VALUE;
+        }
+
+        /** From here on it plays. */
+        void goesOn() {
+            place = -1;
+            moved = false;
+        }
+
+        /**
+         * Where it is now ({@code ms}; -1: it doesn't play). When a stream dries up, Android's player often says nothing and leaves
+         * the last picture (pretend TV, 31 Dec): the same place for {@link #FREEZE_MS} is a freeze. One that never moved can't tell.
+         */
+        boolean still(int ms, long now) {
+            if (ms != place) {
+                if (ms < 0) moved = false;
+                else if (!moved && place >= 0 && ms > place) {
+                    moved = true;
+                    since = now;
+                }
+                if (moved && now - since >= PLAYED_MS) stills = 0;
+                place = ms;
+                movedAt = now;
+            }
+            if (!moved || stills >= STILLS || now - movedAt < FREEZE_MS) return false;
+            stills++;
+            return true;
+        }
+
+        /** It has a picture that stays. */
+        void plays() {
+            tries = 0;
+        }
+
+        /** How long until the next try; -1: no more. */
+        long next() {
+            return tries < WAITS.length ? WAITS[tries++] : -1;
+        }
+
+        /** It stopped at {@code now}: whether the same link gets another chance. */
+        boolean sameLink(long now) {
+            boolean first = stoppedAt == Long.MIN_VALUE || now - stoppedAt > TWICE_MS;
+            stoppedAt = now;
+            return first;
+        }
+
+        /** The stream closed after playing for {@code played}: how long to wait, 0 at once, -1 it's broken. */
+        long closed(long played) {
+            if (played >= PLAYED_MS) {
+                closes = 0;
+                return 0;
+            }
+            if (++closes < CLOSES) return PAUSE_MS;
+            closes = 0;
+            return -1;
+        }
+    }
+
     private static String urlAt(Ch c, int idx) {
         JSONObject s = c.streams == null ? null : c.streams.optJSONObject(idx);
         return s == null ? "" : s.optString("u");
@@ -2698,7 +2963,7 @@ public class GuideActivity extends Activity {
             if (token != playToken || stopped || isFinishing()) return;
             long left = LiveVideo.Surfaces.tuneLeft(video.waiting(), android.os.SystemClock.elapsedRealtime(), video.openedAt(), TUNE_LIMIT_MS);
             if (left > 0) checkTuning(token, left);
-            else if (tuneStuck(rendered, coverKind)) failStream();
+            else if (tuneStuck(rendered, quiet ? COVER_TUNING : coverKind)) failStream();
         }, delay);
     }
 
@@ -2708,7 +2973,21 @@ public class GuideActivity extends Activity {
     }
 
     private void showCover(int kind, String title, String sub) {
+        if (quiet && (kind == COVER_TUNING || kind == COVER_BUFFERING)) return;
+        boolean plays = kind == COVER_NONE || kind == COVER_AUDIO;
+        if (plays) quiet = false;
         coverKind = kind;
+        U.MAIN.removeCallbacks(playsTask);
+        U.MAIN.removeCallbacks(pulse);
+        if (plays) {
+            U.MAIN.postDelayed(playsTask, Again.PLAYED_MS);
+            again.goesOn();
+            again.still(video.place(), SystemClock.elapsedRealtime()); // from here, or one that dries up within five seconds never moved
+            U.MAIN.postDelayed(pulse, Again.PULSE_MS);
+        }
+        // what plays or is on its way keeps the TV awake; "not working" doesn't, or it stood there all night (1.10.1)
+        int awake = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        if (kind == COVER_ERROR) getWindow().clearFlags(awake); else getWindow().addFlags(awake);
         if (kind == COVER_NONE) { cover.setVisibility(View.GONE); return; }
         // no channel in the list: what's wrong with the one before, and its "Press OK", would only be in the way
         boolean none = kind == COVER_ERROR && mode == GRID && rows.isEmpty();
@@ -2751,22 +3030,65 @@ public class GuideActivity extends Activity {
 
     private void stopVideo() {
         away = true;
+        dropZap();
+        anew();
+        U.MAIN.removeCallbacks(playsTask);
+        U.MAIN.removeCallbacks(pulse);
         playToken++;
         U.MAIN.removeCallbacks(previewTask);
         U.MAIN.removeCallbacks(audioCheck);
         try { video.stopPlayback(); } catch (Exception ignored) {}
         // the last frame would otherwise show when you come back, before the preview restarts
         if (cover != null) showCover(COVER_TUNING, "", null);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); // nothing plays
     }
 
-    private void zap(int dir) {
+    // Another channel, full screen. The highlight and the banner move on at once, the stream starts when you let go (1.10.1):
+    // a held button opened one at every channel it passed, and a list that allows one at a time can lock you out for that.
+    private int zapKey; // the button that's down; 0: none
+    private long zapLet; // when it was last let go
+    private boolean zapOn; // pressed again right after that: you're going through them, so it waits for the last one
+    private boolean zapDue; // that channel still has to start
+    private boolean paused; // already while Home takes over: onStop comes up to a second later (1.10.1)
+    private final Runnable zapStart = () -> { if (!paused && !isFinishing() && playing != null) play(playing, 0); };
+    static final long ZAP_ON_MS = 400;
+
+    private void zap(int dir, KeyEvent e) {
         if (rows.isEmpty()) return;
+        if (e.getRepeatCount() == 0) zapOn = e.getEventTime() - zapLet < ZAP_ON_MS;
         int i = rows.indexOf(playing);
         i = ((i < 0 ? 0 : i + dir) % rows.size() + rows.size()) % rows.size();
         Ch c = rows.get(i);
         grid.focus(c);
-        play(c, 0);
+        anew();
+        goTo(c);
+        playingQuality = null; // the last channel's
+        showCover(COVER_TUNING, Tr.s(R.string.gd_tuning, c.name), null);
         showBanner();
+        zapKey = e.getKeyCode();
+        startZapIn(android.view.ViewConfiguration.getKeyRepeatTimeout() + ZAP_ON_MS); // should nothing say it's let go
+    }
+
+    private void startZapIn(long ms) {
+        zapDue = true;
+        U.MAIN.removeCallbacks(zapStart);
+        if (ms > 0) U.MAIN.postDelayed(zapStart, ms); else zapStart.run();
+    }
+
+    /** It starts another way, or not at all. */
+    private void dropZap() {
+        zapKey = 0;
+        zapDue = false;
+        U.MAIN.removeCallbacks(zapStart);
+    }
+
+    /** On {@code c} from now on, with nothing playing yet: nothing of the channel before comes in any more. */
+    private int goTo(Ch c) {
+        playing = c; streamIdx = 0;
+        rendered = false;
+        U.MAIN.removeCallbacks(audioCheck);
+        try { video.stopPlayback(); } catch (Exception ignored) {}
+        return ++playToken;
     }
 
     private void showBanner() {
@@ -2803,7 +3125,7 @@ public class GuideActivity extends Activity {
             if (back) play(playing, 0);
             return;
         }
-        if (c != null && (c != playing || !video.isPlaying())) play(c, 0);
+        if (c != null && (c != playing || !video.isPlaying())) { anew(); play(c, 0); }
     }
 
     // ------------------------------------------------------------------ info panel
@@ -2813,7 +3135,7 @@ public class GuideActivity extends Activity {
         updateInfo();
         U.MAIN.removeCallbacks(infoTask);
         U.MAIN.postDelayed(infoTask, 350);
-        if (mode == GRID) schedulePreview(1500);
+        if (mode == GRID) { dropZap(); schedulePreview(1500); }
     }
 
     private void loadFullForFocus() {
@@ -2949,8 +3271,8 @@ public class GuideActivity extends Activity {
         boolean center = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER;
         if (mode == PLAYER) {
             switch (code) {
-                case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_CHANNEL_UP: zap(-1); return true;
-                case KeyEvent.KEYCODE_DPAD_DOWN: case KeyEvent.KEYCODE_CHANNEL_DOWN: zap(1); return true;
+                case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_CHANNEL_UP: zap(-1, e); return true;
+                case KeyEvent.KEYCODE_DPAD_DOWN: case KeyEvent.KEYCODE_CHANNEL_DOWN: zap(1, e); return true;
                 case KeyEvent.KEYCODE_DPAD_LEFT: setMode(OVERLAY); onFocusChanged(); return true;
                 case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_INFO: showBanner(); return true;
                 case KeyEvent.KEYCODE_MENU: openMenu(playing); return true;
@@ -2992,6 +3314,13 @@ public class GuideActivity extends Activity {
 
     @Override
     public boolean onKeyUp(int code, KeyEvent e) {
+        if (zapKey != 0 && code == zapKey) {
+            zapKey = 0;
+            if (e.isCanceled()) return true; // the TV took over: it still starts by itself, unless you left
+            zapLet = e.getEventTime();
+            startZapIn(zapOn ? ZAP_ON_MS : 0);
+            return true;
+        }
         boolean center = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER;
         if (center && okDown && !glassMenu.isOpen() && !dropOpen() && !chipBar.hasFocus()) {
             okDown = false;

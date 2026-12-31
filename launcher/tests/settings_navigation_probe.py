@@ -95,7 +95,8 @@ public class NavProbe {
     final Map<String,Label> labelFns=new HashMap<>();
     List<AppSize> bigApps=new ArrayList<>();
     boolean remeasureOnResume;
-    LinearLayout rowBase(String title,String subtitle,boolean personal) {return new LinearLayout();}
+    static class Row extends LinearLayout { TextView val; void value(TextView v) {val=v;} }
+    LinearLayout rowBase(String title,String subtitle,boolean personal) {return new Row();}
     TextView settingsText(Object ctx,String t,float size,int colour,Object font) {return new TextView();}
     void focusStyle(View row,TextView value) {}
     void refreshAll() {}
@@ -217,6 +218,7 @@ class ViewGroup extends View {
     void setGravity(int g) {}
 }
 class LinearLayout extends ViewGroup { static class LayoutParams { LayoutParams(int w, int h) {} LayoutParams(int w, int h, float f) {} } }
+class Row extends LinearLayout { Row(Object c) {} }
 class TextView extends View { void setSingleLine(boolean b) {} CharSequence text = ""; int colour; CharSequence getText() { return text; } void setText(CharSequence t) { text = t; } void setTextColor(int c) { colour = c; } }
 class ScrollView { void scrollTo(int x, int y) {} }
 class Gravity { static final int CENTER_VERTICAL = 0; }
@@ -242,7 +244,7 @@ class U {
     static final String P_SPOT_TYPE = "a", P_SPOT_MIN_RATING = "b", P_HERO_SECS = "c", P_SPOT_REFRESH = "d", P_SPOT_MIX_FY = "e", P_FY_ON = "f", P_GAMES = "games_today",
             P_HERO_FILL = "g", P_OPENED = "op", P_LIVE_HOME = "h", P_ATMOSPHERE = "at", P_POSTER_LABELS = "pl", P_CINEMA_DOCK = "dock", P_DOCK_SHAPE = "ds", P_APPS_FIRST = "af", P_HDMI_BUTTON = "hd",
             P_ONE_SHELF = "os", P_LIST_SHELVES = "ls", P_SERVICES = "sv", P_SEE_ALL_FIRST = "sa", P_TEMP_F = "tf", P_CLOCK_24H = "c24", P_CLOCK_DATE = "cd", P_AMBIENT_MIN = "am", P_AMBIENT_ART = "aa",
-            P_AMBIENT_CLOCK = "ac", P_AMBIENT_COVER = "cover", P_REDUCED_MOTION = "rm", P_WHOLE_CARDS = "wc", P_INTRO = "in";
+            P_AMBIENT_CLOCK = "ac", P_AMBIENT_COVER = "cover", P_AMBIENT_REST = "rest", P_REDUCED_MOTION = "rm", P_WHOLE_CARDS = "wc", P_INTRO = "in";
     static int s(float n) { return (int) n; } static int alpha(int c, float a) { return c; }
     static Object llp(int w, int h, int l, int t, int r, int b) { return null; }
     static LinearLayout row(Object c) { return new LinearLayout(); } static LinearLayout col(Object c) { return new LinearLayout(); }
@@ -259,6 +261,8 @@ class Prefs {
     Prefs edit() { return this; } Prefs putString(String k, String v) { m.put(k, v); return this; } void apply() {}
 }
 class Glyphs { static Object appIcon(Object c, String p, int s) { return null; } static CharSequence with(Object i, CharSequence t) { return t; } }
+class Motion { static float tv = 1f; static boolean reduced(PagesProbe p) { return p.prefs.m.containsKey(U.P_REDUCED_MOTION) ? p.prefs.getBoolean(U.P_REDUCED_MOTION, false) : tv == 0f; } }
+class Rest { static final int NEVER = 0, HOUR = 1, NIGHT = 2; }
 class SpotSource { static boolean own; static boolean own(Object c) { return own; } static String name(Object c) { return own ? "Mine" : "Vesper"; } }
 class Folders { static boolean any(Object c) { return true; } static class Shelf { String title = "Studios"; } static class Kept { List<Shelf> shown = new ArrayList<>(), shelves = shown, inClassic = shown; } static Kept load(Object c) { return new Kept(); } }
 /** A backup put back. */
@@ -507,7 +511,7 @@ public class PagesProbe extends Screen {
         for (SettingsIndex.Def d : SettingsIndex.defs()) if (!seen.contains(d)) { direct.add(d.id); is(null, SettingsIndex.topicOf(d), d.id + " isn't on one"); }
         is("[device.home_screen, device.remote, device.bedtime, device.uninstall, backup.phone, sources.tmdb_key, backup.auto_update, backup.whats_new, backup.about, profiles.add, profiles.wake, device.system, rail.sleep]",
                 direct.toString(), "right on their category's page, or in the page list");
-        is(83, SettingsIndex.defs().size(), "none got lost"); is(70, seen.size(), "on the short pages");
+        is(84, SettingsIndex.defs().size(), "none got lost"); is(71, seen.size(), "on the short pages");
 
         // every short page with the remote: in with OK, out with Back, and Left to the page list
         PagesProbe p = new PagesProbe(); xgimi = true; prefs.m.put(U.P_AMBIENT_MIN, 5);
@@ -588,8 +592,8 @@ public class PagesProbe extends Screen {
 
         // the clock, Ambient and music
         p.go("clock"); is(true, p.on(SettingsIndex.TEMP_UNIT) && p.on(SettingsIndex.WEATHER_PLACE), "with the weather"); prefs.m.put("weather", false); p.refreshAll(); is(true, !p.on(SettingsIndex.TEMP_UNIT) && !p.on(SettingsIndex.WEATHER_PLACE) && p.on(SettingsIndex.CLOCK_24H), "without"); prefs.m.clear();
-        p.go("ambient"); is(true, !p.on(SettingsIndex.AMBIENT_ART) && !p.on(SettingsIndex.AMBIENT_CLOCK) && p.on(SettingsIndex.SCREENSAVER), "Ambient never shows"); saver = true; p.refreshAll(); is(true, p.on(SettingsIndex.AMBIENT_ART) && p.on(SettingsIndex.AMBIENT_CLOCK), "it's the TV's screensaver");
-        saver = false; prefs.m.put(U.P_AMBIENT_MIN, 5); p.refreshAll(); is(true, p.on(SettingsIndex.AMBIENT_ART) && p.on(SettingsIndex.AMBIENT_CLOCK), "or after five minutes"); prefs.m.clear(); p.go("music"); is(true, p.on(SettingsIndex.AMBIENT_MUSIC), "While music plays is always there: what it waits for is on another page");
+        p.go("ambient"); is(true, !p.on(SettingsIndex.AMBIENT_ART) && !p.on(SettingsIndex.AMBIENT_CLOCK) && !p.on(SettingsIndex.AMBIENT_REST) && p.on(SettingsIndex.SCREENSAVER), "Ambient never shows"); saver = true; p.refreshAll(); is(true, p.on(SettingsIndex.AMBIENT_ART) && p.on(SettingsIndex.AMBIENT_CLOCK), "it's the TV's screensaver");
+        saver = false; prefs.m.put(U.P_AMBIENT_MIN, 5); p.refreshAll(); is(true, p.on(SettingsIndex.AMBIENT_ART) && p.on(SettingsIndex.AMBIENT_CLOCK) && p.on(SettingsIndex.AMBIENT_REST), "or after five minutes"); prefs.m.clear(); p.go("music"); is(true, p.on(SettingsIndex.AMBIENT_MUSIC), "While music plays is always there: what it waits for is on another page");
 
         // Live TV: what's only for Vesper's own guide hides while another app opens it
         Playlist.set = false; Apps.guide = null; p.go("livetv");

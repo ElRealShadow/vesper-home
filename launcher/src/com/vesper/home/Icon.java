@@ -12,7 +12,7 @@ final class Icon extends View {
     static final int HDMI = 4, GEAR = 5, SLIDERS = 6, WALL = 7, SEARCH = 8, PLAY = 9, INFO = 10, NEXT = 12, APPS = 14,
             CHECK = 15, SUN = 17, MOON = 18, MIC = 26, CLOSE = 27, GRID9 = 28, USER = 29, STORAGE = 31, BACKUP = 32,
             VESPER_STAR = 33, NOTE = 38, STAR_GRID = 39, LIVE_SET = 40, PHONE = 41, TRAILER = 42,
-            DOWN = 43, STAR = 44, STAR_LINE = 45, LIST = 46, SWAP = 47, GLOBE = 48, OUT = 49;
+            DOWN = 43, STAR = 44, STAR_LINE = 45, LIST = 46, SWAP = 47, GLOBE = 48, OUT = 49, LIVE_DOT = 50;
 
     private final int type;
     private int color = 0xFFFFFFFF;
@@ -45,7 +45,7 @@ final class Icon extends View {
 
     int type() { return type; }
 
-    /** STAR_GRID, LIVE_SET: the star's colour; the rest keeps {@link #setColor}'s. */
+    /** STAR_GRID, LIVE_SET: the star's colour (LIVE_DOT: the dot's); the rest keeps {@link #setColor}'s. */
     void setAccentColor(int c) { accent = c; screen = Light.screen(c); invalidate(); }
 
     /** STAR_GRID, LIVE_SET: how lit the tile is, 0 (at rest) to 1 (with the highlight); see {@link Light}. */
@@ -344,6 +344,15 @@ final class Icon extends View {
                 c.drawRoundRect(r, 4.2f, 4.2f, p);
                 break;
             }
+            case LIVE_DOT: // Classic's TV Guide (1.10.1): the same small TV, too small there for a star
+                p.setStrokeWidth(1.8f);
+                c.drawLine(12, 7.2f, 8, 2.4f, p);
+                c.drawLine(12, 7.2f, 16, 2.4f, p);
+                r.set(2.2f, 7.2f, 21.8f, 21.1f);
+                c.drawRoundRect(r, 4.2f, 4.2f, p);
+                fill.setColor(accent);
+                c.drawCircle(12, 14.15f, 2.9f, fill);
+                break;
         }
         c.restore();
     }

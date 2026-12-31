@@ -15,7 +15,7 @@ exec(checks, space)
 PROBE, at2, main = space["PROBE"].partition("    // ================================================================ the checks\n")
 start = main.index("    public static void main(")
 main = main[start:]
-if not at or not at2 or main.count("titles(); rule(); history(); asking(); passes(); turns(); people(); opening();") != 1:
+if not at or not at2 or main.count("titles(); rule(); history(); seasons(); seen(); asking(); passes(); turns(); people(); opening();") != 1:
     raise SystemExit("FAILED: nuvio_connect_probe isn't as it was")
 
 SIMKL = r"""    // ---------------------------------------------------------------- the pretend Simkl, as its pages describe it
@@ -234,7 +234,7 @@ SIMKL = r"""    // -------------------------------------------------------------
     }
 
 """
-main = main.replace("titles(); rule(); history(); asking(); passes(); turns(); people(); opening();", "titles(); codes(); row2(); cartoons(); asking2(); passes2(); waiting(); leaving(); people2(); same();") \
+main = main.replace("titles(); rule(); history(); seasons(); seen(); asking(); passes(); turns(); people(); opening();", "titles(); codes(); row2(); cartoons(); asking2(); passes2(); waiting(); leaving(); people2(); same();") \
     .replace("everything asked the way Nuvio's page says", "everything asked the way Simkl's pages say") \
     .replace("Nuvio Connect, against a pretend Nuvio and a pretend TMDB", "Simkl, against a pretend Simkl and a pretend TMDB") \
     .replace("i < 2; i++) {\n            final boolean n = i == 0;", "i < 3; i++) {\n            final int n = i;").replace("if (n) nuvio(x); else tmdb(x);", "if (n == 0) nuvio(x); else if (n == 1) tmdb(x); else simkl(x);")

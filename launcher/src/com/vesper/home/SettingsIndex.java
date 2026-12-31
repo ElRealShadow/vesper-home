@@ -234,6 +234,10 @@ final class SettingsIndex {
     static final Def AMBIENT_CLOCK = add(new Def("layout.ambient_clock", "layout", R.string.set_layout_ambient_clock,
             new int[] {R.string.set_layout_ambient_clock},
             R.string.set_layout_ambient_clock_help, R.string.set_layout_ambient_clock_words, "device.ambient", R.string.set_needs_device_ambient, null));
+    /** 1.10.1: only a small clock on black, after an hour or at night. */
+    static final Def AMBIENT_REST = add(new Def("layout.ambient_rest", "layout", R.string.set_layout_ambient_rest,
+            new int[] {R.string.set_layout_ambient_rest},
+            R.string.set_layout_ambient_rest_help, R.string.set_layout_ambient_rest_words, "device.ambient", R.string.set_needs_device_ambient, null));
     /** 1.9.4: the album cover in Ambient; needs notification access, as the song at the top. */
     static final Def AMBIENT_MUSIC = def("layout.ambient_music", "layout", R.string.set_layout_ambient_music,
             R.string.set_layout_ambient_music_help, R.string.set_layout_ambient_music_words);
@@ -385,7 +389,7 @@ final class SettingsIndex {
             new Topic("shelves", "layout", R.string.topic_shelves, ONE_SHELF, LIST_SHELVES, SERVICES, SHELF_ORDER, COLLECTIONS, SEE_ALL),
             new Topic("clock", "layout", R.string.sec_clock_weather, WEATHER, TEMP_UNIT, WEATHER_PLACE, CLOCK_24H, CLOCK_DATE),
             new Topic("music", "layout", R.string.topic_music, NOW_PLAYING, AMBIENT_MUSIC),
-            new Topic("ambient", "layout", R.string.sec_ambient_saver, AMBIENT, SCREENSAVER, AMBIENT_ART, AMBIENT_CLOCK),
+            new Topic("ambient", "layout", R.string.sec_ambient_saver, AMBIENT, SCREENSAVER, AMBIENT_ART, AMBIENT_CLOCK, AMBIENT_REST),
             new Topic("titles", "spotlight", R.string.topic_spotlight, SPOT_SOURCE, SPOT_TYPE, SPOT_RATING, SPOT_SPEED, SPOT_REFRESH),
             new Topic("foryou", "spotlight", R.string.hm_for_you, FOR_YOU, MIX_FY),
             new Topic("region", "spotlight", R.string.sec_lang_region, LANGUAGE, REGION, REGION2),

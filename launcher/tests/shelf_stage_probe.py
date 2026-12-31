@@ -81,7 +81,7 @@ methods = "\n\n".join(method(s) for s in [
     "    private static View rowEnd(ViewGroup row, boolean start)", "    private View dockEnd(boolean start)",
     "    private static boolean isDpad(int k)", "    private View startingPoint()", "    private void focusDefault()",
     # 1.9.0: when the Spotlight's films change
-    "    private void restoreSpotlightIfNeeded()", "    static boolean callOffComing(", "    private static boolean isTrendKey(Object key)", "    static int spotPlace(", "    static boolean dockAppTag(Object tag)",
+    "    private void restoreSpotlightIfNeeded()", "    private void greetWithoutPicture()", "    private void forgetArt()", "    private void dropWall()", "    static boolean callOffComing(", "    private static boolean isTrendKey(Object key)", "    static int spotPlace(", "    static boolean dockAppTag(Object tag)",
     "    static int spotTurn(", "    private int spotPlaceNow()", "    private boolean spotCovered()", "    private void spotArm(boolean restart)",
     # 1.9.1: What's new and the way back from it
     "    private void openWhatsNew(boolean offer)", "    private void backFromWhatsNew(View t)", "    private View returnTarget(", "    private void takePill()",
@@ -257,7 +257,7 @@ public class HomeActivity {
     static final class Timed { final Runnable r; final long at; Timed(Runnable r, long at) { this.r = r; this.at = at; } }
     static final List<Timed> timed = new ArrayList<>();
     static class SystemClock { static long uptimeMillis() { return clock; } }
-    static class U { static final int MATCH = -1, WRAP = -2; static LinearLayout col(Object c) { LinearLayout l = new LinearLayout(); l.focusable = false; return l; }
+    static class U { static boolean readAloud(Object c) { return false; } static final int MATCH = -1, WRAP = -2; static LinearLayout col(Object c) { LinearLayout l = new LinearLayout(); l.focusable = false; return l; }
         static final Main MAIN = new Main(); static final String P_APPS_FIRST = "apps_first", P_SERVICES = "services_shelf", P_SHELF_ORDER = "shelf_order"; }
     static class Prefs {
         boolean getBoolean(String k, boolean d) { return k.equals(U.P_APPS_FIRST) ? appsFirst : d; }
@@ -344,6 +344,7 @@ public class HomeActivity {
     static void oneLine(TextView t) { if (t.text.length() == 0) throw new AssertionError("a heading without a name"); }
     LinearLayout row(LinearLayout block, int gap, int pad) { LinearLayout r = rowIn(block); ((HorizontalScrollView) r.parent).setSmoothScrollingEnabled(!reducedMotion); return r; }
     View classicMidGap, svcTail;
+    int synced; void syncClassicStack() { if (!cinemaDock) synced++; } // classic_title_probe.py
     View space(float dp) { View v = new View(); v.focusable = false; v.name = "gap"; return v; }
     void buildContinue(LinearLayout in) { cwBlock = box(in); cwRow = rowIn(cwBlock); }
     void buildWatchlist(LinearLayout in) { wlBlock = box(in); wlRow = rowIn(wlBlock); }
@@ -366,7 +367,7 @@ public class HomeActivity {
     void syncHeroEyebrow(Object key) {}
     void syncDockHero() { heroSyncs++; }
     boolean liveHeroUp() { return false; } // no Live TV picture in these walks
-    void showGreeting() {}
+    Object lastArt, lastArtTitle, wallTitle; int greetings; void showGreeting() { greetings++; heroKey = null; }
     boolean wallpaperMode() { return false; }
     void setAccent(Integer raw) {}
     static final class Wall { void release() {} }
@@ -375,14 +376,14 @@ public class HomeActivity {
     // ------------------------------------------------------------------ What's new (1.9.1): the card, as far as focus goes
     static class FrameLayout extends ViewGroup {}
     FrameLayout ui;
-    static class Tour { static final int[] STEPS = {}, ELSE = {}; }
+    static class Tour { static final int[] STEPS = {}; }
     static class WhatsNew {
         interface Host { void answered(); void closed(boolean taken); default FrameLayout lineOn() { return null; } }
         static int marked;
         static void markSeen(HomeActivity h) { marked++; }
         static class Card {
             final Host told;
-            Card(HomeActivity h, ViewGroup host, int[] steps, boolean onHome, Host told) { this.told = told; is(steps == (onHome ? Tour.STEPS : Tour.ELSE), "which steps"); }
+            Card(HomeActivity h, ViewGroup host, int[] steps, boolean onHome, Host told) { this.told = told; is(steps == Tour.STEPS, "which steps"); }
             boolean isOpen() { return sheet; }
             void show() { sheet = true; menu.vis = View.VISIBLE; menu.requestFocus(); }
             /** As the real one: Home can take focus again, it's told, and only then the card goes. */
@@ -1577,6 +1578,21 @@ public class HomeActivity {
         for (int odd : new int[] {-1, 24, 99}) { chosen = odd; HomeActivity h = home(); h.ways("a choice this Vesper doesn't have (" + odd + ")"); h = home(true); h.ways("the same, all shelves"); }
 
         // Classic: the rows below each other, the apps with the services; its top row is where Up goes to the film
+        for (boolean lists : new boolean[] {true, false}) { // the last service hidden: its row goes too (1.10.1)
+            HomeActivity h = home();
+            h.cinemaDock = false; h.cw = list("c"); h.wl = list("w"); h.svc = list("s", 1);
+            if (lists) { h.cw = list("c", 1, 2); h.wl = list("w", 1, 2); }
+            h.build(); h.shelvesBox.vis = View.VISIBLE; h.dockArea.vis = View.GONE; rest();
+            h.svcRow.getChildAt(0).requestFocus(); h.heroKey = "svc:s1"; rest();
+            h.svc = list("s"); h.refillKeepingFocus(h.svcRow, h::fillServices); rest();
+            if (h.svcBlock.vis != View.GONE || h.getCurrentFocus() != h.appsRow.getChildAt(0)) throw new AssertionError("Classic, the last service hidden: the highlight on the apps");
+            if (!String.valueOf(h.heroKey).startsWith("trend:")) throw new AssertionError("Classic, the last service hidden: the film's title, not " + h.heroKey);
+            // the same without any films (offline, or no key): the greeting, not the name that's gone
+            h.svc = list("s", 1); h.fillServices(); h.build(); h.shelvesBox.vis = View.VISIBLE; h.dockArea.vis = View.GONE; rest();
+            h.svcRow.getChildAt(0).requestFocus(); h.trend = new ArrayList<>(); h.heroKey = "svc:s1"; h.lastArt = "s1's picture"; int greeted = h.greetings;
+            h.svc = list("s"); h.refillKeepingFocus(h.svcRow, h::fillServices); rest();
+            if (h.heroKey != null || h.lastArt != null || h.greetings == greeted) throw new AssertionError("Classic, the last service hidden without films: the greeting, not " + h.heroKey);
+        }
         for (chosen = 0; chosen < WAYS.length; chosen++) for (int mix = 0; mix < 8; mix++) for (boolean first : new boolean[] {true, false}) {
             appsFirst = first;
             String m = "Classic, " + way() + (first ? ", apps first" : ", services first") + ", " + mix;
@@ -1598,6 +1614,8 @@ public class HomeActivity {
             is(gaps.toString().equals("" + (apps + 1) + (last || first ? "" : apps + 2)), m + ": a gap between the apps and the services, and one under the apps when a row follows: " + gaps);
             is(h.svcBlock.kids.size() == (first && !last ? 2 : 1), m + ": or under the services, gone when they are");
             is(h.classicTopRow() == top, m + ": the first row with something in it");
+            int was = h.synced; h.placeShelves(); is(h.synced == was + 1, m + ": the title's place is looked at with the rows that are up");
+            is(h.svcBlock.vis == ((mix & 4) != 0 ? View.VISIBLE : View.GONE), m + ": no empty row for the services (1.10.1: they have no name to stand under)");
         }
         appsFirst = true; chosen = 0;
     }

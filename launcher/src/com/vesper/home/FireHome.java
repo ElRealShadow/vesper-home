@@ -43,9 +43,38 @@ final class FireHome {
     private long movedAt = NEVER;                 // OK or Back
     private long cameAt = NEVER;                  // when Amazon's home last came up
 
-    /** Vesper itself opens {@code what}: an app, or a page of the TV's settings by its action. */
+    /** Vesper itself opens {@code what}: an app, a page of the TV's settings by its action, or an HDMI input ({@link #INPUTS}). */
     static void opening(String what, long now) {
-        if (SHOP.equals(what) || Apps.ownPage(what)) otherAt = now;
+        if (SHOP.equals(what) || INPUTS.equals(what) || Apps.ownPage(what)) otherAt = now;
+    }
+
+    /**
+     * Amazon's HDMI inputs (1.10.1). Fire OS gives Android's ordinary request for an input to Amazon's Live TV, which shows
+     * its own settings (a Fire TV Cube 3, r/NuvioSetups; TVs with Fire TV built in: github.com/humblemuzzu/dumbtv/issues/63,
+     * github.com/spocky/miproja1/issues/745). Any app may ask {@link #SWITCH}, by Amazon's own number for the input
+     * (github.com/Sarg338/Homestead/pull/45), and may open {@link #CHOOSER}, where Fire OS lets it.
+     */
+    static final String INPUTS = "com.amazon.tv.inputpreference.service";
+    static final String SWITCH = "com.amazon.tv.inputpreference.service.KaminoInputSwitchService", SWITCH_TO = "inputType";
+    static final String CHOOSER = "com.amazon.tv.inputpreference.player.InputChooserActivity";
+    /** Home still there this long after asking {@link #SWITCH}: nothing came of it. It took 0.2 s on a TV (Rozan's notes). */
+    static final long SWITCH_MS = 2500;
+
+    /** Amazon's number for the input the TV calls {@code name} ("HDMI 1", "HDMI-1", "hdmi2"); 0: it has none for that name. */
+    static int inputNumber(String name) {
+        String s = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
+        int from = s.indexOf("hdmi") + 4;
+        if (from < 4) return 0;
+        while (from < s.length() && !Character.isLetterOrDigit(s.charAt(from))) from++; // "HDMI 1", "HDMI-1"
+        int to = from;
+        while (to < s.length() && Character.isDigit(s.charAt(to))) to++;
+        switch (s.substring(from, to)) {
+            case "1": return 2;
+            case "2": return 3;
+            case "3": return 4;
+            case "4": return 10;
+            default: return 0;
+        }
     }
 
     /** A button that isn't Home: this service sees all of those, or none with the fix for holding Volume. */

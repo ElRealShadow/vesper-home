@@ -47,6 +47,7 @@ final class Backup {
             SettingsActivity.P_DREAM_WAS_OFF, // and whether it was switched off
             U.P_HDMI_LAST, // this TV's own inputs (1.9.1)
             U.P_FY_CACHE, // For you is made again; it says what you watched, also what came from a Nuvio account (1.10)
+            U.P_FY_SHOWN, // and so does what was suggested (1.10.1)
             U.P_CW_SHARED, // what this TV's players do (1.9.2)
             U.P_NO_KEYS, // how this TV treats its Volume button (1.9.2)
             U.P_NIGHT_DIM // until this TV's morning (1.9.1)
@@ -127,7 +128,7 @@ final class Backup {
                 case "hdmi_button": case "home_in_front": case "home_no_keys": case "intro_on": case "list_shelves": case "live_home": case "one_shelf": case "profile_wake": case "quiet_netflix": case "see_all_first": case "recently_opened": case "services_shelf":
                 case "spot_mix_fy": case "temp_f": case "v41_artframe": case "v4_ambient_off":
                 case "weather": case "whole_cards": case "wl_fy": case "wx_day": case "wx_manual": return "b";
-                case "addons_rev": case "ambient_min": case "atmosphere": case "bedtime": case "dock_shape": case "edge": case "ui_size":
+                case "addons_rev": case "ambient_min": case "ambient_rest": case "atmosphere": case "bedtime": case "dock_shape": case "edge": case "ui_size":
                 case "hero_secs": case "icon_rev": case "pl_count": case "pl_guide_n":
                 case "poster_labels": case "profile_rev": case "shelf_order": case "sleep_boots": case "sleep_mode": case "song_top":
                 case "spot_batch_min": case "spot_min_rating": case "spot_refresh_min": case "spot_type":
@@ -137,7 +138,7 @@ final class Backup {
                 case "sleep_at": case "sleep_boot": case "sleep_end": case "sleep_skip": case "sleep_up": case "upd_checked_at":
                 case "wx_lat": case "wx_loc_at": case "wx_lon": return "l";
                 case "addon_shelf_side": case "addon_shelf_v1": case "addons_v1": case "cw_hidden_v1":
-                case "cw_owners_v1": case "cw_shared_v1": case "opened_v1": case "apps_order": case "dock_order": case "fy_cache_v1": case "fy_hidden_v1":
+                case "cw_owners_v1": case "cw_shared_v1": case "opened_v1": case OtherPicture.P: case "apps_order": case "dock_order": case "fy_cache_v1": case "fy_hidden_v1":
                 case "guide_cc": case "guide_last": case "guide_src": case "guide_srcf": case "hdmi_last_input":
                 case "fill_off": case "icon_pack": case "last_seen_ver": case "live_opens": case "name": case "nextdns_id":
                 case "nextdns_key": case "nuvio_pkg": case "pl_err": case "pl_fp":
@@ -305,7 +306,7 @@ final class Backup {
             SharedPreferences sp = Profiles.profilePrefs(c, p.id);
             JSONObject po = new JSONObject();
             for (Map.Entry<String, ?> e : sp.getAll().entrySet()) {
-                if (!U.P_FY_CACHE.equals(e.getKey())) putTypedValue(po, e.getKey(), e.getValue());
+                if (!U.P_FY_CACHE.equals(e.getKey()) && !U.P_FY_SHOWN.equals(e.getKey())) putTypedValue(po, e.getKey(), e.getValue());
             }
             profStores.put(p.id, po);
             if (p.hasPhoto()) {

@@ -87,6 +87,8 @@ final class ProfileOverlay {
         View focusMe = null;
         int cardGap = V.dp(V.still(18));
         View firstCard = null, lastCard = null;
+        nameLines = 1; // one name that needs two gives them all two: the faces stay in a line
+        for (Profiles.Profile p : list) if (V.text(act, p.name, 13.5f, 700, 0).getPaint().measureText(p.name) > V.dp(V.still(CARD_W))) nameLines = 2;
         for (int i = 0; i < list.size(); i++) {
             final Profiles.Profile p = list.get(i);
             final boolean isActive = active != null && p.id.equals(active.id);
@@ -172,6 +174,8 @@ final class ProfileOverlay {
     // Every card has the same three slots (avatar, name, status), so a row of cards lines up whichever is active.
     private static final int AV_SIZE = 84, RING_PAD = 4, STATUS_H = 15, CARD_W = 116;
 
+    private int nameLines = 1;
+
     private View buildProfileCard(Profiles.Profile p, boolean active, Runnable onClick) {
         final LinearLayout col = cardColumn();
         col.setContentDescription(active ? Tr.s(R.string.po_active_desc, p.name) : p.name);
@@ -183,7 +187,8 @@ final class ProfileOverlay {
         final FrameLayout ring = cardOrb(col, av, idleRing, active);
 
         final TextView name = V.text(act, p.name, 13.5f, 700, U.alpha(V.TEXT, 0.88f));
-        name.setSingleLine(true);
+        nameHeight(name); // first: a long word gets smaller letters
+        V.fitWords(name, V.dp(V.still(CARD_W)));
         name.setMaxWidth(V.dp(V.still(CARD_W))); // six long names still fit side by side at Large
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         name.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -200,6 +205,12 @@ final class ProfileOverlay {
         return col;
     }
 
+    /** Every name's box is as high, so the faces stay in a line. */
+    private void nameHeight(TextView t) {
+        t.setMaxLines(nameLines);
+        t.setMinHeight(t.getLineHeight() * nameLines);
+    }
+
     private View buildAddCard(Runnable onClick) {
         final LinearLayout col = cardColumn();
         col.setContentDescription(Tr.s(R.string.set_profiles_add));
@@ -212,7 +223,7 @@ final class ProfileOverlay {
         final FrameLayout ring = cardOrb(col, plus, idleRing, false);
 
         final TextView label = V.text(act, Tr.s(R.string.set_profiles_add), 13.5f, 600, U.alpha(V.TEXT, 0.72f));
-        label.setSingleLine(true);
+        nameHeight(label);
         label.setGravity(Gravity.CENTER_HORIZONTAL);
         col.addView(label, lp(U.WRAP, U.WRAP, 0, 0, 0, 0));
         statusSlot(col, "");

@@ -514,7 +514,7 @@ final class Playlist {
                 try {
                     PlaylistParser.Result r = p.channels(app, true);
                     String g = p.guideLink(app, r);
-                    if (guide || g == null || p.skipGuide(app, p.guideFp(app, g))) continue;
+                    if (guide || g == null || p.skipGuide(app, p.guideFp(app, g, r))) continue;
                     guide = true;
                     p.ensureGuide(app, r, g, false, false);
                 } catch (Failure ignored) {
@@ -548,7 +548,7 @@ final class Playlist {
             SharedPreferences.Editor ed = U.prefs(c).edit().putString(k(P_FP), fp).putLong(k(P_AT), at).putInt(k(P_COUNT), r.channels.size()).remove(k(P_ERR));
             String g = guideLink(c, r);
             if (g == null) ed.remove(k(P_GUIDE_N)).remove(k(P_GUIDE_ERR)); // the provider dropped its guide
-            else if (!guideFp(c, g).equals(U.prefs(c).getString(k(P_GUIDE_FP), ""))) ed.putLong(k(P_GUIDE_AT), 0); // or names another one
+            else if (!guideFp(c, g, r).equals(U.prefs(c).getString(k(P_GUIDE_FP), ""))) ed.putLong(k(P_GUIDE_AT), 0); // or names another one
             ed.commit();
             keep(r, tag(fp, at));
             return true;
@@ -713,7 +713,7 @@ final class Playlist {
         String gUrl = guideLink(c, r);
         if (gUrl == null) return Collections.emptyMap();
         if (allowFetch) ensureGuide(c, r, gUrl, wait, false);
-        String fp = guideFp(c, gUrl);
+        String fp = guideFp(c, gUrl, r);
         File f = guideFile(c);
         if (!fp.equals(U.prefs(c).getString(k(P_GUIDE_FP), "")) || !f.exists()) return Collections.emptyMap();
         try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8), 65536)) {
@@ -729,8 +729,10 @@ final class Playlist {
         return r != null && !u.isEmpty() && PlaylistParser.fingerprint(u).equals(r.srcFp);
     }
 
-    /** Which guide of which list a saved one is. */
-    private String guideFp(Context c, String gUrl) { return PlaylistParser.fingerprint(gUrl + "\n" + url(c)); }
+    /** Which guide of which list a saved one is; one from before a channel's shift counted (1.10.1) isn't it. */
+    private String guideFp(Context c, String gUrl, PlaylistParser.Result r) {
+        return PlaylistParser.fingerprint(gUrl + "\n" + url(c) + PlaylistParser.shifts(r));
+    }
 
     /** The guide link set in phone setup, else the one named inside the playlist, else null. */
     private String guideLink(Context c, PlaylistParser.Result r) {
@@ -746,7 +748,7 @@ final class Playlist {
     private String ensureGuide(Context c, PlaylistParser.Result r, String gUrl, boolean wait, boolean force) {
         int gen = guideGen.get();
         if (!current(c, r)) return null;
-        String fp = guideFp(c, gUrl);
+        String fp = guideFp(c, gUrl, r);
         if (!force && skipGuide(c, fp)) return null;
         if (!(wait ? lock() : GUIDE_LOCK.tryLock())) return null;
         try {
@@ -835,7 +837,7 @@ final class Playlist {
                 PlaylistParser.writeGuide(g, w);
             }
             synchronized (CH_LOCK) {
-                if (gen != guideGen.get() || !current(c, r) || !fp.equals(guideFp(c, gUrl))) return null;
+                if (gen != guideGen.get() || !current(c, r) || !fp.equals(guideFp(c, gUrl, r))) return null;
                 if (!tmp.renameTo(guideFile(c))) throw new IOException("rename");
                 // a guide that broke off is kept and tried again in a few hours, once; one over the size cap
                 // or that broke off twice in a row waits the usual day (or Reload now)

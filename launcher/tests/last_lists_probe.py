@@ -473,6 +473,7 @@ public class Probe {
         c.pm.has.add(ARC);
         U.clearNuvioCache();
         String used = U.nuvioPkg(c), second = used.equals(NUVIO) ? ARC : NUVIO;
+        U.prefs(c).edit().putLong("last_" + used, 1).apply(); // the one opened last
         tv = new ArrayList<>(Arrays.asList(row(used, "old", 9, 50)));
         see("A");
         tv = new ArrayList<>(Arrays.asList(row(used, "a1", 9, 50), row(used, "a2", 9, 50)));

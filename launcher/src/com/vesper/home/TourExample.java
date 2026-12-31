@@ -9,7 +9,7 @@ import android.widget.TextView;
 
 /**
  * The small example beside a step of the walkthrough ({@link Tour}): two states drawn here, one after the other, with
- * a label. Plain coloured shapes and an invented channel: no artwork, no real app, nothing of the TV's own, nothing to
+ * a label. Plain coloured shapes: no artwork, no real app, nothing of the TV's own, nothing to
  * press.
  */
 final class TourExample extends FrameLayout {
@@ -18,6 +18,9 @@ final class TourExample extends FrameLayout {
     private static final int FADE_MS = 600;
     private static final int[] COLOURS = {0xFF7A3B46, 0xFF35506F, 0xFF7D6A35, 0xFF2E6A5E, 0xFF574078, 0xFF8A5133,
             0xFF3C6D8A, 0xFF6B3553, 0xFF4F6B3A, 0xFF8A743C, 0xFF344A86, 0xFF7A4A3A};
+
+    /** Behind a folder. */
+    private static final int GLOW = 0xFF33264A;
 
     private final boolean still;
     private final View first, second;
@@ -41,25 +44,18 @@ final class TourExample extends FrameLayout {
         V.round(this, 13);
         FrameLayout a = new FrameLayout(c), b = new FrameLayout(c);
         switch (step) {
-            case Tour.APPS: // as in the guide, these two
-                put(a, new SetupPicture(c, SetupPicture.SCAN), 0, 0, W, H);
-                put(b, new SetupPicture(c, SetupPicture.SIGN_IN), 0, 0, W, H);
+            case Tour.PICTURE:
+                named(a, 6);
+                named(b, 11);
                 break;
-            case Tour.LINK:
-                put(a, new SetupPicture(c, SetupPicture.WHO), 0, 0, W, H);
-                put(b, new SetupPicture(c, SetupPicture.ON_HOME), 0, 0, W, H);
+            case Tour.FOLDERS:
+                folder(a, false);
+                folder(b, true);
                 break;
-            case Tour.SAVED:
-                saved(a);
-                all(b);
-                break;
-            case Tour.LOOK:
+            default: // Rest
                 film(a, 6);
-                film(b, 11);
-                break;
-            default: // Back to undo
-                watching(a, true);
-                watching(b, false);
+                put(b, bar(0xFF000000, 0), 0, 0, W, H);
+                put(b, middle("23:04", 15, 400, 0x80FFFFFF), 150, 96, 56, 24);
         }
         labels = labels(step);
         first = a;
@@ -84,11 +80,9 @@ final class TourExample extends FrameLayout {
     /** What the label says in each state. */
     static String[] labels(int step) {
         switch (step) {
-            case Tour.APPS: return new String[] {Tr.s(R.string.su_pic_scan), Tr.s(R.string.su_pic_sign)};
-            case Tour.LINK: return new String[] {Tr.s(R.string.su_pic_who), Tr.s(R.string.su_on_own)};
-            case Tour.SAVED: return new String[] {Tr.s(R.string.hm_watchlist), Tr.s(R.string.hm_see_all)};
-            case Tour.LOOK: return new String[] {"\u25c0", "\u25b6"}; // the buttons, as All apps shows them
-            default: return new String[] {Tr.s(R.string.hm_cw_hidden), Tr.s(R.string.cw_continue_watching)};
+            case Tour.PICTURE: return new String[] {"\u25c0", "\u25b6"}; // the buttons, as All apps shows them
+            case Tour.FOLDERS: return new String[] {Tr.s(R.string.ps_col_title), Tr.s(R.string.ps_col_title)};
+            default: return new String[] {Tr.s(R.string.wn_ambient), Tr.s(R.string.set_layout_ambient_rest)};
         }
     }
 
@@ -123,50 +117,50 @@ final class TourExample extends FrameLayout {
         else if (v.getAlpha() != alpha) v.animate().alpha(alpha).setDuration(FADE_MS).withLayer().start();
     }
 
-    // ------------------------------------------------------------------ the Watchlist
+    // ------------------------------------------------------------------ the films
 
-    /** Home: a film, and below it the row with what you saved. */
-    private void saved(FrameLayout in) {
-        poster(in, 6, 0, 0, W, 132);
-        put(in, bar(0xE6FFFFFF, 4), 20, 62, 138, 11);
-        put(in, bar(0x80FFFFFF, 2), 20, 84, 96, 4);
-        put(in, bar(0xB3FFFFFF, 2.5f), 20, 122, 58, 5);
-        for (int i = 0; i < 6; i++) poster(in, i, 20 + i * 66, 138, 56, 80);
-        ring(in, 20, 138, 56, 80, 6);
-    }
-
-    /** See all: every one of them, row after row. */
-    private void all(FrameLayout in) {
-        put(in, bar(0xB3FFFFFF, 2.5f), 20, 18, 78, 6);
-        for (int i = 0; i < 21; i++) poster(in, i, 20 + i % 7 * 54, 38 + i / 7 * 70, 44, 62);
-        ring(in, 20, 38, 44, 62, 6);
-    }
-
-    // ------------------------------------------------------------------ Ambient
-
-    /** A film's picture over the whole screen, with the time. */
-    private void film(FrameLayout in, int n) {
+    /** A film's picture over the whole screen. */
+    private void picture(FrameLayout in, int n) {
         poster(in, n, 0, 0, W, H);
         for (int i = 0; i < 3; i++) put(in, bar(U.mix(COLOURS[n], 0xFF0A0D18, 0.35f + i * 0.2f), 120), (n == 6 ? -40 : 90) + i * (n == 6 ? 130 : -70), 118 + i * 14, 260, 200); // hills
+    }
+
+    /** In Ambient: with the time. */
+    private void film(FrameLayout in, int n) {
+        picture(in, n);
         put(in, bar(0x99FFFFFF, 2), 20, 200, 74, 4);
         put(in, middle("21:04", 15, 400, 0xD9FFFFFF), 330, 186, 56, 24);
     }
 
-    // ------------------------------------------------------------------ Back to undo
+    /** On Home: with its name, the same one on each picture. */
+    private void named(FrameLayout in, int n) {
+        picture(in, n);
+        name(in);
+    }
 
-    /** What you're watching; {@code hidden}: without the first one, gone a moment ago. */
-    private void watching(FrameLayout in, boolean hidden) {
-        poster(in, 4, 0, 0, W, H);
-        put(in, bar(0x8C000000, 0), 0, 0, W, H);
+    private void name(FrameLayout in) {
         put(in, bar(0xE6FFFFFF, 4), 20, 62, 138, 11);
         put(in, bar(0x80FFFFFF, 2), 20, 84, 96, 4);
-        put(in, bar(0xB3FFFFFF, 2.5f), 20, 122, 84, 5);
-        for (int i = 0; i < 3; i++) {
-            int n = hidden ? i + 1 : i;
-            poster(in, n * 2 + 1, 20 + i * 130, 138, 118, 67);
-            put(in, bar(V.themeAccent, 1.5f), 29 + i * 130, 194, 84 - n * 17, 3);
+    }
+
+    /** A folder of a collection on its glow; {@code posters}: with its films behind it, as {@link Collage} hangs them. */
+    private void folder(FrameLayout in, boolean posters) {
+        put(in, bar(GLOW, 0), 0, 0, W, H);
+        if (posters) {
+            FrameLayout wall = new FrameLayout(getContext());
+            for (int i = 0; i < 18; i++) poster(wall, i * 5 + i / 6, 120 + i % 6 * 54, (i % 2 == 0 ? -34 : -8) + i / 6 * 78, 49, 73);
+            wall.setRotation(5);
+            put(in, wall, 0, 0, W, H);
+            for (GradientDrawable.Orientation from : new GradientDrawable.Orientation[] {GradientDrawable.Orientation.LEFT_RIGHT, GradientDrawable.Orientation.BOTTOM_TOP}) {
+                View over = new View(getContext()); // the glow again: most at the left, and where the row is
+                over.setBackground(new GradientDrawable(from, new int[] {GLOW, GLOW, GLOW & 0x33FFFFFF, GLOW & 0xFFFFFF}));
+                put(in, over, 0, 0, W, H);
+            }
         }
-        ring(in, 20, 138, 118, 67, 6);
+        name(in);
+        put(in, bar(0xB3FFFFFF, 2.5f), 20, 138, 84, 5);
+        for (int i = 0; i < 4; i++) poster(in, i * 2 + 1, 20 + i * 98, 154, 88, 50);
+        ring(in, 20, 154, 88, 50, 6);
     }
 
     private TextView middle(String s, float size, int weight, int colour) {

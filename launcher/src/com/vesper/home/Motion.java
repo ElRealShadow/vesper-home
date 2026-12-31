@@ -1,6 +1,8 @@
 package com.vesper.home;
 
 import android.content.Context;
+import android.content.SharedPreferences;
+import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
@@ -16,7 +18,22 @@ import android.widget.ScrollView;
 final class Motion {
     private Motion() {}
 
-    static boolean reduced(Context c) { return U.prefs(c).getBoolean(U.P_REDUCED_MOTION, false); }
+    /** Your own switch, once you touched it. Until then the TV's: animations can be off there altogether (1.10.1). */
+    static boolean reduced(Context c) {
+        SharedPreferences p = U.prefs(c);
+        return p.contains(U.P_REDUCED_MOTION) ? p.getBoolean(U.P_REDUCED_MOTION, false) : off(tvSpeed(c));
+    }
+
+    /** Android's own speed of animations: 1 as it comes, .5 with Vesper's Faster animations, 0 when they're off. */
+    static float tvSpeed(Context c) {
+        try {
+            return Settings.Global.getFloat(c.getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        } catch (Throwable t) {
+            return 1f;
+        }
+    }
+
+    static boolean off(float tvSpeed) { return tvSpeed <= 0.01f; }
 
     /** How long something may take that has its own way of fading (a page's backdrop): 0, at once. */
     static int ms(Context c, int ms) { return reduced(c) ? 0 : ms; }

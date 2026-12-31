@@ -556,6 +556,7 @@ public class SettingsActivity extends Activity {
         }
         // Listening first: an answer that lands while the dot is read still redraws it (Codex's beta.4 recheck)
         prefs.registerOnSharedPreferenceChangeListener(updaterKeys);
+        U.askAlways(); // you may have been in the TV's own settings
         refreshAll();
         updateConnectionStatus();
         checkForUpdates(false);
@@ -1247,7 +1248,7 @@ public class SettingsActivity extends Activity {
         // Only the glass gets lighter: moving the whole sheet made it jump sideways every time the rail passed Look.
         drawerGlass.setGlassTint(glassTint(wantPeek));
         // and the blurred Home behind steps aside, or "Live preview" would show nothing live (1.7.0)
-        if (behind != null) behind.preview(wantPeek, prefs.getBoolean(U.P_REDUCED_MOTION, false));
+        if (behind != null) behind.preview(wantPeek, Motion.reduced(this));
         Motion.lists(rootView);
     }
 
@@ -1947,9 +1948,12 @@ public class SettingsActivity extends Activity {
         action(SettingsIndex.SCREENSAVER.title(), rowHelp(SettingsIndex.SCREENSAVER), this::screensaverValue, this::tvScreensaver);
         final View ambientArt = toggle(SettingsIndex.AMBIENT_ART, U.P_AMBIENT_ART, true);
         final View ambientClock = toggle(SettingsIndex.AMBIENT_CLOCK, U.P_AMBIENT_CLOCK, true);
+        final View ambientRest = choice(SettingsIndex.AMBIENT_REST, U.P_AMBIENT_REST, Rest.NEVER, new int[] {Rest.NEVER, Rest.HOUR, Rest.NIGHT},
+                new String[] {Tr.s(R.string.never), Tr.s(R.string.rest_hour), Tr.s(R.string.rest_night)}); // 1.10.1
         refreshers.add(() -> { // the TV's screensaver follows these too, also with Ambient mode after at Never
             show(ambientArt, ambientOn());
             show(ambientClock, ambientOn());
+            show(ambientRest, ambientOn());
         });
     }
 
@@ -4028,7 +4032,7 @@ public class SettingsActivity extends Activity {
             choices.add(U.STREMIO);
             choices.add(U.VESPERTV);
         }
-        String autoPkg = installed.isEmpty() ? U.NUVIO_ARC : installed.get(0);
+        String autoPkg = installed.isEmpty() ? U.NUVIO_ARC : U.autoPlayer(this);
         String cur = U.chosenPlayer(this);
         int curIdx = Math.max(0, choices.indexOf(cur));
         String[] labels = new String[choices.size()];
@@ -4466,9 +4470,42 @@ public class SettingsActivity extends Activity {
         return rowBase(title, subtitle, false);
     }
 
+    /** A row whose value gets all the room its name leaves (1.10.1): a long one at Large was cut beside a short name. */
+    private static final class Row extends LinearLayout {
+        private TextView value;
+        Row(android.content.Context c) { super(c); }
+
+        /** This one is its value: never narrower than before. */
+        void value(TextView v) {
+            value = v;
+            v.setMaxWidth(U.s(VALUE));
+        }
+
+        @Override protected void onMeasure(int w, int h) {
+            if (value != null && MeasureSpec.getMode(w) == MeasureSpec.EXACTLY) {
+                int room = MeasureSpec.getSize(w) - getPaddingLeft() - getPaddingRight();
+                for (int i = 0; i < getChildCount(); i++) {
+                    View v = getChildAt(i);
+                    if (v.getVisibility() == GONE) continue;
+                    MarginLayoutParams p = (MarginLayoutParams) v.getLayoutParams();
+                    room -= p.leftMargin + p.rightMargin;
+                    if (v == value) continue;
+                    v.measure(0, 0); // as wide as it would like to be
+                    room -= v.getMeasuredWidth();
+                }
+                room = Math.max(U.s(VALUE), room);
+                if (room != value.getMaxWidth()) value.setMaxWidth(room);
+            }
+            super.onMeasure(w, h);
+        }
+    }
+
+    /** As wide as a value may always be. */
+    private static final int VALUE = 220;
+
     /** An empty row on the page: found by its tag, with its help line and the usual keys. */
     private LinearLayout rowBox(String tag, String help, int high) {
-        final LinearLayout row = U.row(this);
+        final LinearLayout row = new Row(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(V.dp(ROW_IN), 0, V.dp(ROW_IN), 0);
         row.setFocusable(true);
@@ -4570,7 +4607,7 @@ public class SettingsActivity extends Activity {
         val.setEllipsize(TextUtils.TruncateAt.END);
         val.setGravity(Gravity.END);
         val.setPadding(U.s(6), 0, 0, 0);
-        val.setMaxWidth(U.s(220));
+        ((Row) row).value(val);
         row.addView(val, U.llp(U.WRAP, U.WRAP, 14, 0, 0, 0));
         final Runnable refresh = () -> {
             int v = now.get();
@@ -4626,8 +4663,9 @@ public class SettingsActivity extends Activity {
     }
 
     private View toggle(String title, String subtitle, final String key, final boolean def, boolean personal) {
-        return switchRow(title, subtitle, () -> prefs.getBoolean(key, def), () -> {
-            prefs.edit().putBoolean(key, !prefs.getBoolean(key, def)).apply();
+        final On now = U.P_REDUCED_MOTION.equals(key) ? () -> Motion.reduced(this) : () -> prefs.getBoolean(key, def); // the TV can have it on already
+        return switchRow(title, subtitle, now, () -> {
+            prefs.edit().putBoolean(key, !now.get()).apply();
             if ("art_colours".equals(key)) takeAccent();
             else for (Runnable r : refreshers) r.run();
             if (U.P_REDUCED_MOTION.equals(key)) Motion.lists(rootView);
@@ -5196,8 +5234,8 @@ public class SettingsActivity extends Activity {
         final TextView val = settingsText(this, "", 13, 0xB3FFFFFF, U.REG);
         val.setSingleLine(true);
         val.setEllipsize(TextUtils.TruncateAt.END);
-        val.setMaxWidth(U.s(220));
         val.setGravity(Gravity.END);
+        ((Row) row).value(val);
         row.addView(val, U.llp(U.WRAP, U.WRAP, 12, 0, 0, 0));
         final TextView arrow = opens ? arrow() : null;
         if (arrow != null) row.addView(arrow, U.llp(U.WRAP, U.WRAP, 6, 0, 0, 0));

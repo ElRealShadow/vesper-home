@@ -7,6 +7,7 @@ Release history for **Vesper Home** (`com.vesper.home`).
 
 | Version | Date | Summary |
 |---|---|---|
+| [v1.10.1](#v1101) | 1 Jan 2027 | Sharper film pictures, also on a TV with 2 GB, and you can choose another picture for a film. The posters of its own films behind a Nuvio collection. Ambient can go dark after an hour or at night. The album cover waits for the next one. The HDMI button on a Fire TV. In Classic: TV Guide in the row of apps, no heading above the streaming services, the title in the middle when there are fewer rows. Titles from Wholphin in Continue watching, one stream while you hold a channel button, and a channel that freezes starts again. A new season brings its series back, films you've seen aren't suggested again. Pause and Next in the menu on the clock. Auto takes the Nuvio app you used last, titles in Continue watching show their logo again |
 | [v1.10.0](#v1100) | 30 Dec 2026 | A guide that connects the apps you already use, one page for each: Nuvio, Stremio, Jellyfin, Simkl and MDBList. Everyone's own Continue watching from their own Nuvio profile, one Watchlist with Nuvio if you want it, a setup that asks one question at a time, everyone's own row there at once after a switch, Nuvio asks who's watching when someone else opens it, what you're watching in Stremio, a bigger film title in Classic, Nuvio collections by QR code right where you choose them, a Watchlist of 300 titles, how many titles a list has, a switch for only whole cards, film pictures that leave room for the words, Left and Right in Ambient, Jellyfin as player, Home ends a screensaver |
 | [v1.9.4](#v194) | 28 Dec 2026 | Press the rows of Home in the order you want, Nuvio collections included, a collection and larger text in Classic, See all first starts on See all, a new version as a small pill on Home, the album cover in Ambient, Settings in short pages, recent apps on TVs that have none, lighter behind a film, your TV's details for a bug report |
 | [v1.9.3](#v193) | 27 Dec 2026 | Choose which Nuvio collections show, their rows' own names, See all first or last, the order of the rows, find a channel by name, favourites from every country in one list, up to three playlists in one list, ten add-on lists, today's games from VesperTV, film pictures without text, a new first screen, four more Nuvio apps straight to their streams, WuPlay and STRMR as player |
@@ -35,6 +36,87 @@ Release history for **Vesper Home** (`com.vesper.home`).
 | [v1.1.1](#v111) | 5 Dec 2026 | Custom icons for Vesper tiles, safe uninstall, setup checklist, update check |
 | [v1.1.0](#v110) | 5 Dec 2026 | Phone setup (QR), °C / °F, Nuvio fork detection |
 | [v1.0.0](#v100) | 3 Dec 2026 | First release |
+
+---
+
+## v1.10.1
+
+*1 January 2027*
+
+Film pictures are sharper, a Nuvio collection shows what's in it, and Ambient can go dark for the night. A new season brings its series back in Continue watching. Also: the HDMI button on a Fire TV, three things people asked for in the Classic layout, and a list of repairs.
+
+### Film pictures
+
+- **Sharper on a TV with 2 GB of memory**, like the Fire TV Stick 4K Max: the picture behind Home, on the service pages and in Ambient now fills the screen in full HD. It was made for a smaller screen and stretched. A TV with less memory, like the Chromecast HD, keeps the smaller ones.
+- **A film's name and the large picture on its page** are sharper on every TV.
+- **The sharpest one wins.** If a film has full HD pictures without text, Vesper only picks from those. A film from your Watchlist or an add-on's list whose own picture is small or from another site gets TMDB's, if Vesper knows its number for certain.
+- **Another picture:** don't like the one behind a film? Hold **OK** on it and choose **Another picture**. **Left** and **Right** show the others, **OK** keeps one, **Back** changes nothing. Yours then shows on Home, on the film's page, in Ambient and in the screensaver, for everyone on this TV. Pick **Automatic**, the first one, to go back to Vesper's choice. It needs a TMDB key.
+
+### Behind your Nuvio collections
+
+- **The posters of its own films.** A folder that only has a coloured glow behind it, or nothing, now shows its films there. Rest on it and Vesper makes the picture from their posters. That takes a few seconds the first time. After that it's there at once, also without internet, for the 40 folders you saw last. A folder with a real picture keeps it. One with fewer than twelve films, like a film series, shows the large picture of its first film instead.
+
+### Ambient
+
+- **Rest**, under **Settings → Home & ambient → Ambient & screensaver**: after an hour, or at night (between 23:00 and 6:00, ten minutes after Ambient started), the pictures go away and only a small, dim clock is left on black. It moves every minute. **OK**, the arrows or **Back** bring Home back, and that first press opens nothing. The volume and music buttons keep doing their own job. While music plays the pictures stay. It's off until you choose it. On a TV that isn't OLED the light behind the screen stays on.
+- **The album cover waits for the next one.** Many music apps send a new song first and its cover a second or two later, and in between the film pictures came up. Now the old cover stays until the new one is there, for three seconds at most.
+
+### Continue watching and For you
+
+- **A new season brings its series back.** You finished season two last year, and season three is out: the series is in Continue watching again, at the first episode of season three, for two months. The newest episode of a series you're up to date with moves to the front the same way. This needs Nuvio Connect, which knows what you watched up to three years ago. With Simkl or MDBList it works for the series on their own list of what's next.
+- **Films you've seen aren't suggested again** in For you, nor are series you've already started. This needs Nuvio Connect too: with Simkl or MDBList, Vesper only knows what's on their list of what you're watching.
+- **A suggestion you keep passing by goes away for three months.** That's one you had on screen on five different days, over at least two weeks, without opening it.
+
+### The menu on the clock
+
+- While a song shows at the top it starts with **Pause**, **Next song** and **Open** with the name of your music app. Each one is only there if the app allows it.
+- **A song you pause while Home is on screen stays at the top for ten minutes**, half as bright, so **Play** is still there. You need **Song at the top** for both, and they don't work on a Fire TV, because a Fire TV doesn't let Vesper see what's playing.
+
+### Classic layout
+
+- **TV Guide** stands in your row of apps, right before **All apps**, with a small red dot, or with your own Live TV icon. It was a wide tile at the front of the streaming services. It does the same as before: rest on it to see what's on now, press OK for the guide, hold OK to take it off Home ([#30](https://github.com/KC900/vesper-home/issues/30)).
+- **No heading above the streaming services.** Their logos say enough, and the rows get that room.
+- **The title in the middle.** With three rows or fewer on Home (the apps are one), the film's title stands in the middle of the free room above them, not up at the top. Vesper now counts the rows you really see: with the services off it still kept their room free, and the title small ([#31](https://github.com/KC900/vesper-home/issues/31)).
+
+### Cinema Dock
+
+- **The selected app stands in the middle of the dock**, with as much room above it as below. It was lifted a little, so it stood closer to the top.
+
+### The TV's own settings
+
+- **Animations switched off on the TV** now count in Vesper too, as if **Reduced motion** is on. If you've touched that switch yourself, yours wins.
+- **Large text on the TV:** a new install starts at the Large size then. Nothing changes if you already use Vesper.
+- **With a screen reader on**, the Spotlight no longer moves on while it reads.
+
+### What's new
+
+- After the update, **What's new** shows three things: another picture, the posters behind a folder, and Rest.
+
+### Fixed
+
+- **HDMI on a Fire TV** (seen on a Fire TV Cube 3): the HDMI button opened Amazon's live TV settings and the input didn't change. Vesper now asks Amazon's own input switch for that HDMI number. If nothing happens, Amazon's list of inputs opens, and you pick it there. This comes from what other apps do on Fire TVs with HDMI inputs; it hasn't been tried on a real Cube yet.
+- **HDMI on some projectors** (someone with an HY300 couldn't get to theirs): projectors like that can tell Android they have HDMI inputs while only the maker's own app opens one. If nothing else on it does, Vesper now opens that app. It knows three, from what other projects found; it hasn't been tried on a real projector.
+- **Only whole cards left a gap on the left** at the end of Classic's row of apps ([#29](https://github.com/KC900/vesper-home/issues/29)). Apps are as wide as their name, so the first one didn't fit there and was left out. Now there's always one at the left edge, and any room that's left over is on the right.
+- **Titles from Wholphin** (1.1.0 to 1.1.2) never came up in Continue watching. Wholphin writes the time you last watched in seconds where Android asks for thousandths, so Vesper took every title for one from 1970 and left it out.
+- **Continue watching stayed empty** on some TVs that were updated to Android 12, like Philips TVs from 2019. Vesper asked the TV for everything it keeps about a title, and one part of that doesn't exist on those TVs. It now asks only for what it uses. The fault comes from what another project found on such TVs; we don't have one to try it on.
+- **Holding a channel button** full screen in Live TV started a stream at every channel you passed. If your provider allows one stream at a time, that could lock you out for a while. The names still go along while you hold it, but the stream now starts once, when you let go. With quick presses it starts at the first channel and where you stop. Some remotes send quick presses while you hold a button, so there it's two streams.
+- **A channel that froze or dropped out stayed that way.** When the picture stands still for 15 seconds Vesper now starts it again, first with the same link, then with the next one. If none of them works it says so and tries again a few times, and also when the TV's internet comes back.
+- **The TV stayed on all night** with Live TV open on a channel that wasn't working. Now the TV goes to sleep at its own time then. While a channel plays there it stays on, as before. If you left Home standing on **Live TV**, the channel that plays behind it without sound kept the TV on too, and now it doesn't.
+- **Channels with a time shift in your playlist** (`tvg-shift`, a "+1" channel for example) showed the programme of another hour.
+- **One slow website held up all the other pictures** on Home. Vesper now asks one site for three pictures at a time at most, and only one if it doesn't answer.
+- **A title you took out of Continue watching came back** if you had already taken out 120 others. The newest 120 now stay out.
+- **Titles in Continue watching showed their name as plain text** instead of their logo. Without Nuvio Connect that was nearly every title, because Nuvio's own list on the TV only gives an IMDb number and Vesper didn't look for a logo with that. With Nuvio Connect it happened now and then, when the logo came in very quickly.
+- **With two Nuvio apps, Auto always took Nuvio Arc.** Titles opened there and Continue watching came from there, also if you only use the other one. **Player app** on **Auto** now takes the Nuvio app you used last. If you set a default for Nuvio's links in Android, it takes that one. A Nuvio app you picked yourself in Settings stays.
+- **Names were cut off.** The role under an actor, the film titles on an actor's page and in Search, and a long name under **Who's watching?** now get two lines. At the large sizes a long value in Settings uses the free room next to it, and Live TV leaves out when your playlist was read if that doesn't fit.
+- **See all stood after a list that was already whole**, like three films of one series, because the add-on said its lists can have more pages. Vesper now asks if anything comes after it. If the add-on doesn't answer within two seconds, See all stays.
+- **A folder's name stood above its posters again**, as in "Lord of the Rings · Films". Now it only says "Films".
+- **A freeze didn't show up in a bug report.** The details now say when Android stopped Vesper and why, on Android 11 and newer.
+- **A link to a channel changed your guide's country.** Opening a channel from another app, or from Google TV's search, also switched the TV guide to that channel's country and kept it. It now only opens the channel.
+- **The Home button's own key could break** if the TV lost power at the wrong moment while Vesper saved it, and then connecting to the TV itself never worked again. It's now written in full before the old one goes, and a broken one is made again. Profile photos are saved the same way.
+- **Vesper kept redoing the glass** of its buttons four times a second, all evening, because the picture behind them drifts very slowly. It now only does that when the picture changes. You see nothing of it; a slow TV has more left for your presses.
+- **JustWatch is named** in **About** and in the privacy page: TMDB gets from them which service has a title.
+
+*Tried on a Fire TV Stick 4K Max: the pictures, Another picture, the posters behind a folder, the names on two lines, holding a channel button, and a channel that freezes or drops out. On an NVIDIA Shield: the same channels, the menu on the clock and the album cover with TIDAL, and two Nuvio apps. On a Chromecast HD: Home, a film's page, Search, and the logos in Continue watching. Rest and the rest of this list were only tried in Android's TV emulator, with stand-ins for Amazon's input switch, for a projector's HDMI app, for Wholphin and for a series with a new season.*
 
 ---
 

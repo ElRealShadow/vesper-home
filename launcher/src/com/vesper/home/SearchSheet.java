@@ -1029,8 +1029,9 @@ final class SearchSheet {
                 col.setClipChildren(false);
                 col.setGravity(Gravity.CENTER_HORIZONTAL);
                 col.addView(wrap, new LinearLayout.LayoutParams(pw + pad * 2, ph + pad * 2));
-                t.setSingleLine(true);
+                t.setMaxLines(2);
                 t.setEllipsize(TextUtils.TruncateAt.END);
+                V.fitWords(t, pw + pad * 2);
                 t.setGravity(Gravity.CENTER);
                 col.addView(t, lp(pw + pad * 2, U.WRAP, 0, 4, 0, 0));
                 String sub = !TextUtils.isEmpty(it.year) ? it.year + (!TextUtils.isEmpty(it.rating) ? " \u00b7 " + it.rating : "") : (it.rating == null ? "" : it.rating);
@@ -1090,8 +1091,9 @@ final class SearchSheet {
                 if (!TextUtils.isEmpty(pm.role)) {
                     TextView rl = V.text(act, pm.role, 8, 400, U.alpha(V.TEXT, 0.56f));
                     rl.setGravity(Gravity.CENTER);
-                    rl.setSingleLine(true);
+                    rl.setMaxLines(2);
                     rl.setEllipsize(TextUtils.TruncateAt.END);
+                    V.fitWords(rl, V.dp(72));
                     c.addView(rl, lp(V.dp(72), U.WRAP, 0, 1, 0, 0));
                 }
                 c.setOnFocusChangeListener((v, has) -> {

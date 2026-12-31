@@ -13,6 +13,8 @@ final class Tone {
     static final float[] HERO = {0f, 0.40f, 0.66f, 0.94f};
     /** Where they sit over Classic's four rows, beside the bar (1.10); at Compact they're a little lower. */
     static final float[] HIGH = {0f, 0.06f, 0.52f, 0.38f};
+    /** Where they sit in Classic below the bar, in the middle of the room over its rows (1.10.1): over three rows, or over the apps alone. */
+    static final float[] MID = {0f, 0.14f, 0.58f, 0.62f};
     /** A service's page: its title block and the name of its first row; and See all's one line, across the screen. */
     static final float[] PAGE = {0f, 0.18f, 0.60f, 0.52f};
     /** See all's one line, from its top to its bottom; and how dark (0 to 255) it is behind it on a white picture. */
@@ -60,12 +62,13 @@ final class Tone {
 
     /** The extra scrims: behind the hero's text and behind the top bar, each 0 (none) to 1 (full). */
     static final class Levels {
-        final float hero, top, high;
+        final float hero, top, high, mid;
 
-        Levels(float hero, float top, float high) {
+        Levels(float hero, float top, float high, float mid) {
             this.hero = hero;
             this.top = top;
             this.high = high;
+            this.mid = mid;
         }
 
         @Override public String toString() {
@@ -73,11 +76,11 @@ final class Tone {
         }
     }
 
-    static final Levels NONE = new Levels(0f, 0f, 0f);
+    static final Levels NONE = new Levels(0f, 0f, 0f, 0f);
 
-    /** The scrims for a backdrop whose hero area is {@code hero} bright, whose top band is {@code top} and whose top left is {@code high} bright. */
-    static Levels levels(float hero, float top, float high) {
-        return new Levels(ramp(0.45f, 0.75f, hero), ramp(0.50f, 0.85f, top), ramp(0.45f, 0.75f, high));
+    /** The scrims for a backdrop whose hero area is {@code hero} bright, its top band {@code top}, and where Classic's title is {@code high} or {@code mid}. */
+    static Levels levels(float hero, float top, float high, float mid) {
+        return new Levels(ramp(0.45f, 0.75f, hero), ramp(0.50f, 0.85f, top), ramp(0.45f, 0.75f, high), ramp(0.45f, 0.75f, mid));
     }
 
     /** The extra shade a service's page needs behind its text, 0 to 1: as much as Home's title gets. */
@@ -109,7 +112,7 @@ final class Tone {
 
     /** From the pixels of the sampled copy. */
     static Levels of(int[] argb, int w, int h) {
-        return levels(luma(argb, w, h, HERO), luma(argb, w, h, TOP), luma(argb, w, h, HIGH));
+        return levels(luma(argb, w, h, HERO), luma(argb, w, h, TOP), luma(argb, w, h, HIGH), luma(argb, w, h, MID));
     }
 
     /*
@@ -120,7 +123,7 @@ final class Tone {
      * text sits, then a smooth fade to nothing at the top (over a taller box) and at the right.
      */
     static final int SCRIM_W_DP = 660, SCRIM_H_DP = 440, SCRIM_OLD_H_DP = 340;
-    /** The same shade drawn taller than the screen (540), so it's still dark behind a title beside the bar (1.10). */
+    /** The same shade drawn taller than the screen (540), so it's still dark behind Classic's title, beside the bar or in the middle (1.10). */
     static final int SCRIM_HIGH_DP = 640;
     /** The baked picture: small, since it's soft enough to stretch over the box. */
     static final int SCRIM_PX_W = 132, SCRIM_PX_H = 88;

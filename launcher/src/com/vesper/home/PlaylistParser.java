@@ -105,6 +105,8 @@ final class PlaylistParser {
         /** Unique within the playlist: the display name, with " #2" etc. when two different channels share it. */
         String id;
         String name, tvgId = "", tvgName = "", logo, group = "";
+        /** tvg-shift: how much later (or earlier) than its guide says it shows everything, in seconds (1.10.1). */
+        int shift;
         final List<Stream> streams = new ArrayList<>();
     }
 
@@ -112,6 +114,8 @@ final class PlaylistParser {
         final List<Entry> channels = new ArrayList<>();
         /** The guide named in the #EXTM3U header (url-tvg / x-tvg-url), or null. */
         String tvgUrl;
+        /** The shift of channels that don't name their own (tvg-shift in the header), in seconds. */
+        int shift;
         int skippedVod, skippedOther;
         boolean truncated;
         /** The link is a single HLS stream, not a channel list. */
@@ -219,6 +223,7 @@ final class PlaylistParser {
                         Map<String, String> h = new HashMap<>();
                         parseAttrs(line.substring(7), 0, h);
                         res.tvgUrl = firstHttp(h.get("url-tvg"), h.get("x-tvg-url"), h.get("tvg-url"));
+                        res.shift = shift(h.get("tvg-shift"), 0);
                     }
                 } else if (up.startsWith("#EXTINF")) {
                     // options may come before or after #EXTINF; only an #EXTINF that never got a link drops them
@@ -275,6 +280,7 @@ final class PlaylistParser {
                 e.tvgName = tvgName;
                 e.logo = emptyToNull(firstNonEmpty(a.get("tvg-logo"), a.get("logo")));
                 e.group = nz(group);
+                e.shift = shift(a.get("tvg-shift"), res.shift);
                 // unique even when a channel is literally called "A #2" and two others are called "A"
                 String id = name;
                 for (int n = 2; !ids.add(id.toLowerCase(Locale.ROOT)); n++) id = name + " #" + n;
@@ -389,6 +395,7 @@ final class PlaylistParser {
                 if (!e.tvgName.isEmpty()) sb.append(" tvg-name=\"").append(attr(e.tvgName)).append('"');
                 if (e.logo != null) sb.append(" tvg-logo=\"").append(attr(e.logo)).append('"');
                 if (!e.group.isEmpty()) sb.append(" group-title=\"").append(attr(e.group)).append('"');
+                if (e.shift != 0) sb.append(" tvg-shift=\"").append(e.shift / 3600.0).append('"');
                 sb.append(',').append(e.name.replace('\n', ' ').replace('\r', ' ')).append('\n');
                 if (s.ua != null) sb.append("#EXTVLCOPT:http-user-agent=").append(line(s.ua)).append('\n');
                 if (s.ref != null) sb.append("#EXTVLCOPT:http-referrer=").append(line(s.ref)).append('\n');
@@ -412,19 +419,48 @@ final class PlaylistParser {
 
     // ------------------------------------------------------------------ matching
 
-    /** The key a channel's programmes are stored under: its tvg-id, or else its name. */
+    /**
+     * The key a channel's programmes are stored under: its tvg-id, or else its name. A channel that shows them an hour later
+     * has the same tvg-id as the first one, so its shift is part of it (1.10.1).
+     */
     static String guideKey(Entry e) {
-        if (!e.tvgId.isEmpty()) return "i:" + e.tvgId.toLowerCase(Locale.ROOT);
-        return "n:" + normName(!e.tvgName.isEmpty() ? e.tvgName : e.name);
+        String later = e.shift == 0 ? "" : "|" + e.shift;
+        if (!e.tvgId.isEmpty()) return "i:" + e.tvgId.toLowerCase(Locale.ROOT) + later;
+        return "n:" + normName(!e.tvgName.isEmpty() ? e.tvgName : e.name) + later;
+    }
+
+    /** "1", "+1" or "-3.5" (hours) in seconds, to the minute; {@code none} when it isn't there or can't be right. */
+    static int shift(String hours, int none) {
+        if (hours == null || hours.trim().isEmpty()) return none;
+        try {
+            double h = Double.parseDouble(hours.trim().replace(',', '.'));
+            return Math.abs(h) <= 24 ? (int) Math.round(h * 60) * 60 : none;
+        } catch (NumberFormatException e) {
+            return none;
+        }
+    }
+
+    /** The channels that show their guide at another time, and by how much; "" when none does. A guide saved with other ones isn't good enough. */
+    static String shifts(Result r) {
+        StringBuilder b = new StringBuilder();
+        for (Entry e : r.channels) if (e.shift != 0) b.append('\n').append(guideKey(e));
+        return b.toString();
     }
 
     /**
      * What a guide may be matched against: tvg-ids (with and without an "@feed" suffix, so a guide's plain "One.be"
-     * fills both One.be@HD and One.be@SD) and normalised names (first channel wins).
+     * fills both One.be@HD and One.be@SD) and normalised names (first channel wins, and the first of each time shift).
      */
     static final class Want {
         final Map<String, List<String>> ids = new HashMap<>();
-        final Map<String, String> names = new HashMap<>();
+        final Map<String, List<String>> names = new HashMap<>();
+        /** The keys of the channels with a shift, and how far the guide is read before and after its window for them. */
+        final Map<String, Integer> shifts = new HashMap<>();
+        int before, after;
+        int shift(String key) {
+            Integer s = shifts.get(key);
+            return s == null ? 0 : s;
+        }
         boolean isEmpty() { return ids.isEmpty() && names.isEmpty(); }
         private void addId(String id, String key) {
             List<String> l = ids.get(id);
@@ -437,6 +473,11 @@ final class PlaylistParser {
         Want w = new Want();
         for (Entry e : channels) {
             String key = guideKey(e);
+            if (e.shift != 0) {
+                w.shifts.put(key, e.shift);
+                w.before = Math.max(w.before, e.shift);
+                w.after = Math.max(w.after, -e.shift);
+            }
             if (!e.tvgId.isEmpty()) {
                 String id = e.tvgId.toLowerCase(Locale.ROOT);
                 w.addId(id, key);
@@ -445,7 +486,12 @@ final class PlaylistParser {
             }
             for (String nm : new String[] {e.tvgName, e.name}) {
                 String nn = normName(nm);
-                if (!nn.isEmpty() && !w.names.containsKey(nn)) w.names.put(nn, key);
+                if (nn.isEmpty()) continue;
+                List<String> l = w.names.get(nn);
+                if (l == null) { l = new ArrayList<>(1); w.names.put(nn, l); }
+                boolean had = false;
+                for (String k : l) had |= w.shift(k) == e.shift;
+                if (!had) l.add(key);
             }
         }
         return w;
@@ -584,7 +630,7 @@ final class PlaylistParser {
                     if (curKeys != null && total < MAX_PROGS) {
                         long s = xmltvTime(p.getAttributeValue(null, "start"));
                         long e = xmltvTime(p.getAttributeValue(null, "stop"));
-                        if (s > 0 && s < to && (e <= 0 ? s > from - 6 * 3600 : e > from && e > s)) {
+                        if (inside(s, e, from - want.before, to + want.after)) {
                             cur = new Prog();
                             cur.s = s;
                             cur.e = e > 0 ? e : 0;
@@ -624,8 +670,8 @@ final class PlaylistParser {
                     boolean viaId = keys != null;
                     if (keys == null && names != null) {
                         for (String dn : names) {
-                            String k = want.names.get(normName(dn));
-                            if (k != null) { keys = Collections.singletonList(k); break; }
+                            keys = want.names.get(normName(dn));
+                            if (keys != null) break;
                         }
                     }
                     if (keys != null) {
@@ -651,9 +697,11 @@ final class PlaylistParser {
                     if (cur != null && cur.t != null) {
                         for (String key : curKeys) {
                             if (total >= MAX_PROGS) break;
+                            int sh = want.shift(key);
+                            if ((want.before > 0 || want.after > 0) && !inside(cur.s + sh, cur.e <= 0 ? 0 : cur.e + sh, from, to)) continue;
                             List<Prog> l = out.get(key);
                             if (l == null) { l = new ArrayList<>(); out.put(key, l); }
-                            if (l.size() < budget) { l.add(cur); total++; }
+                            if (l.size() < budget) { l.add(sh == 0 ? cur : later(cur, sh)); total++; }
                         }
                     }
                     cur = null;
@@ -690,6 +738,19 @@ final class PlaylistParser {
         }
         out.values().removeIf(List::isEmpty);
         return out;
+    }
+
+    /** Whether a programme is on between {@code from} and {@code to}; one without an end counts six hours. */
+    private static boolean inside(long s, long e, long from, long to) {
+        return s > 0 && s < to && (e <= 0 ? s > from - 6 * 3600 : e > from && e > s);
+    }
+
+    private static Prog later(Prog p, int by) {
+        Prog q = new Prog();
+        q.s = p.s + by;
+        q.e = p.e <= 0 ? 0 : p.e + by;
+        q.t = p.t; q.sub = p.sub; q.desc = p.desc; q.cat = p.cat; q.icon = p.icon;
+        return q;
     }
 
     private static List<String> idKeys(Want w, String id) {

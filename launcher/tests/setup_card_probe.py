@@ -107,7 +107,7 @@ public class HomeActivity {
 //ROW
     }
     void showOnWall(Bitmap b, int ms, Object t) { wall.up = b; } void setShadeLevel(float f) { shade = f; } void setTextShade(Object o) {} void setAccent(Integer a) { accent = a; } void styleSpotBtn(boolean f) {} int cardZoom(View v, boolean b) { return 1; } int focusMs() { return 0; } void lightFocus(View v, boolean h, float f) {} void disarmTrend() {} void spotArm(boolean b) {} void updateDockCaption(Object o) {}
-    static boolean callOffComing(Object a, Object b) { return false; } void showLiveBackdrop() { wall.up = new Bitmap(); } void showBackdrop(Object k, String a, int t) { film++; } void showWallpaper(boolean n) {} Nuvio.Item findInContinue(Nuvio.Item i) { return null; } void openDetails(Nuvio.Item i) { opened = "details " + i.t; } void openSettings(Intent i) { opened = i.x; }
+    static boolean callOffComing(Object a, Object b) { return false; } void showLiveBackdrop() { wall.up = new Bitmap(); } void showBackdrop(Object k, String a, int t) { film++; } static boolean isFolder(Object k) { return false; } void folderBackdrop(Object k, String a, int t) { film++; } void showWallpaper(boolean n) {} Nuvio.Item findInContinue(Nuvio.Item i) { return null; } void openDetails(Nuvio.Item i) { opened = "details " + i.t; } void openSettings(Intent i) { opened = i.x; }
     static String heroArt(Nuvio.Item i) { return "art of " + i.t; }
     void showTrend(int i) { if (trend.isEmpty()) return; Nuvio.Item it = trend.get(0);
 //GATE

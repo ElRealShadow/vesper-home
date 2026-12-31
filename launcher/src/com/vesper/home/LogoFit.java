@@ -202,16 +202,16 @@ final class LogoFit {
      * {@code more}: pixels in the file for each of the picture's. {@code fills}: a small picture was made larger until
      * it filled the box (Ambient); elsewhere it kept its own size.
      */
-    static int[] name(int inkW, int inkH, int picW, int picH, float more, int boxW, int boxH, boolean fills) {
-        double area = AREA_SHARE * boxW * (double) boxH, k = Math.sqrt(area / (inkW * (double) inkH));
-        k = Math.min(Math.min(k, MOST * Math.max(1f, more)), Math.min(boxW / (double) inkW, boxH / (double) inkH));
-        if (inkW / (double) inkH >= WIDE * boxW / boxH) k = Math.max(k, whole(picW, picH, boxW, boxH, fills));
+    static int[] name(double inkW, double inkH, double picW, double picH, float more, int boxW, int boxH, boolean fills) {
+        double area = AREA_SHARE * boxW * (double) boxH, k = Math.sqrt(area / (inkW * inkH));
+        k = Math.min(Math.min(k, MOST * Math.max(1f, more)), Math.min(boxW / inkW, boxH / inkH));
+        if (inkW / inkH >= WIDE * boxW / boxH) k = Math.max(k, whole(picW, picH, boxW, boxH, fills));
         return new int[] {Math.max(1, (int) Math.round(inkW * k)), Math.max(1, (int) Math.round(inkH * k))};
     }
 
     /** How a whole picture is scaled into the box, as it was for every logo until now. */
-    static double whole(int picW, int picH, int boxW, int boxH, boolean fills) {
-        double k = Math.min(boxW / (double) picW, boxH / (double) picH);
+    static double whole(double picW, double picH, int boxW, int boxH, boolean fills) {
+        double k = Math.min(boxW / picW, boxH / picH);
         return fills ? k : Math.min(1.0, k);
     }
 
@@ -221,7 +221,8 @@ final class LogoFit {
      * The rest as in {@link Img#load}, also once the picture is there: cancelled or replaced meanwhile, it isn't answered,
      * and after {@link #clear} it isn't kept. Off the main thread, unless it was made before.
      */
-    static void name(Context c, final String url, final int boxW, final int boxH, final boolean fills, int prio, Object owner, Object target, final Img.Cb cb) {
+    static void name(Context c, String link, final int boxW, final int boxH, final boolean fills, int prio, Object owner, Object target, final Img.Cb cb) {
+        final String url = Sizes.name(link);
         final String key = url + "@" + boxW + "x" + boxH + fills;
         final Context app = c.getApplicationContext();
         Img.load(c, url, boxW, prio, owner, target, bm -> {
@@ -234,7 +235,8 @@ final class LogoFit {
             U.ART.execute(() -> {
                 if (!still.wanted()) return;
                 final Bitmap now = made(app, url, bm, boxW, boxH, fills);
-                synchronized (names) { if (turn == cleared) names.put(key, now); }
+                boolean own = Img.there(app, url); // not kept when it was made from a smaller one, without internet: the real one comes later
+                synchronized (names) { if (turn == cleared && own) names.put(key, now); }
                 U.MAIN.post(() -> { if (still.wanted()) cb.done(now); });
             });
         });
@@ -244,19 +246,29 @@ final class LogoFit {
      * What is shown of a logo's picture ({@code w} x {@code h}, its ink {@code f}), and how large: {x, y, w, h, shown w,
      * shown h}. A logo that fills its whole picture, or stands on a colour of its own, stays whole.
      */
-    static int[] placed(Fit f, int w, int h, float more, int boxW, int boxH, boolean fills) {
+    static int[] placed(Fit f, int w, int h, float more, float before, int boxW, int boxH, boolean fills) {
+        double pw = w * (double) before, ph = h * (double) before; // what it was made of until 1.10.1
         if (f.picture || f.bg != 0) {
-            double k = whole(w, h, boxW, boxH, fills);
-            return new int[] {0, 0, w, h, Math.max(1, (int) Math.round(w * k)), Math.max(1, (int) Math.round(h * k))};
+            double k = whole(pw, ph, boxW, boxH, fills);
+            return new int[] {0, 0, w, h, Math.max(1, (int) Math.round(pw * k)), Math.max(1, (int) Math.round(ph * k))};
         }
-        int[] s = name(f.w, f.h, w, h, more, boxW, boxH, fills);
+        int[] s = name(f.w * (double) before, f.h * (double) before, pw, ph, before < 1f ? 1f : more, boxW, boxH, fills);
         return new int[] {f.x, f.y, f.w, f.h, s[0], s[1]};
+    }
+
+    /**
+     * A film's name comes in a larger file since 1.10.1, to be sharp, not to be larger: how large it's shown is still
+     * reckoned from the 500 pixels it was. This is the part of the {@code w} pixels it has now; 1 for any other.
+     */
+    static float asBefore(String url, int w, int file) {
+        return Sizes.NAME.equals(Sizes.size(url)) && Math.min(w, file) > Sizes.NAME_BEFORE_W ? Sizes.NAME_BEFORE_W / (float) w : 1f;
     }
 
     private static Bitmap made(Context app, String url, Bitmap bm, int boxW, int boxH, boolean fills) {
         try {
             int w = bm.getWidth(), h = bm.getHeight();
-            int[] p = placed(measure(bm), w, h, fileWidth(app, url) / (float) w, boxW, boxH, fills);
+            int file = fileWidth(app, url);
+            int[] p = placed(measure(bm), w, h, file / (float) w, asBefore(url, w, file), boxW, boxH, fills);
             return cut(app, url, bm, new Fit(p[0], p[1], p[2], p[3], 0, false), p[4], p[5]);
         } catch (Throwable t) {
             return bm; // it can't be read or there's no room for a copy: whole, as it came

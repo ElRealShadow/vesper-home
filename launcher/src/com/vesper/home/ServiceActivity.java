@@ -85,6 +85,7 @@ public class ServiceActivity extends Activity {
     private TextView kicker, titleText, meta, status;
     private AnchoredScroll scroll;
     private DetailsSheet details;
+    private TextView onPlayer; // where it says which app its titles open in
     private GlassMenu glassMenu;
     private View lastFocusedCard;
     private List<Nuvio.Item> items = new ArrayList<>();
@@ -223,6 +224,7 @@ public class ServiceActivity extends Activity {
                 : Tr.s(R.string.hm_from_addon, listFrom), 8, U.alpha(V.TEXT, 0.72f));
         HomeActivity.oneLine(badgeSub);
         badgeSub.setMaxWidth(V.dp(210));
+        if (rowId == null && folder == null && svc != null) onPlayer = badgeSub;
         U.gone(badgeSub, saved);
         badge.addView(badgeSub);
         badgeCount = V.caps(this, "", 8, U.alpha(V.TEXT, 0.72f)); // See all: how many titles (sayCount)
@@ -343,6 +345,7 @@ public class ServiceActivity extends Activity {
             status.setVisibility(View.GONE);
             String fb = Streaming.fallbackRegion(svc.key);
             String noKey = Streaming.regionNeedsKey(this);
+            if (!TextUtils.isEmpty(fb) || noKey != null) onPlayer = null; // it says that there now
             if (!TextUtils.isEmpty(fb)) badgeSub.setText(Tr.s(R.string.sv_catalog, fb));
             else if (noKey != null) badgeSub.setText(Tr.s(R.string.sv_key_needed, noKey));
             buildGrid();
@@ -378,6 +381,9 @@ public class ServiceActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         NightDim.apply(this, Motion.reduced(this)); // Home's Night dim, on this window too (1.9.1)
+        U.askAlways();
+        if (onPlayer != null) onPlayer.setText(Tr.s(R.string.sv_on, U.playerLabel(this, U.playerPkg(this)))); // or Auto goes by another app now (1.10.1)
+        if (details != null) details.nameOpen();
         if (wall == null) return;
         wall.setDriftOff(Motion.reduced(this)); // switched in Settings, or by another profile, meanwhile
         Motion.lists(root);
@@ -432,10 +438,16 @@ public class ServiceActivity extends Activity {
         if (f != null) { final View ff = f; ff.post(ff::requestFocus); }
     }
 
+    /** A list's name above its posters: "Films", not "Lord of the Rings · Films": the folder's own name is at the top left already (1.10.1). */
+    static String withoutFolder(String list, String folder) {
+        String twice = folder + " \u00b7 ";
+        return list.startsWith(twice) && list.length() > twice.length() ? list.substring(twice.length()) : list;
+    }
+
     /** A titled row; the card it starts on: its first title, or See all when that comes first (1.9.4, GitHub #10). */
     private View section(Streaming.Row r, List<Integer> idx) {
         if (idx.isEmpty()) return null;
-        TextView h = V.text(this, r.title, 12, 700, V.TEXT);
+        TextView h = V.text(this, folder == null ? r.title : withoutFolder(r.title, folder.title), 12, 700, V.TEXT);
         h.setShadowLayer(V.dpf(8), 0, V.dpf(1.5f), 0xB3000000);
         LinearLayout.LayoutParams hp = lpm(U.WRAP, U.WRAP, 0, grid.getChildCount() == 0 ? 0 : 8, 0, 0);
         hp.leftMargin = V.px(EDGE);
@@ -883,8 +895,7 @@ public class ServiceActivity extends Activity {
             JSONObject o = a.optJSONObject(i);
             Nuvio.Item it = h == null ? null : Addons.shelfItem(o, h);
             its.add(it);
-            // the add-on's own id from what it sent: the title itself keeps only an IMDb or TMDB one
-            keys.add(it == null ? null : SeeAll.key(it.imdbId, o.optString("type", h.catalog.type), o.optString("id", ""), it.title));
+            keys.add(Addons.seeAllKey(o, it, h));
         }
     }
 

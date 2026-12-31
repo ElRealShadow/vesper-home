@@ -23,7 +23,7 @@ import java.util.List;
 
 /**
  * "Liquid glass" panels for Android 11, which has no live blur. A few times a second we take a
- * tiny copy of the background (video frame or artwork), blur it, and every glass panel paints the
+ * tiny copy of the background (video frame or artwork) if it changed, blur it, and every glass panel paints the
  * part of it that sits behind the panel, then adds tint, sheen and a bright rim.
  */
 final class Glass {
@@ -41,7 +41,7 @@ final class Glass {
     private static int[] px, tmp;
     private static boolean running;
     private static boolean inFlight;
-    private static boolean dirty = true;
+    private static boolean dirty = true, moved;
     private static final List<WeakReference<View>> hosts = new ArrayList<>();
     private static final int PERIOD_MS = 250;
 
@@ -57,6 +57,13 @@ final class Glass {
     static void setSource(Source s) { source = s; dirty = true; }
 
     static void markDirty() { dirty = true; }
+
+    /**
+     * The picture behind it only moved on a little (1.10.1). That took a new copy and three blurs four times a second, all
+     * evening, for something nobody can see: after a blur this wide, glass over the same picture looks the same. Crystal
+     * shows the picture itself in its bent edges, so there the glass is drawn again, from the copy it has.
+     */
+    static void drifted() { moved = true; }
 
     static Bitmap latestBlurred() { return blurred; }
 
@@ -79,6 +86,8 @@ final class Glass {
     }
 
     static void update() {
+        if (moved && Finish.kind == Finish.CRYSTAL) invalidateAll();
+        moved = false;
         if (source == null || inFlight || (!dirty && blurred != null)) return;
         if (work == null) {
             work = Bitmap.createBitmap(BW, BH, Bitmap.Config.ARGB_8888);

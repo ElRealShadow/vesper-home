@@ -86,6 +86,8 @@ final class U {
     static final String P_AMBIENT_CLOCK = "ambient_clock";
     /** While music plays, Ambient shows the album cover instead of the pictures (1.9.4), see {@link AmbientCover}; off until chosen. */
     static final String P_AMBIENT_COVER = "ambient_cover";
+    /** Ambient goes to rest (1.10.1), see {@link Rest}: never, after an hour, at night. TV-wide. */
+    static final String P_AMBIENT_REST = "ambient_rest";
     static final String P_QUIET_NETFLIX = "quiet_netflix";
     /**
      * "Fix for holding Volume" (1.9.2, GitHub #5 and #19), off until chosen: Vesper's Home button service leaves every
@@ -118,6 +120,8 @@ final class U {
     static final String P_FY_ON = "fy_on";
     static final String P_FY_CACHE = "fy_cache_v1";
     static final String P_FY_HIDDEN = "fy_hidden_v1";
+    /** Which suggestions were on screen, and on how many days (1.10.1, ForYou.Passed). */
+    static final String P_FY_SHOWN = "fy_shown_v1";
     /** The Watchlist shelf shows For you instead of saved titles (flipped by the switch tile). */
     static final String P_WL_FY = "wl_fy";
     /** Today's games from VesperTV on the Watchlist shelf (1.9.3, {@link Games}); off until switched on, for each profile. */
@@ -170,7 +174,8 @@ final class U {
     private static final String[] KNOWN_NUVIO = {NUVIO_ARC, NUVIO_STD, NUVIO_KE, NUVIO_ENHANCED, NUVIO_APP, NUVIO_RS, NUVIO_DEBUG};
     private static final String[] KNOWN_STREMIO = {STREMIO, STREMIO_ALT};
 
-    private static volatile String resolvedNuvio;
+    private static volatile List<String> resolvedNuvio; // the Nuvio apps on this TV, in the usual order
+    private static volatile String always; // Android's own default among them: "" when it asks, null when that's to be asked again
     private static volatile String resolvedPlayer;
     private static volatile Set<String> discoveredNuvio = Collections.emptySet();
     private static volatile boolean nuvioKnown; // that set is this TV's, as it is since the last change of apps (1.9.4)
@@ -332,16 +337,55 @@ final class U {
         return !pkg.isEmpty() && isInstalled(c.getPackageManager(), pkg) ? pkg : "";
     }
 
-    /** The Nuvio app in use: the one you chose while it's here, else the first of {@link #installedNuvioPkgs}. */
+    /** The Nuvio app in use: the one you chose while it's here, else {@link #autoNuvio}. */
     static String nuvioPkg(Context c) {
         String saved = saved(c, P_NUVIO_PKG);
-        if (!saved.isEmpty()) return saved;
-        String auto = resolvedNuvio;
-        if (auto == null) {
-            List<String> installed = installedNuvioPkgs(c);
-            resolvedNuvio = auto = installed.isEmpty() ? "" : installed.get(0);
+        return !saved.isEmpty() ? saved : pick(autoNuvio(c), savedName(c, P_NUVIO_PKG));
+    }
+
+    /**
+     * Auto's Nuvio app, for Open and for Continue watching: the one Android always opens their links with, if you chose one
+     * there; else the one you used last; else the first of {@link #installedNuvioPkgs} (1.10.1: until then always that
+     * one, so Nuvio Arc). "" when there's none on this TV.
+     */
+    private static String autoNuvio(Context c) {
+        List<String> here = resolvedNuvio;
+        if (here == null) resolvedNuvio = here = installedNuvioPkgs(c);
+        if (here.size() < 2) return here.isEmpty() ? "" : here.get(0);
+        String pkg = always;
+        if (pkg == null) always = pkg = alwaysOpens(c, here);
+        if (!pkg.isEmpty()) return pkg;
+        SharedPreferences p = prefs(c);
+        pkg = latest(here, app -> p.getLong("last_" + app, 0)); // as the recent apps have it
+        if (pkg == null) { // none opened since Vesper is here: as the TV's list has it
+            java.util.Map<String, Long> watched = Opened.last(c);
+            pkg = latest(here, app -> watched.containsKey(app) ? watched.get(app) : 0);
         }
-        return pick(auto, savedName(c, P_NUVIO_PKG));
+        return pkg != null ? pkg : here.get(0);
+    }
+
+    /** The one with the newest time; null when none has one. Pure. */
+    static String latest(List<String> pkgs, java.util.function.ToLongFunction<String> at) {
+        String best = null;
+        for (String pkg : pkgs) if (at.applyAsLong(pkg) > (best == null ? 0 : at.applyAsLong(best))) best = pkg;
+        return best;
+    }
+
+    /** You're back in Vesper: that default can be another one by now. */
+    static void askAlways() { always = null; }
+
+    /** Which of these Android opens a nuvio:// link with, without asking; "" when it asks. With only one that takes them nobody chose. */
+    private static String alwaysOpens(Context c, List<String> nuvios) {
+        try {
+            Intent link = new Intent(Intent.ACTION_VIEW, Uri.parse("nuvio://tmdb/movie/1"));
+            ResolveInfo ri = c.getPackageManager().resolveActivity(link, PackageManager.MATCH_DEFAULT_ONLY);
+            String pkg = ri == null || ri.activityInfo == null ? null : ri.activityInfo.packageName;
+            if (!nuvios.contains(pkg)) return ""; // Android's own question
+            for (ResolveInfo other : c.getPackageManager().queryIntentActivities(link, PackageManager.MATCH_DEFAULT_ONLY)) {
+                if (other.activityInfo != null && !pkg.equals(other.activityInfo.packageName)) return pkg;
+            }
+        } catch (Throwable ignored) {}
+        return "";
     }
 
     /** What's here; with nothing here, the one you chose is still the one to install. */
@@ -353,7 +397,7 @@ final class U {
     /** Finds this TV's Nuvio apps once, so {@link #isNuvioPkg} knows those with a name of their own. Off the main thread. */
     static void knowNuvio(Context c) { if (!nuvioKnown) installedNuvioPkgs(c); }
 
-    static void clearNuvioCache() { resolvedNuvio = null; resolvedPlayer = null; nuvioKnown = false; }
+    static void clearNuvioCache() { resolvedNuvio = null; resolvedPlayer = null; always = null; nuvioKnown = false; }
 
     /** Every installed Stremio app / fork (known packages and any app you installed that takes stremio:// links, excluding Nuvio). */
     static List<String> installedStremioPkgs(Context c) {
@@ -373,7 +417,7 @@ final class U {
         return new ArrayList<>(found);
     }
 
-    /** All installed playback apps supported by "Open with…": Nuvio forks, Stremio, VesperTV, then WuPlay, STRMR and Jellyfin. Auto picks the first. */
+    /** All installed playback apps supported by "Open with…": Nuvio forks, Stremio, VesperTV, then WuPlay, STRMR and Jellyfin. */
     static List<String> installedPlayerPkgs(Context c) {
         LinkedHashSet<String> all = new LinkedHashSet<>();
         all.addAll(installedNuvioPkgs(c));
@@ -423,7 +467,7 @@ final class U {
         return Forks.isStremio(pkg) || discoveredStremio.contains(pkg);
     }
 
-    /** The app "Open in …" opens: the one you chose while it's here, else the first of {@link #installedPlayerPkgs}. */
+    /** The app "Open in …" opens: the one you chose while it's here, else {@link #autoPlayer}. */
     static String playerPkg(Context c) {
         String chosen = chosenPlayer(c);
         return !chosen.isEmpty() ? chosen : pick(autoPlayer(c), "");
@@ -447,7 +491,10 @@ final class U {
         return named.isEmpty() || !autoPlayer(c).isEmpty() ? "" : named;
     }
 
-    private static String autoPlayer(Context c) {
+    /** What Auto opens: {@link #autoNuvio}; without a Nuvio app the first of {@link #installedPlayerPkgs}. "" with none on this TV. */
+    static String autoPlayer(Context c) {
+        String nuvio = autoNuvio(c);
+        if (!nuvio.isEmpty()) return nuvio;
         String auto = resolvedPlayer;
         if (auto == null) {
             List<String> installed = installedPlayerPkgs(c);
@@ -488,6 +535,16 @@ final class U {
 
     static boolean isValidPackageName(String pkg) {
         return pkg != null && pkg.matches("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z0-9_]+)+");
+    }
+
+    /** A screen reader is on, one that speaks: the films don't change by themselves then (1.10.1). Vesper's own Home button is a help service too, but says nothing. */
+    static boolean readAloud(Context c) {
+        try {
+            android.view.accessibility.AccessibilityManager a = (android.view.accessibility.AccessibilityManager) c.getSystemService(Context.ACCESSIBILITY_SERVICE);
+            return a != null && a.isEnabled() && !a.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_SPOKEN).isEmpty();
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     static void init(Activity a) {

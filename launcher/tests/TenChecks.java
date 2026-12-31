@@ -56,7 +56,7 @@ public final class TenChecks {
             }
         }
         String details = cut(src("PhoneSetup.java"), "    private String tvDetails() {", "\n    }\n");
-        truth(details.endsWith("\"Last stop of Home\", CrashGuard.lastNote(app)) + Events.told(app);"), "under the TV's details, on the page to copy");
+        truth(details.endsWith("\"Last stop of Home\", CrashGuard.lastNote(app), \"Android says\", CrashGuard.byAndroid(app)) + Events.told(app);"), "under the TV's details, on the page to copy");
         truth(!src("Backup.java").contains("Events") && !src("Backup.java").contains("\"events\""), "never in a backup");
         String helper = src("HomeButtonService.java");
         for (String w : new String[] {"HOME", "HOME_TWICE", "HOME_HELD", "ASLEEP", "AWAKE", "HDMI_ON", "SAVER", "TV_HOME", "OTHER_APP", "ASKED", "REFUSED", "HELPER_ON", "HELPER_OFF", "IN_FRONT", "LEFT"})
@@ -174,7 +174,7 @@ public final class TenChecks {
         truth(ordered(cut(home, "    @Override public boolean dispatchKeyEvent(KeyEvent e) {", "if (ambient) {"), "if (undoHide != null && e.getAction() == KeyEvent.ACTION_DOWN && goesOn(e.getKeyCode())) {", "undoOver.run();", "Say.hush(this);"),
                 "and the message goes with it");
         truth(HomeActivity.tooLate(1, 2, false) && !HomeActivity.tooLate(2, 2, false) && !HomeActivity.tooLate(3, 2, false) && !HomeActivity.tooLate(1, 2, true) && !HomeActivity.tooLate(1, 0, false), "a slow read from before Back doesn't hide it again; the only one that came is shown");
-        truth(ordered(cut(home, "    private void loadNuvio() {", "\n    }\n"), "final int no = ++cwAsked;", "if (quiet && same) {", "cwIn = Math.max(cwIn, no)", "return;", "if (forRev != Profiles.revision(this)) return;", "if (tooLate(no, cwIn, sig.equals(nuvioSig))) return;", "cwIn = Math.max(cwIn, no);", "cwResult(from,"), "also when the later one found nothing new");
+        truth(ordered(cut(home, "    private void loadNuvio() {", "\n    }\n"), "final int no = ++cwAsked;", "if (quiet && same && from.equals(U.nuvioPkg(getApplicationContext()))) {", "cwIn = Math.max(cwIn, no)", "return;", "if (forRev != Profiles.revision(this)) return;", "if (tooLate(no, cwIn, sig.equals(nuvioSig))) return;", "cwIn = Math.max(cwIn, no);", "cwResult(from,"), "also when the later one found nothing new");
         truth(ordered(cut(home, "    private void applyNuvioResult(", "\n    }\n"), "final boolean here = cwWantAt == inputVersion, back = here && holds(r.continueWatching, cwWant);", "boolean onCw = back || f != null && f.getParent() == cwRow;", "String focusedKey = back ? cwWant :", "if (back || !here) cwWant = null;", "holdFocus(cwRow)", "if (onCw && (back || !cinemaDock || shelvesOpen)) {", "if (back) backToContinue();", "if (held != null || back) target.requestFocus();"), "the highlight goes back to it, also when it was the only one and the row went with it");
         truth(ordered(cut(home, "    private void backToContinue() {", "\n    }\n"), "if (!cinemaDock) return;", "if (!shelvesOpen) setShelvesOpen(true, true);", "if (shelvesOpen && allShelves) placeStack(cwRow);", "if (!shelvesOpen || allShelves || stage.open() == ShelfStage.CONTINUE) return;", "stage.to(ShelfStage.CONTINUE);", "showShelf(down, true);"), "and the row is on screen again, where another took its place or the dock did");
         List<Nuvio.Item> old = new ArrayList<>(), now = new ArrayList<>();
@@ -386,9 +386,9 @@ public final class TenChecks {
         equal(7, all.size(), "the list stays whole"); equal(Arrays.asList("/now.jpg"), Room.files(new ArrayList<>(Arrays.asList(drop("/now.jpg", null, 1))), "/now.jpg"), "a film with one");
         truth(FilmPictures.listed(all, "/now.jpg") && !FilmPictures.listed(all, "/still.jpg"), "an episode's own picture isn't in it");
         String pictures = src("FilmPictures.java"), room = cut(pictures, "    static void room(", "\n    }\n");
-        truth(ordered(room, "if (clean == null) return;", "String now = clean.isEmpty() ? file : clean;", "if (!listed(all, now)) return;", "if (files.size() < 2) return;", "if (Room.stays(looks.get(0))) return;", "if (best > 0) CLEAN.put(file, files.get(best));"), "from what's shown now, without text");
-        truth(ordered(src("Streaming.java"), "FilmPictures.learn(own, all, ", "FilmPictures.ROOM.execute(() -> FilmPictures.room(c, own, all));", "JSONArray logos ="), "after the text, and the logo doesn't wait");
-        truth(src("HomeActivity.java").contains("if (clean == null || (lastHero != null && art.equals(lastHero.art))) return art;"), "never while you're looking at the other");
+        truth(ordered(room, "if (clean == null) return;", "String now = clean.isEmpty() ? tmdbFile(normal) : clean;", "if (now == null || !listed(all, now)) return;", "if (files.size() < 2) return;", "if (Room.stays(looks.get(0))) return;", "if (best > 0) CLEAN.put(key, files.get(best));"), "from what's shown now, without text");
+        truth(ordered(src("Streaming.java"), "FilmPictures.learn(key, own, all, ", "FilmPictures.ROOM.execute(() -> FilmPictures.room(c, key, own, all));"), "after the text, and the logo doesn't wait");
+        truth(src("HomeActivity.java").contains("if (clean == null || art.equals(up)) return art;") && src("HomeActivity.java").contains("autoArt(it, lastHero == null ? null : lastHero.art)"), "never while you're looking at the other");
     }
 
     private static FilmPictures.Backdrop drop(String file, String lang, int votes) { return drop(file, lang, votes, 1920); }

@@ -209,7 +209,7 @@ class HeroWall extends FrameLayout implements Glass.Source {
             driftView.setScaleY(at[0]);
             driftView.setTranslationX(getWidth() * at[1]);
             driftView.setTranslationY(getHeight() * at[2]);
-            Glass.markDirty();
+            Glass.drifted(); // not a change for the glass (1.10.1)
             postDelayed(this, 33);
         }
     };

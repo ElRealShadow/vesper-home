@@ -20,7 +20,8 @@ import java.util.function.LongSupplier;
  * only comes from a hold over ADB there), the version, and where the last one happened (the kind of fault and the place in
  * Vesper's code, never its message) are kept, in one small file on the TV. Nothing is sent anywhere: the plain
  * screen shows that last line so it can go into a bug report by hand.
- * Not seen from here: a freeze (ANR) and a crash in native code, neither of which reaches this handler.
+ * Not seen from here: a freeze (ANR) and a crash in native code, neither of which reaches this handler. Android keeps those
+ * itself, from Android 11: {@link #byAndroid} reads them for the bug report (1.10.1).
  */
 final class CrashGuard {
     private CrashGuard() {}
@@ -343,6 +344,73 @@ final class CrashGuard {
         } catch (Throwable t) {
             return "";
         }
+    }
+
+    /** How many of Android's own notes go into a report, and how much of one is read. */
+    private static final int BY_ANDROID = 3, TRACE_MAX = 256 * 1024;
+
+    /**
+     * What Android wrote down about Vesper's last stops: a freeze, too little memory, a crash outside our own code. For a bug
+     * report, "" on a TV before Android 11 and when there was none. Never a title or a link: the kind, when, whether Home
+     * was in front, and for a freeze the place in Vesper's code.
+     */
+    static String byAndroid(Context c) {
+        if (android.os.Build.VERSION.SDK_INT < 30) return "";
+        StringBuilder b = new StringBuilder();
+        try {
+            java.text.SimpleDateFormat time = new java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.ENGLISH);
+            int n = 0;
+            for (android.app.ApplicationExitInfo i : ((android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE))
+                    .getHistoricalProcessExitReasons(c.getPackageName(), 0, 16)) {
+                String what = kind(i.getReason());
+                if (what.isEmpty()) continue;
+                String at = i.getReason() == android.app.ApplicationExitInfo.REASON_ANR ? busyWith(trace(i)) : "";
+                b.append(b.length() == 0 ? "" : ", ").append(what).append(at.isEmpty() ? "" : " at " + at).append(" on ")
+                        .append(time.format(new java.util.Date(i.getTimestamp())))
+                        .append(i.getImportance() <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE ? " (on screen)" : " (behind)");
+                if (++n == BY_ANDROID) break;
+            }
+        } catch (Throwable ignored) {}
+        return b.toString();
+    }
+
+    /** Android's reason in a word; "" for a stop that's no fault. */
+    static String kind(int reason) {
+        switch (reason) {
+            case 3: return "too little memory"; // REASON_LOW_MEMORY
+            case 4: return "crash"; // REASON_CRASH: also outside Home, which the note above says nothing about
+            case 5: return "crash in native code"; // REASON_CRASH_NATIVE
+            case 6: return "froze"; // REASON_ANR
+            case 7: return "didn't start"; // REASON_INITIALIZATION_FAILURE
+            case 9: return "used too much"; // REASON_EXCESSIVE_RESOURCE_USAGE
+            default: return "";
+        }
+    }
+
+    private static String trace(android.app.ApplicationExitInfo i) throws java.io.IOException {
+        if (android.os.Build.VERSION.SDK_INT < 30) return "";
+        try (java.io.InputStream in = i.getTraceInputStream()) {
+            if (in == null) return "";
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n; out.size() < TRACE_MAX && (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    /** The first place in Vesper's own code on the main thread of Android's report, such as "GuideActivity.play:2410"; "" when it's not in there. */
+    static String busyWith(String trace) {
+        int main = trace.indexOf("\"main\"");
+        if (main < 0) return "";
+        int end = trace.indexOf("\n\n", main);
+        for (String line : trace.substring(main, end < 0 ? trace.length() : end).split("\n")) {
+            String l = line.trim();
+            if (!l.startsWith("at " + OURS)) continue;
+            int open = l.indexOf('('), colon = l.lastIndexOf(':'), close = l.lastIndexOf(')');
+            if (open < 0) continue;
+            return tidy(l.substring(3 + OURS.length(), open) + (colon > open && close > colon ? l.substring(colon, close) : ""));
+        }
+        return "";
     }
 
     static Tally read(File f) {

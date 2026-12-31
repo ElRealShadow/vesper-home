@@ -1662,7 +1662,7 @@ public class SetupActivity extends Activity {
         }
 
         private void appear(View v, float from) {
-            if (U.prefs(SetupActivity.this).getBoolean(U.P_REDUCED_MOTION, false)) return;
+            if (Motion.reduced(SetupActivity.this)) return;
             v.setAlpha(0f);
             v.setTranslationY(from);
             v.animate().alpha(1f).translationY(0f).setDuration(260).start();

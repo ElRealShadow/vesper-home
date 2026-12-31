@@ -84,6 +84,8 @@ final class Addons {
          * when it said there's nothing. False: it couldn't be reached, and an old copy at best (1.9.2).
          */
         volatile boolean answered;
+        /** What comes after that first page: {@link SeeAll#NOTHING}, {@link SeeAll#MORE}, or not known (1.10.1). Kept with the copy. */
+        int after = SeeAll.UNKNOWN;
     }
 
     private static final Object LOCK = new Object();
@@ -1052,7 +1054,9 @@ final class Addons {
                     first++;
                     if (keep.length() < SHELF_ITEMS) keep.put(o);
                 }
-                body = new JSONObject().put(SAVED_FIRST, first).put(SAVED_METAS, keep).toString();
+                JSONObject all = new JSONObject().put(SAVED_FIRST, first).put(SAVED_METAS, keep);
+                if (SeeAll.asks(h.catalog.skip, first, SHELF_ITEMS)) all.put(SAVED_AFTER, after(h, a));
+                body = all.toString();
                 h.answered = true; // whether it can be saved or not (Codex's eighth review of 1.9.2)
                 File tmp = new File(f.getPath() + "." + Thread.currentThread().getId() + ".tmp");
                 try (FileOutputStream o = new FileOutputStream(tmp)) { o.write(body.getBytes(StandardCharsets.UTF_8)); }
@@ -1075,13 +1079,46 @@ final class Addons {
         return out;
     }
 
+    /** How long a list waits for what comes after its first page: a slow add-on keeps its See all, as before. */
+    private static final int AFTER_MS = 2000;
+    /** Lanes of their own, as the ones that ask wait for them, and enough for all of those at once: Home's, a page's, and a folder's wall and the Spotlight's. */
+    private static final int AFTER_LANES = SHELF_LANES * 2 + 2;
+    private static final java.util.concurrent.ThreadPoolExecutor AFTER = new java.util.concurrent.ThreadPoolExecutor(AFTER_LANES, AFTER_LANES,
+            10, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>());
+    static { AFTER.allowCoreThreadTimeOut(true); }
+
+    /** What the add-on has after {@code first}, its first page: asked for as See all would. */
+    private static int after(HomeList h, JSONArray first) {
+        java.util.concurrent.Future<JSONArray> next = AFTER.submit(() -> Stremio.pageOrNone(h.base, h.catalog, h.genre, first.length(), AFTER_MS)); // and it lets go by itself: a cancelled request goes on
+        try {
+            return SeeAll.after(keys(first, h), keys(next.get(AFTER_MS, java.util.concurrent.TimeUnit.MILLISECONDS), h));
+        } catch (Throwable late) { // or no answer, or one without a list in it
+            next.cancel(true);
+            return SeeAll.UNKNOWN;
+        }
+    }
+
+    private static List<String> keys(JSONArray a, HomeList h) {
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) out.add(seeAllKey(a.optJSONObject(i), shelfItem(a.optJSONObject(i), h), h));
+        return out;
+    }
+
+    /** See all's key of a title ({@link SeeAll#key}), with the add-on's own id from what it sent: the title itself keeps only an IMDb or TMDB one. */
+    static String seeAllKey(JSONObject o, Nuvio.Item it, HomeList h) {
+        return it == null ? null : SeeAll.key(it.imdbId, o.optString("type", h.catalog.type), o.optString("id", ""), it.title);
+    }
+
+    /** Whether there's a saved copy of a list, however old (1.10.1). */
+    static boolean saved(Context c, HomeList h) { return shelfFile(c, h).exists(); }
+
     /** Whether a list's saved copy can be shown without asking the add-on again. */
     private static boolean fresh(File f, String addonFp) {
         return RELOADS.current(f.getName(), addonFp) && shelfFresh(f.lastModified(), System.currentTimeMillis());
     }
 
-    /** A list's saved copy: its titles ("metas") and, from 1.9.1 on, how many its first page held ("first"). */
-    private static final String SAVED_METAS = "metas", SAVED_FIRST = "first";
+    /** A list's saved copy: its titles ("metas"), from 1.9.1 on how many its first page held ("first"), from 1.10.1 on what comes after it. */
+    private static final String SAVED_METAS = "metas", SAVED_FIRST = "first", SAVED_AFTER = "after";
 
     /** A list's saved copy. Starts with the add-on's fingerprint, so removing the add-on deletes it too (see remove). */
     private static File shelfFile(Context c, HomeList h) {
@@ -1096,10 +1133,12 @@ final class Addons {
     private static JSONArray savedMetas(String body, HomeList h) throws org.json.JSONException {
         if (!body.startsWith("{")) {
             h.firstPage = -1;
+            h.after = SeeAll.UNKNOWN;
             return new JSONArray(body);
         }
         JSONObject o = new JSONObject(body);
         h.firstPage = o.optInt(SAVED_FIRST, -1);
+        h.after = o.optInt(SAVED_AFTER, SeeAll.UNKNOWN);
         JSONArray a = o.optJSONArray(SAVED_METAS);
         return a == null ? new JSONArray() : a;
     }

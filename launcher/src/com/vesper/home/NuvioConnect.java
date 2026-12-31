@@ -44,8 +44,13 @@ final class NuvioConnect {
     static final int NOTHING = 0, NUMBER = 1, EVERYTHING = 2;
     /** The number moved and the lists came: not sooner again than this. And without anything new the row is made again this often. */
     private static final long NEXT = 15_000, STALE = 60 * 60_000;
-    private static final String FILE = "nuvio_connect", USER = "user", LINK = "link:", ROW = "row:", FRESH = "fresh";
+    private static final String FILE = "nuvio_connect", USER = "user", LINK = "link:", ROW = "row:", FRESH = "fresh", OLD = "old:", NEWS = "news:";
     static final String READ = "read:";
+    /** What was watched longer ago (1.10.1): how far back, and how often that's asked for. For a series with a new season, and films you've seen. */
+    private static final long LONG = 3 * 365 * 86_400_000L, WEEK = 7 * 86_400_000L;
+    /** Whether a series has a new episode: how many of them are looked after, how many are asked at one look, and each once a day. */
+    static final int SERIES = 80, A_LOOK = 6;
+    private static final long DAY = 86_400_000L;
 
     private NuvioConnect() {}
 
@@ -177,7 +182,7 @@ final class NuvioConnect {
     /** One person's: the link, and what was read. */
     private static void drop(Context c, SharedPreferences.Editor ed, String person) {
         changed(c, person);
-        ed.remove(LINK + person).remove(READ + person).remove(ROW + person).remove(OneList.LIST + person);
+        ed.remove(LINK + person).remove(READ + person).remove(OLD + person).remove(NEWS + person).remove(ROW + person).remove(OneList.LIST + person);
     }
 
     /** What {@code person} sees comes from somewhere else now. Under the lock of {@link Profiles}. */
@@ -443,6 +448,7 @@ final class NuvioConnect {
             Tracker t = Tracker.of(c, person);
             boolean changed = t != null ? t.fetch(c, person) : fetch(c, person);
             SharedPreferences p = t != null ? t.prefs(c, person) : prefs(c);
+            changed |= newEpisodes(c, p, person);
             String had = p.getString(ROW + person, "");
             final Long made = MADE.get(person);
             if (calm && !changed && made != null && SystemClock.elapsedRealtime() - made < STALE) return SAME;
@@ -465,12 +471,149 @@ final class NuvioConnect {
         Read had = Read.of(prefs(c).getString(READ + person, null));
         // from before the lists: what changes while they come in gives another number the next time
         long progress = NuvioAccount.cursor(c, "watch_progress", l.place), history = NuvioAccount.cursor(c, "watched_items", l.place);
-        long since = System.currentTimeMillis() - DAYS; // earlier than the last time: the TV's clock was ahead then, and too little was asked
-        if (had != null && had.progress == progress && had.history == history && had.since <= since) return note(c, person, l, now, null);
-        List<NuvioAccount.Entry> all = new ArrayList<>(NuvioAccount.progress(c, l.place, since));
-        all.addAll(NuvioAccount.history(c, l.place, since));
+        final long time = System.currentTimeMillis();
+        long since = time - DAYS; // earlier than the last time: the TV's clock was ahead then, and too little was asked
+        // what's longer ago hardly changes: once a week, and not at the very first look, which has to be quick (1.10.1)
+        final Read old = Read.of(prefs(c).getString(OLD + person, null));
+        final boolean longer = had != null && (old == null || Math.abs(time - old.since) >= WEEK);
+        if (had != null && had.progress == progress && had.history == history && had.since <= since && !longer) return note(c, person, l, now, null);
+        List<NuvioAccount.Entry> all = new ArrayList<>(NuvioAccount.progress(c, l.place, since)), done = NuvioAccount.history(c, l.place, longer ? time - LONG : since);
+        for (NuvioAccount.Entry e : done) if (e.at >= since) all.add(e);
         now = l.now(NuvioAccount.people(c)); // the lists came by place: still the same one there?
-        return note(c, person, l, now, now.state == OPEN ? new Read(progress, history, since, newest(all)) : null);
+        if (now.state != OPEN) return note(c, person, l, now, null);
+        return note(c, person, l, now, new Read(progress, history, since, newest(all)), longer ? new Read(0, 0, time, newest(done)) : null);
+    }
+
+    /** All that's known of what someone watched, the newest entry of each title: {@code read}, and what's longer ago. */
+    private static List<NuvioAccount.Entry> all(SharedPreferences p, String person, Read read) { return all(read, Read.of(p.getString(OLD + person, null))); }
+
+    private static List<NuvioAccount.Entry> all(Read read, Read old) {
+        if (old == null) return read.all;
+        List<NuvioAccount.Entry> all = new ArrayList<>(read.all);
+        all.addAll(old.all);
+        return newest(all);
+    }
+
+    /**
+     * What {@code person} has seen, as far as their accounts say (1.10.1): the films they finished and every series they watched, as
+     * "movie|tt1234567" or "series|tmdb:42". Only what's kept for their row anyway, so it goes when that goes. Off the main thread.
+     */
+    static java.util.Set<String> seen(Context c, String person) {
+        java.util.Set<String> out = new java.util.TreeSet<>();
+        final Tracker t = Tracker.of(c, person);
+        final String[] kept = new String[4];
+        synchronized (Profiles.class) { // the two halves of one read; taking them apart is for after it, or Home waits
+            final Link l = link(c, person);
+            final SharedPreferences a = t == null ? null : t.prefs(c, person), b = l != null && l.state == OPEN ? prefs(c) : null;
+            if (a != null) {
+                kept[0] = a.getString(READ + person, null);
+                kept[1] = a.getString(OLD + person, null);
+            }
+            if (b != null) {
+                kept[2] = b.getString(READ + person, null);
+                kept[3] = b.getString(OLD + person, null);
+            }
+        }
+        for (int i = 0; i < kept.length; i += 2) {
+            Read read = Read.of(kept[i]);
+            if (read != null) for (NuvioAccount.Entry e : all(read, Read.of(kept[i + 1]))) if (e.done || "series".equals(e.type)) out.add(e.type + "|" + e.id);
+        }
+        return out;
+    }
+
+    // ---------------------------------------------------------------- a new season (1.10.1)
+
+    /** When the episode after what you watched came out (0: no telling), for what you watched {@code at}, as it was {@code asked}. */
+    static final class News {
+        final long at, out, asked;
+
+        News(long at, long out, long asked) {
+            this.at = at;
+            this.out = out;
+            this.asked = asked;
+        }
+
+        static Map<String, News> read(String s) {
+            Map<String, News> all = new LinkedHashMap<>();
+            for (String line : s.split("\n")) {
+                String[] f = line.split("\\|");
+                try {
+                    if (f.length == 4) all.put(f[0], new News(Long.parseLong(f[1]), Long.parseLong(f[2]), Long.parseLong(f[3])));
+                } catch (NumberFormatException ignored) {
+                    // asked again
+                }
+            }
+            return all;
+        }
+
+        static String text(Map<String, News> all) {
+            StringBuilder b = new StringBuilder();
+            for (Map.Entry<String, News> e : all.entrySet()) {
+                if (e.getKey().indexOf('|') < 0) b.append(b.length() == 0 ? "" : "\n").append(e.getKey()).append('|').append(e.getValue().at).append('|').append(e.getValue().out).append('|').append(e.getValue().asked);
+            }
+            return b.toString();
+        }
+    }
+
+    /** Whether an episode that came {@code out} is news to who watched the one before {@code at}: it came after that, and not long ago. Its day, or 0. */
+    static long news(long at, long out, long now) { return out > at && out <= now && now - out < DAYS ? out : 0; }
+
+    private static boolean any(Map<String, News> all, long now) {
+        for (News n : all.values()) if (news(n.at, n.out, now) > 0) return true;
+        return false;
+    }
+
+    /** A day of TMDB's as a time here; 0 for none. */
+    static long day(String iso) {
+        try {
+            return iso.isEmpty() ? 0 : java.time.LocalDate.parse(iso).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+        } catch (RuntimeException e) {
+            return 0;
+        }
+    }
+
+    /**
+     * Someone's series, a few at each look: did the episode after what they watched come out since? True when the row can be
+     * different. What they stopped halfway is no news, nor is one far behind, whose next episode came out long ago.
+     */
+    private static boolean newEpisodes(Context c, SharedPreferences p, String person) {
+        final String from = p.getString(READ + person, null);
+        final Read read = Read.of(from);
+        if (read == null) return false;
+        final long now = System.currentTimeMillis();
+        final String was = p.getString(NEWS + person, "");
+        final Map<String, News> had = News.read(was), all = new LinkedHashMap<>();
+        boolean changed = false;
+        int n = 0, asked = 0;
+        for (NuvioAccount.Entry e : all(p, person, read)) {
+            if (!"series".equals(e.type) || e.season < 1 || !e.done && e.position > 0) continue;
+            if (++n > SERIES) break;
+            News old = had.get(e.id);
+            if (old != null && old.at != e.at) old = null; // watched on since
+            if (old != null && Math.abs(now - old.asked) < DAY || asked == A_LOOK) {
+                if (old != null) all.put(e.id, old);
+                continue;
+            }
+            asked++;
+            Streaming.AccountTitle t = Streaming.accountTitle(c, e.id, true, true);
+            int[] next = t == null ? null : e.done ? next(e.season, e.episode, t.seasons, t.last) : new int[] {e.season, e.episode};
+            long out = next == null ? 0 : day(t.day(next[0], next[1]));
+            // a weekly one that has gone on since: its season's own list knows. Only when something of it came out lately
+            boolean told = t != null;
+            if (next != null && out == 0 && news(e.at, day(t.lately), now) > 0) {
+                String d = Streaming.episodeDay(c, t.id, next[0], next[1]);
+                told = d != null;
+                out = told ? day(d) : 0;
+            }
+            News is = told || old == null ? new News(e.at, out, now) : new News(old.at, old.out, now); // no answer: as it was
+            changed |= news(e.at, is.out, now) != (old == null ? 0 : news(e.at, old.out, now));
+            all.put(e.id, is);
+        }
+        final String text = News.text(all);
+        synchronized (Profiles.class) {
+            if (!text.equals(was) && from.equals(p.getString(READ + person, null))) p.edit().putString(NEWS + person, text).apply();
+        }
+        return changed;
     }
 
     /**
@@ -486,7 +629,9 @@ final class NuvioConnect {
     }
 
     /** Writes down what a look found, if {@code was} is still their link. True when the row can be different. */
-    private static boolean note(Context c, String person, Link was, Link now, Read read) {
+    private static boolean note(Context c, String person, Link was, Link now, Read read) { return note(c, person, was, now, read, null); }
+
+    private static boolean note(Context c, String person, Link was, Link now, Read read, Read old) {
         synchronized (Profiles.class) {
             Link l = link(c, person);
             if (!was.is(l)) return false; // they're someone else by now, or nobody: a late answer
@@ -494,8 +639,9 @@ final class NuvioConnect {
             if (!now.text().equals(l.text())) ed.putString(LINK + person, now.text());
             if (now.state != l.state) turned();
             if (now.state != OPEN && l.state == OPEN) noIdeas(c, person);
-            if (now.state != OPEN) ed.remove(READ + person).remove(ROW + person).remove(OneList.LIST + person); // a PIN: what was kept goes too
+            if (now.state != OPEN) ed.remove(READ + person).remove(OLD + person).remove(NEWS + person).remove(ROW + person).remove(OneList.LIST + person); // a PIN: what was kept goes too
             else if (read != null) ed.putString(READ + person, read.text());
+            if (now.state == OPEN && old != null) ed.putString(OLD + person, old.text());
             ed.commit();
             return read != null || now.state != l.state;
         }
@@ -618,21 +764,41 @@ final class NuvioConnect {
      * the row had. {@code p}: what was read for them, and the row. Off the main thread.
      */
     private static List<Nuvio.Item> row(Context c, SharedPreferences p, String person, boolean ask) {
-        final String from, had;
+        final String from, had, older;
         final Map<String, Long> hidden;
+        final Map<String, News> news;
+        final List<NuvioAccount.Entry> all;
         synchronized (Profiles.class) {
             from = p.getString(READ + person, null);
+            older = p.getString(OLD + person, null);
+            news = News.read(p.getString(NEWS + person, ""));
             had = p.getString(ROW + person, "");
             hidden = HomeActivity.parseHiddenCw((person.equals(Profiles.activeId(c)) ? U.prefs(c) : Profiles.profilePrefs(c, person)).getString(U.P_CW_HIDDEN, ""));
         }
         Read read = Read.of(from);
         List<Nuvio.Item> before = LastLists.parse(null, had).kept(person), out = new ArrayList<>();
         if (read == null) return out;
-        final long since = System.currentTimeMillis() - DAYS;
-        for (NuvioAccount.Entry e : read.all) {
+        final long now = System.currentTimeMillis(), since = now - DAYS;
+        final Map<NuvioAccount.Entry, Long> fresh = new HashMap<>(); // the series with a new episode, and its day
+        for (NuvioAccount.Entry e : all = any(news, now) ? all(read, Read.of(older)) : read.all) { // what's longer ago only counts with news
+            News n = "series".equals(e.type) ? news.get(e.id) : null;
+            if (n != null && n.at == e.at && news(e.at, n.out, now) > 0) fresh.put(e, n.out);
+        }
+        List<NuvioAccount.Entry> row = new ArrayList<>(all);
+        Collections.sort(row, (a, b) -> Long.compare(fresh.containsKey(b) ? fresh.get(b) : b.at, fresh.containsKey(a) ? fresh.get(a) : a.at)); // equal ones stay as they were
+        for (NuvioAccount.Entry e : row) {
             if (out.size() == MAX) break;
-            if (e.at < since || e.done && "movie".equals(e.type)) continue;
-            Nuvio.Item it = item(e, Streaming.accountTitle(c, e.id, "series".equals(e.type), ask), read.all, before);
+            final Long day = fresh.get(e);
+            if (day == null && e.at < since || e.done && "movie".equals(e.type)) continue;
+            Nuvio.Item it = item(e, Streaming.accountTitle(c, e.id, "series".equals(e.type), ask), all, before);
+            if (it != null && it.news > 0) { // as it was the last time
+                it.news = 0;
+                it.watchNextType = Nuvio.Resume.NEXT;
+            }
+            if (it != null && day != null && it.watchNextType != Nuvio.Resume.CONTINUE) {
+                it.news = day;
+                it.watchNextType = Nuvio.Resume.NEW;
+            }
             if (it != null && !(it.episode == null && HomeActivity.barelyStarted(it)) && !HomeActivity.isCwHidden(it, hidden)) out.add(it);
         }
         LastLists.State s = new LastLists.State();
@@ -695,7 +861,7 @@ final class NuvioConnect {
         Link l = link(c, me);
         Tracker t = Tracker.of(c, me);
         if (t != null) instead(c, r, row(c, t.prefs(c, me), me, false));
-        else if (l != null && l.state != GONE) replace(r, l.state == PIN ? new ArrayList<Nuvio.Item>() : row(c, prefs(c), me, false));
+        else if (l != null && l.state != GONE) replace(c, r, l.state == PIN ? new ArrayList<Nuvio.Item>() : row(c, prefs(c), me, false));
     }
 
     /** Whether Simkl or MDBList takes the player's place for whoever is on ({@link #instead}). Off the main thread. */
@@ -717,21 +883,25 @@ final class NuvioConnect {
         Link l = link(c, me);
         Tracker t = Tracker.of(c, me);
         if (t != null) instead(c, r, LastLists.parse(null, t.prefs(c, me).getString(ROW + me, "")).kept(me));
-        else if (l != null && l.state != GONE) replace(r, LastLists.parse(null, prefs(c).getString(ROW + me, "")).kept(me));
+        else if (l != null && l.state != GONE) replace(c, r, LastLists.parse(null, prefs(c).getString(ROW + me, "")).kept(me));
     }
 
     /** A tracker's, in place of what the player puts on the TV, whichever that is; they open there too. */
     private static void instead(Context c, Nuvio.Result r, List<Nuvio.Item> mine) {
-        String player = U.playerPkg(c);
-        replace(r, player.isEmpty() || U.isNuvioPkg(player) ? r.from : null, player.isEmpty() ? U.NUVIO : player, mine);
+        String player = app(c);
+        replace(r, U.isNuvioPkg(player) ? r.from : null, player, mine);
     }
+
+    /** The app the account's titles open in, for whoever is on: with Simkl or MDBList your player, else the Nuvio app in use (1.10.1). */
+    static String app(Context c) { return tracked(c) ? U.playerPkg(c) : U.nuvioPkg(c); }
 
     /** Takes the account's titles out: at a switch they were the last person's. */
     static void out(Nuvio.Result r) {
         for (int i = r.continueWatching.size() - 1; i >= 0; i--) if (r.continueWatching.get(i).account != null) r.continueWatching.remove(i);
     }
 
-    private static void replace(Nuvio.Result r, List<Nuvio.Item> mine) { replace(r, r.from, r.from == null ? U.NUVIO : r.from, mine); } // no Nuvio app here: as every title from TMDB
+    /** Also in the place of another Nuvio app's titles, that stood in for this one's on the TV's list ({@link Nuvio#standIn}). */
+    private static void replace(Context c, Nuvio.Result r, List<Nuvio.Item> mine) { replace(r, r.from, app(c), mine); }
 
     /** {@code mine} come in the place of the titles of {@code from} and {@code app}, and open in {@code app}. */
     private static void replace(Nuvio.Result r, String from, String app, List<Nuvio.Item> mine) {
