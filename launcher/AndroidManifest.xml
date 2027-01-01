@@ -208,6 +208,13 @@
             android:excludeFromRecents="true"
             android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
+        <!-- Recent apps and RAM, adapted from Lumiere TV (GPL-3.0-only). -->
+        <activity
+            android:name="com.vesper.home.RecentsActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
         <provider
             android:name="com.vesper.home.ApkProvider"
             android:authorities="com.vesper.minimalist.apk"

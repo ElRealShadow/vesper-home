@@ -41,6 +41,7 @@ final class Nuvio {
         String type, imdbId, posterTall, runtime;
         long tmdbId;
         long durationMs, positionMs, engaged;
+        int seasonNumber, episodeNumber;
         float vote;
         String spot;           // spotlight label: the TMDB list this title came from
         boolean watchedPick;   // Streaming.becauseYouWatched's pick, which Home's spotlight shows first
@@ -568,6 +569,13 @@ final class Nuvio {
         String ep = get(c, "episode_title");
         String sn = get(c, "season_display_number"), en = get(c, "episode_display_number");
         if (!TextUtils.isEmpty(sn) && !TextUtils.isEmpty(en)) {
+            try {
+                it.seasonNumber = Integer.parseInt(sn.trim());
+                it.episodeNumber = Integer.parseInt(en.trim());
+            } catch (NumberFormatException ignored) {
+                it.seasonNumber = 0;
+                it.episodeNumber = 0;
+            }
             it.episode = Tr.s(R.string.episode_code, sn, en) + (TextUtils.isEmpty(ep) ? "" : "  " + ep);
             it.numbered = true;
         } else {

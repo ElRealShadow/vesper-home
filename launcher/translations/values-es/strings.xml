@@ -5297,4 +5297,40 @@
 
     <!-- en: Weather service unreachable -->
     <string name="wx_service_down">Previsión no disponible</string>
+    <!-- en: Hide Sports Hub -->
+    <string name="set_layout_hide_sportshub">Ocultar Sports Hub</string>
+    <!-- en: Hide the Sports Hub button and keep Spotlight in its default position -->
+    <string name="set_layout_hide_sportshub_help">Oculta el botón Sports Hub y mantiene Spotlight en su posición predeterminada</string>
+    <!-- en: sports hub hide show home spotlight button -->
+    <string name="set_layout_hide_sportshub_words">sports hub ocultar mostrar inicio spotlight botón</string>
+
+    <!-- RAM statistics adapted from Lumiere TV (GPL-3.0-only). -->
+    <!-- en: Android system -->
+    <string name="ms_android_system">Sistema Android</string>
+    <!-- en: %s GB -->
+    <string name="ms_gb">%s GB</string>
+    <!-- en: %d MB -->
+    <string name="ms_mb">%d MB</string>
+
+    <!-- Recent apps and RAM from Lumiere TV (GPL-3.0-only). -->
+    <!-- en: App caches trimmed -->
+    <string name="rec_cache_trimmed">Caché de apps limpiada</string>
+    <!-- en: Clear all -->
+    <string name="rec_clear_all">Limpiar todo</string>
+    <!-- en: Background apps cleared -->
+    <string name="rec_cleared">Apps en segundo plano cerradas</string>
+    <!-- en: Clearing… -->
+    <string name="rec_clearing">Limpiando…</string>
+    <!-- en: Close app -->
+    <string name="rec_close_app">Cerrar app</string>
+    <!-- en: No recent apps found -->
+    <string name="rec_empty">No hay apps recientes</string>
+    <!-- en: Freed %s of RAM -->
+    <string name="rec_freed">%s de RAM liberados</string>
+    <!-- en: Open -->
+    <string name="rec_open">Abrir</string>
+    <!-- en: Recent apps & RAM -->
+    <string name="rec_title">Apps recientes y RAM</string>
+    <!-- en: Trim cache -->
+    <string name="rec_trim_cache">Limpiar caché</string>
 </resources>

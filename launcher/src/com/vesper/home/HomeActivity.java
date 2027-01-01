@@ -66,6 +66,24 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     private SharedPreferences prefs;
     private FrameLayout root, ui;
+    /** tvOS Bento Control Center adapted from Lumiere TV. */
+    private ControlCenterSheet controlCenter;
+    private boolean reopenBentoRecents;
+    private boolean reopenBentoSleep;
+
+    /** Restore Bento after returning from its Recent apps screen. */
+    private void restoreBentoRecents() {
+        if (!reopenBentoRecents || !resumed || isFinishing() || isDestroyed()) return;
+        if (controlCenter == null) return;
+
+        U.MAIN.post(() -> {
+            if (!reopenBentoRecents || !resumed || isFinishing() || isDestroyed()) return;
+            if (controlCenter == null) return;
+
+            reopenBentoRecents = false;
+            controlCenter.showRecents();
+        });
+    }
     private HeroWall wall;
     private Shade shade;
     private float shadeLevel = 1f;
@@ -194,6 +212,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private WeatherGlyph ambientWeatherIcon;
     private int ambientShiftStep;
     private static final int REQ_VOICE = 7401;
+    private static final int REQ_BENTO_RECENTS = 7403;
     private static final int REQ_MIC_PERM = 7402;
     private DetailsSheet detailsSheet;
     private SearchSheet searchSheet;
@@ -585,6 +604,45 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         root = new FrameLayout(this);
         root.setBackgroundColor(V.BG);
         setContentView(root);
+
+        // tvOS Bento Control Center adapted from Lumiere TV.
+        controlCenter = new ControlCenterSheet(this, root, new ControlCenterSheet.Host() {
+            @Override public void openSettings() {
+                HomeActivity.this.openSettings(
+                        new Intent(HomeActivity.this, SettingsActivity.class));
+            }
+
+            @Override public void openSleepTimer() {
+                reopenBentoSleep = true;
+                if (glassMenu != null && searchBtn != null) glassMenu.positionNextFrom(searchBtn);
+                HomeActivity.this.openSleepTimer();
+            }
+
+            @Override public void openRecents() {
+                Intent intent = new Intent(
+                        HomeActivity.this,
+                        RecentsActivity.class
+                );
+                startActivityForResult(intent, REQ_BENTO_RECENTS);
+            }
+
+            @Override public void enterAmbient() {
+                HomeActivity.this.enterAmbient();
+            }
+
+            @Override public void toggleNightDim() {
+                NightDim.toggle(prefs);
+                NightDim.apply(HomeActivity.this, reducedMotion, true);
+            }
+
+            @Override public void boostRam() {
+                boostBentoRam();
+            }
+
+            @Override public void onControlCenterClosed() {
+                // Home retains its existing focus and navigation.
+            }
+        });
         getWindow().setBackgroundDrawable(null); // root paints the background; skip one full-screen fill per frame
         V.unclipAll(root);
         build();
@@ -721,6 +779,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             else fadeUi(true);
         }
         if (wakeAt != 0) U.MAIN.post(wakePicker);
+        restoreBentoRecents();
     }
 
     /** Home was stopped since it was last in front: the next onResume shows where you are (1.9.1). */
@@ -1034,6 +1093,12 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         if (!wakeAsk && whatsNew != null) whatsNew.homeButton(); // an answer; the helper's wake intent isn't one
         if (!wakeAsk) Setup.home(this); // and so it is in the setup (1.10)
         if (whatsNew != null) whatsNew.takenOver();
+        reopenBentoSleep = false;
+        reopenBentoRecents = false;
+
+        if (controlCenter != null && controlCenter.isOpen()) {
+            controlCenter.hide(false);
+        }
         if (glassMenu != null && glassMenu.isOpen()) glassMenu.dismiss(false);
         Streaming.dropOpening();
         // before Details has faded out: a film tapped on your phone just then would open it again, over Home (1.9.2)
@@ -1046,7 +1111,19 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         }
         if (ambient) exitAmbient(true);
         if (cinemaDock && shelvesOpen) setShelvesOpen(false, false);
-        if (infoTop && sportsBtn != null) {
+        if (cinemaDock) {
+            if (infoTop) {
+                spotlightExpanded = false;
+                if (spotRow != null) spotRow.setVisibility(View.GONE);
+            }
+            if (dockRow != null && dockRow.getChildCount() > 0) {
+                View first = dockRow.getChildAt(0);
+                Object tag = first.getTag();
+                if (tag instanceof String && ((String) tag).startsWith(DOCK_TAG)) {
+                    defaultFocusId = first.getId();
+                }
+            }
+        } else if (infoTop && sportsBtn != null && sportsBtn.isShown()) {
             spotlightExpanded = false;
             if (spotRow != null) spotRow.setVisibility(View.GONE);
             defaultFocusId = sportsBtn.getId();
@@ -1056,6 +1133,13 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_BENTO_RECENTS) {
+            reopenBentoRecents = res == RESULT_OK
+                    && data != null
+                    && data.getBooleanExtra("return_to_bento", false);
+
+            if (reopenBentoRecents) restoreBentoRecents();
+        }
         if (req == REQ_VOICE && res == RESULT_OK && data != null) {
             java.util.ArrayList<String> matches = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
             if (matches != null && !matches.isEmpty() && searchSheet != null) {
@@ -1065,10 +1149,19 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     }
 
     @Override public void onBackPressed() {
+        if (controlCenter != null && controlCenter.handleBack()) return;
         Streaming.dropOpening(); // Back while a film is looked up: it stays here (1.9.2)
         if (whatsNew != null && whatsNew.handleBack()) return;
         if (profileOverlay != null && profileOverlay.handleBack()) return;
-        if (glassMenu != null && glassMenu.handleBack()) return;
+        if (glassMenu != null && glassMenu.handleBack()) {
+            if (reopenBentoSleep) {
+                reopenBentoSleep = false;
+                if (controlCenter != null) {
+                    U.MAIN.post(() -> controlCenter.show());
+                }
+            }
+            return;
+        }
         // Details opens on top of Search (a result, a person), so it closes first and Search stays with its results.
         if (detailsSheet != null && detailsSheet.handleBack()) return;
         if (searchSheet != null && searchSheet.handleBack()) return;
@@ -1161,11 +1254,12 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             }
             if (movingPkg != null && dockMoveKey(code, f)) return true;
             // Sports Hub navigation.
-            if (f == sportsBtn && sportsBtn != null) {
+            if (f == sportsBtn && sportsBtn != null && sportsBtn.isShown()) {
                 if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
                     takePill();
                     return true;
                 }
+                if (code == KeyEvent.KEYCODE_DPAD_LEFT && !infoTop) return true;
                 if (code == KeyEvent.KEYCODE_DPAD_LEFT && infoTop && spotReady()) {
                     spotlightExpanded = true;
                     spotRow.setVisibility(View.VISIBLE);
@@ -1180,7 +1274,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             }
             // Left from clock returns to Sports Hub.
             if (code == KeyEvent.KEYCODE_DPAD_LEFT
-                    && f == songCap && sportsBtn != null) {
+                    && f == songCap && sportsBtn != null && sportsBtn.isShown()) {
                 sportsBtn.requestFocus();
                 return true;
             }
@@ -1220,6 +1314,9 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 if (cinemaDock && shelvesOpen) {
                     View target = firstShelfItem();
                     if (target != null) { target.requestFocus(); return true; }
+                } else if (cinemaDock && !shelvesOpen) {
+                    View target = dockEnd(true);
+                    if (target != null && target.requestFocus()) return true;
                 } else if (spotReady()) {
                     spotRow.setVisibility(View.VISIBLE);
                     spotBtn.requestFocus();
@@ -1227,18 +1324,24 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 }
             }
             // Up from More info: the clock right above it (24 Dec; it was Search, now to the right of the clock)
-            if (f == spotBtn && sportsBtn != null && ((infoTop && code == KeyEvent.KEYCODE_DPAD_RIGHT) || (!infoTop && code == KeyEvent.KEYCODE_DPAD_UP))) {
+            if (f == spotBtn && sportsBtn != null && sportsBtn.isShown() && ((infoTop && code == KeyEvent.KEYCODE_DPAD_RIGHT) || (!infoTop && code == KeyEvent.KEYCODE_DPAD_UP))) {
                 sportsBtn.requestFocus();
                 return true;
             }
             if (cinemaDock) {
                 if (!shelvesOpen) {
-                    if (code == KeyEvent.KEYCODE_DPAD_DOWN && f == spotBtn && dockRow != null && dockRow.getChildCount() > 0) {
+                    if (code == KeyEvent.KEYCODE_DPAD_DOWN && !infoTop && f == spotBtn && dockRow != null && dockRow.getChildCount() > 0) {
                         dockRow.getChildAt(0).requestFocus();
                         return true;
                     }
                     if (f != null && f.getParent() == dockRow) {
                         // The dock ends at its first and last tile: Left/Right there would leak up to More info or Search.
+                        if (code == KeyEvent.KEYCODE_DPAD_LEFT && f == dockEnd(true)
+                                && !infoTop && spotReady() && spotBtn != null) {
+                            spotRow.setVisibility(View.VISIBLE);
+                            spotBtn.requestFocus();
+                            return true;
+                        }
                         if ((code == KeyEvent.KEYCODE_DPAD_LEFT && f == dockEnd(true))
                                 || (code == KeyEvent.KEYCODE_DPAD_RIGHT && f == dockEnd(false))) {
                             nudge(f, code == KeyEvent.KEYCODE_DPAD_RIGHT);
@@ -1248,9 +1351,22 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                             setShelvesOpen(true, true);
                             return true;
                         }
-                        if (code == KeyEvent.KEYCODE_DPAD_UP && spotReady()) {
+                        if (code == KeyEvent.KEYCODE_DPAD_UP && (sportsBtn == null || !sportsBtn.isShown())
+                                && spotReady() && spotBtn != null) {
                             spotRow.setVisibility(View.VISIBLE);
                             spotBtn.requestFocus();
+                            return true;
+                        }
+                        if (code == KeyEvent.KEYCODE_DPAD_UP && f == dockEnd(true)
+                                && !infoTop && spotReady() && spotBtn != null) {
+                            spotRow.setVisibility(View.VISIBLE);
+                            spotBtn.requestFocus();
+                            return true;
+                        }
+                        if (code == KeyEvent.KEYCODE_DPAD_UP && sportsBtn != null && sportsBtn.isShown()) {
+                            spotlightExpanded = false;
+                            if (spotRow != null && infoTop) spotRow.setVisibility(View.GONE);
+                            sportsBtn.requestFocus();
                             return true;
                         }
                     }
@@ -1259,7 +1375,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 }
             } else if (code == KeyEvent.KEYCODE_DPAD_UP && spotReady()) {
                 if (f != null && f.getParent() == classicTopRow()) {
-                    if (infoTop && sportsBtn != null) {
+                    if (infoTop && sportsBtn != null && sportsBtn.isShown()) {
                         spotlightExpanded = false;
                         spotRow.setVisibility(View.GONE);
                         sportsBtn.requestFocus();
@@ -1400,7 +1516,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         }
         if ("edge".equals(key) || V.P_SIZE.equals(key) || Finish.P_KIND.equals(key) || "theme".equals(key) || "art_colours".equals(key)
                 || U.P_ONE_SHELF.equals(key) || U.P_LIST_SHELVES.equals(key) || U.P_SHELF_ORDER.equals(key) || U.P_APPS_PLACE.equals(key)
-                || U.P_MINIMAL.equals(key) || U.P_MINIMAL_INFO_TOP.equals(key)
+                || U.P_MINIMAL.equals(key) || U.P_MINIMAL_INFO_TOP.equals(key) || "hide_sportshub".equals(key)
                 || U.P_APPS_FIRST.equals(key) || U.P_CINEMA_DOCK.equals(key) || U.P_HDMI_BUTTON.equals(key)) {
             V.loadTheme(this);
             build(true);
@@ -1690,7 +1806,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         Glass.clearHosts(this); // Home's old views only: Settings over Home keeps its own
         cinemaDock = prefs.getBoolean(U.P_CINEMA_DOCK, true); // first: the clock's place in the bar depends on it (1.10)
         minimal = prefs.getBoolean(U.P_MINIMAL, false); // before the rows and the hero are made
-        infoTop = minimal && prefs.getBoolean(U.P_MINIMAL_INFO_TOP, false);
+        infoTop = !prefs.getBoolean("hide_sportshub", false) && minimal && prefs.getBoolean(U.P_MINIMAL_INFO_TOP, false);
         titleHigh = false;
         titleRoom = 0;
         barAsks.clear(); // what the old bar still asked for
@@ -2186,7 +2302,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 sportsLogo,
                 new FrameLayout.LayoutParams(
                         U.MATCH,
-                        U.MATCH,
+                        V.dp(22),
                         Gravity.CENTER
                 )
         );
@@ -2215,7 +2331,11 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         );
 
         sportsBtn.setId(View.generateViewId());
-        topBarBtns.add(sportsBtn);
+        if (!prefs.getBoolean("hide_sportshub", false)) {
+            topBarBtns.add(sportsBtn);
+        } else {
+            sportsBtn.setVisibility(View.GONE);
+        }
 
         if (cinemaDock) {
             left.addView(sportsBtn, 0, lp(V.dp(160), V.dp(25), 0, 0, 8, 0));
@@ -2232,7 +2352,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         topBarBtns.add(hdmiBtn);
         right.addView(hdmiBtn, lp(V.dp(barH), V.dp(barH), 8, 0, 0, 0));
         settingsGearIcon = new Icon(this, Icon.GEAR);
-        View settingsBtn = glassIconButton(settingsGearIcon, Tr.s(R.string.hm_settings), barH, v -> openSettings(new Intent(this, SettingsActivity.class)));
+        View settingsBtn = glassIconButton(settingsGearIcon, Tr.s(R.string.hm_settings), barH, v -> { if (controlCenter != null) controlCenter.show(); });
         settingsBtnView = (FrameLayout) settingsBtn;
         settingsCustomIcon = V.image(this, ImageView.ScaleType.CENTER_CROP);
         settingsCustomIcon.setVisibility(View.GONE);
@@ -5130,7 +5250,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private View startingPoint() {
         if (defaultFocusId == View.NO_ID) return null;
         View v = findViewById(defaultFocusId);
-        if (v != null && (v != spotBtn || spotReady())) return v; // no film and no setup card: that button does nothing (1.9.3)
+        if (v != null && v.isShown() && (v != spotBtn || spotReady())) return v; // no film and no setup card: that button does nothing (1.9.3)
         v = null;
         if (spotReady()) v = spotBtn;
         else if (cinemaDock) v = dockRow == null ? null : dockRow.getChildAt(0);
@@ -5170,7 +5290,12 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         cwHas = !cards.isEmpty();
         shelvesChanged();
         syncClassicStack();
-        final int cardWidth = cwW();
+        final boolean fiveCompactCards =
+                V.size(this) == V.COMPACT
+                && prefs.getBoolean(U.P_WHOLE_CARDS, false);
+        final int cardWidth = fiveCompactCards
+                ? (shelfW() - 4 * V.dp(SHELF_GAP)) / 5
+                : cwW();
         for (int i = 0; i < cards.size(); i++) {
             final Nuvio.Item it = cards.get(i);
             final int idx = i;
@@ -7113,6 +7238,27 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
      * works on this TV is listed. Wi-Fi and Sound are the TV's own pages (an app can't switch them), and the TV's
      * settings, which this hold opened in 1.7.0, come last.
      */
+    /** Boost RAM adapted from Lumiere TV (GPL-3.0-only). */
+    private void boostBentoRam() {
+        U.IO.execute(() -> {
+            long freedKb = MemStats.freeUp(getApplicationContext());
+            MemStats.trimCaches(getApplicationContext());
+
+            U.MAIN.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+
+                String message = freedKb >= 1024
+                        ? "RAM liberada: " + MemStats.mb(freedKb)
+                        : "Limpieza de RAM completada";
+
+                android.widget.Toast.makeText(
+                        HomeActivity.this,
+                        message,
+                        android.widget.Toast.LENGTH_SHORT
+                ).show();
+            });
+        });
+    }
     private void openQuickMenu() {
         if (glassMenu == null) return;
         final List<String> opts = new ArrayList<>();
@@ -8385,7 +8531,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         if (ambientWeatherIcon != null) {
             ambientWeatherIcon.set(code, day);
             ambientWeatherIcon.setVisibility(View.VISIBLE);
-            ambientWeatherText.setText(tempStr + "  Ãƒâ€šÃ‚Â·  " + WeatherGlyph.describe(code));
+            ambientWeatherText.setText(tempStr + "  \u00B7  " + WeatherGlyph.describe(code));
         }
     }
 
@@ -8767,7 +8913,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 return true;
             }
             if (trend.isEmpty()) return false;
-            if (code == KeyEvent.KEYCODE_DPAD_RIGHT) { if (infoTop && sportsBtn != null) { sportsBtn.requestFocus(); spotlightExpanded = false; spotRow.setVisibility(View.GONE); return true; } showTrend(trendIdx + 1); return true; }
+            if (code == KeyEvent.KEYCODE_DPAD_RIGHT) { if (infoTop && sportsBtn != null && sportsBtn.isShown()) { sportsBtn.requestFocus(); spotlightExpanded = false; spotRow.setVisibility(View.GONE); return true; } showTrend(trendIdx + 1); return true; }
             if (code == KeyEvent.KEYCODE_DPAD_LEFT && !infoTop) { showTrend(trendIdx - 1); return true; }
             if (infoTop && code == KeyEvent.KEYCODE_DPAD_DOWN) { showTrend(trendIdx + 1); return true; }
             if (infoTop && code == KeyEvent.KEYCODE_DPAD_UP) { showTrend(trendIdx - 1); return true; }
@@ -9145,7 +9291,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         }
         // Classic with its four rows has no room for the bar, and Continue watching right below shows it
         setHero(trendKey(it), isPick(it) ? it.channel : !TextUtils.isEmpty(it.spot) ? it.spot : Tr.t(Streaming.SPOT_TRENDING),
-                it.title, it.logo, TextUtils.join("  Ãƒâ€šÃ‚Â·  ", parts), classicFull ? 0 : it.progress(),
+                it.title, it.logo, TextUtils.join("  \u00B7  ", parts), classicFull ? 0 : it.progress(),
                 classicFull ? null : it.minutesKnown() ? it.leftLine() : it.percentLine(), heroArt(it));
     }
 

@@ -726,6 +726,36 @@ final class NuvioConnect {
         replace(r, player.isEmpty() || U.isNuvioPkg(player) ? r.from : null, player.isEmpty() ? U.NUVIO : player, mine);
     }
 
+    /** A TV episode title is usable only for the exact account series and episode. */
+    private static String localEpisodeName(Nuvio.Item local, Nuvio.Item account) {
+        if (local == null || account == null || account.account == null) return null;
+        if (!"series".equals(account.account.type)) return null;
+        if (local.seasonNumber < 1 || local.episodeNumber < 1) return null;
+        if (local.seasonNumber != account.account.season
+                || local.episodeNumber != account.account.episode) return null;
+
+        String id = account.account.id;
+        if (id == null || local.guess()) return null;
+
+        boolean same = id.startsWith("tt") && id.equals(local.imdbId);
+
+        if (!same && id.startsWith("tmdb:")) {
+            long number = Addons.tmdbOf(id);
+            same = number > 0 && "series".equals(local.type) && !local.guessed && (number == local.tmdbId
+                    || number == local.matchId && "tv".equals(local.matchType));
+        }
+
+        if (!same || local.episode == null) return null;
+
+        String code = Tr.s(R.string.episode_code,
+                local.seasonNumber, local.episodeNumber);
+
+        String prefix = code + "  ";
+        if (!local.episode.startsWith(prefix)) return null;
+
+        String name = local.episode.substring(prefix.length()).trim();
+        return name.isEmpty() ? null : name;
+    }
     /** Takes the account's titles out: at a switch they were the last person's. */
     static void out(Nuvio.Result r) {
         for (int i = r.continueWatching.size() - 1; i >= 0; i--) if (r.continueWatching.get(i).account != null) r.continueWatching.remove(i);
@@ -735,6 +765,21 @@ final class NuvioConnect {
 
     /** {@code mine} come in the place of the titles of {@code from} and {@code app}, and open in {@code app}. */
     private static void replace(Nuvio.Result r, String from, String app, List<Nuvio.Item> mine) {
+        // Preserve only matching episode names from Android TV before replacing its row.
+        for (Nuvio.Item account : mine) {
+            if (account.account == null || !"series".equals(account.account.type)) continue;
+
+            for (Nuvio.Item local : r.continueWatching) {
+                if (local.pkg == null || !(app.equals(local.pkg)
+                        || from != null && from.equals(local.pkg))) continue;
+
+                String name = localEpisodeName(local, account);
+                if (name != null && account.episode != null && !account.episode.endsWith("  " + name)) {
+                    account.episode = account.episode + "  " + name;
+                    break;
+                }
+            }
+        }
         for (int i = r.continueWatching.size() - 1; i >= 0; i--) {
             String pkg = r.continueWatching.get(i).pkg;
             if (app.equals(pkg) || from != null && from.equals(pkg)) r.continueWatching.remove(i);

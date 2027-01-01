@@ -76,6 +76,7 @@ final class GlassMenu {
     /** Runs once when the dialog on screen goes, however it goes; see {@link #onClose}. */
     private Runnable closeHook;
     private View returnFocus;
+    private View nextPositionAnchor;
     private final List<ViewGroup> blockedSiblings = new ArrayList<>();
     private final List<Integer> savedFocusability = new ArrayList<>();
     // The text prompt's field, and the window's keyboard mode to put back when the prompt closes (-1: none).
@@ -96,6 +97,8 @@ final class GlassMenu {
 
     /** What had the focus when the menu on screen came up. Closed with Back, also until that has it back; then null. */
     View openedFrom() { return returnFocus; }
+
+    void positionNextFrom(View anchor) { nextPositionAnchor = anchor; }
 
     /**
      * Runs {@code r} once when the dialog now on screen goes, whichever way: a pick, Back, a click beside it, or
@@ -264,7 +267,9 @@ final class GlassMenu {
         dismissImmediate(false);
         stay = null; // and showStaying() sets its own
         returnFocus = act.getCurrentFocus();
-        final View item = near != null && near.now() && !itemGone && where != MIDDLE && (where == BESIDE || TextUtils.isEmpty(message)) && danger < 0 ? returnFocus : null;
+        final View anchor = nextPositionAnchor != null ? nextPositionAnchor : returnFocus;
+        nextPositionAnchor = null;
+        final View item = near != null && near.now() && !itemGone && where != MIDDLE && (where == BESIDE || TextUtils.isEmpty(message)) && danger < 0 ? anchor : null;
         blockSiblings();
         final FrameLayout ov = newOverlay();
         final LinearLayout card = newCard();

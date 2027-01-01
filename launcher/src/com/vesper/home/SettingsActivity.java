@@ -1721,7 +1721,7 @@ public class SettingsActivity extends Activity {
         toggle(SettingsIndex.MINIMAL, U.P_MINIMAL, false);
         final View infoPlace = boolChoice(SettingsIndex.MINIMAL_INFO, U.P_MINIMAL_INFO_TOP, false,
                 Tr.s(R.string.minimal_info_below), Tr.s(R.string.minimal_info_top));
-        refreshers.add(() -> show(infoPlace, prefs.getBoolean(U.P_MINIMAL, false)));
+        refreshers.add(() -> show(infoPlace, prefs.getBoolean(U.P_MINIMAL, false) && !prefs.getBoolean("hide_sportshub", false)));
         toggle(SettingsIndex.WHOLE_CARDS, U.P_WHOLE_CARDS, false);
         toggle(SettingsIndex.REDUCED_MOTION, U.P_REDUCED_MOTION, false);
         toggle(SettingsIndex.INTRO, U.P_INTRO, true);
@@ -1874,7 +1874,8 @@ public class SettingsActivity extends Activity {
     private void buildDock() {
         final boolean dock = prefs.getBoolean(U.P_CINEMA_DOCK, true);
         toggle(SettingsIndex.DOCK, U.P_CINEMA_DOCK, true);
-        final View dockShape = choice(SettingsIndex.DOCK_SHAPE, U.P_DOCK_SHAPE, Dock.SQUARE, DOCK_SHAPES, dockShapeNames()); // 1.9.2
+        final View dockShape = choice(SettingsIndex.DOCK_SHAPE, U.P_DOCK_SHAPE, Dock.SQUARE, DOCK_SHAPES, dockShapeNames());
+        toggle(SettingsIndex.HIDE_SPORTSHUB, "hide_sportshub", false); // 1.9.2
         if (HomeActivity.hasHdmiInput(this)) toggle(SettingsIndex.HDMI, U.P_HDMI_BUTTON, true); // 1.7.0
         refreshers.add(() -> {
             boolean dockNow = prefs.getBoolean(U.P_CINEMA_DOCK, true);

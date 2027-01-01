@@ -211,6 +211,13 @@ final class SettingsIndex {
     /** Only with the Cinema Dock (1.9.2): Square, as it always was, Round, Wide or Pill. */
     static final Def DOCK_SHAPE = add(new Def("layout.dock_shape", "layout", R.string.set_layout_dock_shape, new int[] {R.string.set_layout_dock_shape},
             R.string.set_layout_dock_shape_help, R.string.set_layout_dock_shape_words, "layout.dock", R.string.set_needs_layout_dock_on, null));
+    static final Def HIDE_SPORTSHUB = def(
+            "layout.hide_sportshub",
+            "layout",
+            R.string.set_layout_hide_sportshub,
+            R.string.set_layout_hide_sportshub_help,
+            R.string.set_layout_hide_sportshub_words);
+
     static final Def HDMI = add(new Def("layout.hdmi", "layout", R.string.set_layout_hdmi, new int[] {R.string.set_layout_hdmi},
             R.string.set_layout_hdmi_help, R.string.set_layout_hdmi_words, null, 0, "hdmi"));
     static final Def CLOCK_24H = def("layout.clock_24h", "layout", R.string.set_layout_clock_24h,
@@ -384,7 +391,7 @@ final class SettingsIndex {
             new Topic("glass", "look", R.string.topic_theme_icons, FINISH, THEME, ART_COLOURS, ICON_PACK),
             new Topic("backdrop", "look", R.string.topic_backdrop, ATMOSPHERE, BACKDROP, WALLPAPERS, EVENING, BRIGHT),
             new Topic("size", "look", R.string.topic_size_motion, UI_SIZE, POSTER_LABELS, EDGE, MINIMAL, MINIMAL_INFO, WHOLE_CARDS, REDUCED_MOTION, INTRO),
-            new Topic("dock", "layout", R.string.topic_dock_apps, DOCK, DOCK_SHAPE, HDMI),
+            new Topic("dock", "layout", R.string.topic_dock_apps, DOCK, DOCK_SHAPE, HIDE_SPORTSHUB, HDMI),
             new Topic("shelves", "layout", R.string.topic_shelves, ONE_SHELF, LIST_SHELVES, SERVICES, SHELF_ORDER, COLLECTIONS, SEE_ALL),
             new Topic("clock", "layout", R.string.sec_clock_weather, WEATHER, TEMP_UNIT, WEATHER_PLACE, CLOCK_24H, CLOCK_DATE),
             new Topic("music", "layout", R.string.topic_music, NOW_PLAYING, AMBIENT_MUSIC),

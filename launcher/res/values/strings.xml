@@ -2195,4 +2195,23 @@
     <string name="wx_automatic">Automatic</string>
     <string name="wx_no_location">Couldn\'t find location — set city</string>
     <string name="wx_service_down">Weather service unreachable</string>
+    <string name="set_layout_hide_sportshub">Hide Sports Hub</string>
+    <string name="set_layout_hide_sportshub_help">Hide the Sports Hub button and keep Spotlight in its default position</string>
+    <string name="set_layout_hide_sportshub_words">sports hub hide show home spotlight button</string>
+    <!-- RAM statistics from Lumiere TV (GPL-3.0-only). -->
+    <string name="ms_android_system">Android system</string>
+    <string name="ms_gb">%s GB</string>
+    <string name="ms_mb">%d MB</string>
+
+    <!-- Recent apps and RAM adapted from Lumiere TV (GPL-3.0-only). -->
+    <string name="rec_cache_trimmed">App caches trimmed</string>
+    <string name="rec_clear_all">Clear all</string>
+    <string name="rec_cleared">Background apps cleared</string>
+    <string name="rec_clearing">Clearing…</string>
+    <string name="rec_close_app">Close app</string>
+    <string name="rec_empty">No recent apps found</string>
+    <string name="rec_freed">Freed %s of RAM</string>
+    <string name="rec_open">Open</string>
+    <string name="rec_title">Recent apps &amp; RAM</string>
+    <string name="rec_trim_cache">Trim cache</string>
 </resources>
