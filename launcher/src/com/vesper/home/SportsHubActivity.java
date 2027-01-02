@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.TextUtils;
@@ -44,8 +45,11 @@ public class SportsHubActivity extends Activity {
 
     // Page 1 views
     private ImageView heroBg, heroShade, teamCrest, oppCrest;
-    private TextView kickerTv, titleTv, metaTv, compChip, btnText, vsTv;
+    private TextView kickerTv, titleTv, metaTv, compChip, btnText, vsTv, rankTv;
     private LinearLayout backBtn, spSportBtn, spLeagueBtn, spTeamBtn, heroBtn;
+    private LinearLayout heroCal;
+    private static final int HERO_CAL_DP = 320;
+    private FrameLayout heroCalCard;
     private TextView spSportTxt, spLeagueTxt, spTeamTxt;
 
     // Page 2 views
@@ -135,6 +139,11 @@ public class SportsHubActivity extends Activity {
 
     /** Deterministic 1-press Up/Down navigation across the 2 fade-in/fade-out Sports pages. */
     private boolean handlePageDpad(int keyCode) {
+        // Nothing lies to the right of the last card of a line: the highlight stays where it is.
+        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && activePage == 1) {
+            View at = getCurrentFocus();
+            return at != null && (at == colSecondaryCard || at == lastChild(sportsRow) || at == lastChild(buzzRow));
+        }
         if (keyCode != KeyEvent.KEYCODE_DPAD_DOWN && keyCode != KeyEvent.KEYCODE_DPAD_UP) return false;
         View f = getCurrentFocus();
         if (f == null) return false;
@@ -143,7 +152,7 @@ public class SportsHubActivity extends Activity {
             if (activePage == 0) {
                 if (f == backBtn || f == spSportBtn || f == spLeagueBtn || f == spTeamBtn) {
                     if (heroBtn != null) { heroBtn.requestFocus(); return true; }
-                } else if (f == heroBtn) {
+                } else if (f == heroBtn || f == heroCalCard) {
                     showPage(1, true, colCalendarCard);
                     return true;
                 }
@@ -163,7 +172,10 @@ public class SportsHubActivity extends Activity {
             }
         } else { // KEYCODE_DPAD_UP
             if (activePage == 0) {
-                if (f == heroBtn) {
+                if (f == heroCalCard) {
+                    spTeamBtn.requestFocus();
+                    return true;
+                } else if (f == heroBtn) {
                     if (spSportBtn != null) { spSportBtn.requestFocus(); return true; }
                 } else if (f == backBtn || f == spSportBtn || f == spLeagueBtn || f == spTeamBtn) {
                     return true; // stay on top bar
@@ -343,6 +355,12 @@ public class SportsHubActivity extends Activity {
         metaTv.setMaxWidth(V.dp(680));
         fg.addView(metaTv, lp(U.WRAP, U.WRAP, 0, 10, 0, 0));
 
+        rankTv = V.text(this, "", 13, 700, 0xFFFFD166);
+        V.ellipsize(rankTv);
+        rankTv.setMaxWidth(V.dp(680));
+        rankTv.setVisibility(View.GONE);
+        fg.addView(rankTv, lp(U.WRAP, U.WRAP, 0, 8, 0, 0));
+
         heroBtn = V.pill(this, 38, 18, 20);
         heroBtn.setId(View.generateViewId());
         Icon pi = new Icon(this, Icon.PLAY);
@@ -357,6 +375,17 @@ public class SportsHubActivity extends Activity {
         fg.addView(heroBtn, lp(U.WRAP, V.dp(38), 0, 18, 0, 0));
 
         heroWrap.addView(fg, U.flp(U.MATCH, U.WRAP, Gravity.BOTTOM | Gravity.START));
+        heroCal = U.col(this);
+        heroCalCard = makeColumnCard(heroCal, this::showFullCalendar);
+        FrameLayout.LayoutParams clp = U.flp(V.dp(HERO_CAL_DP), U.WRAP, Gravity.BOTTOM | Gravity.END);
+        clp.setMargins(0, 0, V.dp(EDGE), V.dp(56));
+        heroWrap.addView(heroCalCard, clp);
+        // the match's own lines stop before the card
+        int room = getResources().getDisplayMetrics().widthPixels - V.dp(2 * EDGE + HERO_CAL_DP + 24);
+        titleTv.setMaxWidth(room);
+        metaTv.setMaxWidth(room);
+        rankTv.setMaxWidth(room);
+
         pageDeck.addView(heroWrap, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
     }
 
@@ -377,8 +406,8 @@ public class SportsHubActivity extends Activity {
         page2Body.setClipToPadding(false);
         page2Body.setPadding(0, V.dp(10), 0, V.dp(10));
 
-        // Bold "Clasificación" page heading on top
-        TextView standHeading = V.text(this, "Clasificación", 18, 800, V.TEXT);
+        // Bold page heading on top
+        TextView standHeading = V.text(this, "Información", 18, 800, V.TEXT);
         standHeading.setLetterSpacing(-0.02f);
         standHeading.setPadding(V.dp(EDGE), 0, V.dp(EDGE), 0);
         page2Body.addView(standHeading, lp(U.WRAP, U.WRAP, 0, 0, 0, 6));
@@ -478,6 +507,11 @@ public class SportsHubActivity extends Activity {
         }
         heroBtn.setNextFocusUpId(sId);
         heroBtn.setNextFocusDownId(cId);
+        int hcId = heroCalCard.getId();
+        heroBtn.setNextFocusRightId(hcId);
+        heroCalCard.setNextFocusLeftId(hId);
+        heroCalCard.setNextFocusRightId(hcId);
+        heroCalCard.setNextFocusUpId(tId);
 
         int firstSport = (sportsRow != null && sportsRow.getChildCount() > 0) ? sportsRow.getChildAt(0).getId() : View.NO_ID;
         for (FrameLayout c : new FrameLayout[] {colCalendarCard, colPrimaryCard, colSecondaryCard}) {
@@ -512,50 +546,81 @@ public class SportsHubActivity extends Activity {
     }
 
     private void openSportPicker() {
-        String[] labels = new String[RealMadrid.SPORTS.length];
-        for (int i = 0; i < RealMadrid.SPORTS.length; i++) {
-            boolean cur = RealMadrid.SPORTS[i][0].equals(spSel.sport);
-            labels[i] = (cur ? "\u2713  " : "    ") + RealMadrid.SPORTS[i][1];
+        final android.app.Dialog dlg = new android.app.Dialog(this);
+        LinearLayout rows = U.col(this);
+        View current = null;
+        for (final String[] sport : RealMadrid.SPORTS) {
+            boolean cur = sport[0].equals(spSel.sport);
+            String icon = RealMadrid.SPORT_BASKETBALL.equals(sport[0]) ? "\ud83c\udfc0"
+                    : RealMadrid.SPORT_MLB.equals(sport[0]) ? "\u26be" : "\u26bd";
+            View row = pickRow(rows, null, icon, sport[1], cur, () -> {
+                dlg.dismiss();
+                if (sport[0].equals(spSel.sport)) return;
+                RealMadrid.League defLg = RealMadrid.leaguesFor(sport[0])[0];
+                spSel.sport = sport[0];
+                spSel.leagueSlug = defLg.slug;
+                spSel.teamId = defLg.defaultTeamId;
+                spSel.teamName = defLg.defaultTeamName;
+                spSel.teamLogo = spSel.isDefaultRealMadrid() ? RealMadrid.RM_LOGO : null;
+                RealMadrid.restoreTeam(this, spSel);
+                RealMadrid.save(this, spSel);
+                onSelectionChanged();
+            });
+            if (cur) current = row;
         }
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Seleccionar deporte")
-                .setItems(labels, (d, which) -> {
-                    String newSport = RealMadrid.SPORTS[which][0];
-                    if (newSport.equals(spSel.sport)) return;
-                    RealMadrid.League defLg = RealMadrid.leaguesFor(newSport)[0];
-                    spSel.sport = newSport;
-                    spSel.leagueSlug = defLg.slug;
-                    spSel.teamId = defLg.defaultTeamId;
-                    spSel.teamName = defLg.defaultTeamName;
-                    spSel.teamLogo = spSel.isDefaultRealMadrid() ? RealMadrid.RM_LOGO : null;
-                    RealMadrid.restoreTeam(this, spSel);
-                    RealMadrid.save(this, spSel);
-                    onSelectionChanged();
-                })
-                .show();
+        showPanel(dlg, "Seleccionar deporte", null, null, rows, current, 0.42f);
     }
 
     private void openLeaguePicker() {
         final RealMadrid.League[] leagues = RealMadrid.leaguesFor(spSel.sport);
-        String[] labels = new String[leagues.length];
-        for (int i = 0; i < leagues.length; i++) {
-            boolean cur = leagues[i].slug.equals(spSel.leagueSlug);
-            labels[i] = (cur ? "\u2713  " : "    ") + leagues[i].displayLabel();
+        final android.app.Dialog dlg = new android.app.Dialog(this);
+        LinearLayout rows = U.col(this);
+        View current = null;
+        for (final RealMadrid.League pick : leagues) {
+            boolean cur = pick.slug.equals(spSel.leagueSlug);
+            View row = pickRow(rows, leagueLogo(pick.slug), pick.name, pick.displayLabel(), cur, () -> {
+                dlg.dismiss();
+                if (pick.slug.equals(spSel.leagueSlug)) return;
+                spSel.leagueSlug = pick.slug;
+                spSel.teamId = pick.defaultTeamId;
+                spSel.teamName = pick.defaultTeamName;
+                spSel.teamLogo = spSel.isDefaultRealMadrid() ? RealMadrid.RM_LOGO : null;
+                RealMadrid.restoreTeam(this, spSel);
+                RealMadrid.save(this, spSel);
+                onSelectionChanged();
+            });
+            if (cur) current = row;
         }
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(RealMadrid.sportLabel(spSel.sport) + (leagues.length >= 5 ? " \u00b7 5 ligas principales" : " \u00b7 Campeonatos"))
-                .setItems(labels, (d, which) -> {
-                    RealMadrid.League pick = leagues[which];
-                    if (pick.slug.equals(spSel.leagueSlug)) return;
-                    spSel.leagueSlug = pick.slug;
-                    spSel.teamId = pick.defaultTeamId;
-                    spSel.teamName = pick.defaultTeamName;
-                    spSel.teamLogo = spSel.isDefaultRealMadrid() ? RealMadrid.RM_LOGO : null;
-                    RealMadrid.restoreTeam(this, spSel);
-                    RealMadrid.save(this, spSel);
-                    onSelectionChanged();
-                })
-                .show();
+        showPanel(dlg, RealMadrid.sportLabel(spSel.sport) + (leagues.length >= 5 ? " \u00b7 5 ligas principales" : " \u00b7 Campeonatos"),
+                null, null, rows, current, 0.5f);
+    }
+
+    private static String leagueLogo(String slug) {
+        String soccer = "esp.1".equals(slug) ? "15" : "eng.1".equals(slug) ? "23" : "ita.1".equals(slug) ? "12"
+                : "ger.1".equals(slug) ? "10" : "fra.1".equals(slug) ? "9" : null;
+        if (soccer != null) return "https://a.espncdn.com/i/leaguelogos/soccer/500/" + soccer + ".png";
+        if ("nba".equals(slug) || "wnba".equals(slug) || "mlb".equals(slug)) {
+            return "https://a.espncdn.com/i/teamlogos/leagues/500/" + slug + ".png";
+        }
+        return null;
+    }
+
+    /** One choice of a picker: its logo, its name, and a tick on the one in use. */
+    private View pickRow(LinearLayout rows, String logo, String badgeText, String label, boolean current, Runnable pick) {
+        LinearLayout row = panelRow(current);
+        FrameLayout badge = teamBadge(logo, badgeText, 28);
+        // an emoji stands for a sport as it is, not cut down to initials
+        if (badgeText.length() <= 2) ((TextView) badge.getChildAt(0)).setText(badgeText);
+        row.addView(badge);
+        TextView name = V.text(this, label, 14, current ? 800 : 600, V.TEXT);
+        V.ellipsize(name);
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(0, U.WRAP, 1f);
+        nlp.leftMargin = V.dp(12);
+        row.addView(name, nlp);
+        if (current) row.addView(V.text(this, "\u2713", 14, 800, V.TEXT));
+        row.setOnClickListener(v -> pick.run());
+        rows.addView(row, lp(U.MATCH, U.WRAP, 0, 2, 0, 2));
+        return row;
     }
 
     private void openTeamPicker() {
@@ -567,24 +632,23 @@ public class SportsHubActivity extends Activity {
             loadRealMadrid(true);
             return;
         }
-        String[] labels = new String[teams.size()];
-        for (int i = 0; i < teams.size(); i++) {
-            RealMadrid.Team t = teams.get(i);
-            boolean sel = RealMadrid.matchesTeam(spSel, t.id, t.name);
-            labels[i] = (sel ? "\u2605  " : "    ") + t.name;
-        }
         RealMadrid.League lg = RealMadrid.findLeague(spSel.sport, spSel.leagueSlug);
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Mi equipo \u00b7 " + lg.name)
-                .setItems(labels, (d, which) -> {
-                    RealMadrid.Team t = teams.get(which);
-                    spSel.teamId = t.id;
-                    spSel.teamName = t.name;
-                    spSel.teamLogo = t.logo;
-                    RealMadrid.save(this, spSel);
-                    onSelectionChanged();
-                })
-                .show();
+        final android.app.Dialog dlg = new android.app.Dialog(this);
+        LinearLayout rows = U.col(this);
+        View current = null;
+        for (final RealMadrid.Team t : teams) {
+            boolean sel = RealMadrid.matchesTeam(spSel, t.id, t.name);
+            View row = pickRow(rows, t.logo, t.name, t.name, sel, () -> {
+                dlg.dismiss();
+                spSel.teamId = t.id;
+                spSel.teamName = t.name;
+                spSel.teamLogo = t.logo;
+                RealMadrid.save(this, spSel);
+                onSelectionChanged();
+            });
+            if (sel) current = row;
+        }
+        showPanel(dlg, "Mi equipo \u00b7 " + lg.name, null, null, rows, current != null ? current : rows.getChildAt(0), 0.5f);
     }
 
     private void onSelectionChanged() {
@@ -619,7 +683,7 @@ public class SportsHubActivity extends Activity {
                 Integer ext = fbm != null ? ArtColor.extract(fbm) : null;
                 final int glow = ext != null ? ArtColor.asGlow(ext) : 0xFF147A3C;
                 final Bitmap sh = fbm != null
-                        ? SportsBackground.bakeTintedBlur(fbm, 320, 180, V.BG, glow, bt)
+                        ? SportsBackground.bakeSoft(fbm, 640, 360, V.BG, glow, bt)
                         : SportsBackground.bake(Math.max(320, U.W / 2), Math.max(180, heroH / 2), V.BG, glow);
                 U.MAIN.post(() -> {
                     if (token != bgToken) return;
@@ -643,7 +707,7 @@ public class SportsHubActivity extends Activity {
                     U.IO.execute(() -> {
                         Integer ext = ArtColor.extract(bm);
                         final int glow = ext != null ? ArtColor.asGlow(ext) : fallbackGlow;
-                        final Bitmap sh = SportsBackground.bakeTintedBlur(bm, 320, 180, V.BG, glow, bt);
+                        final Bitmap sh = SportsBackground.bakeSoft(bm, 640, 360, V.BG, glow, bt);
                         U.MAIN.post(() -> {
                             if (token != bgToken) return;
                             currentSportsBm = bm;
@@ -770,16 +834,25 @@ public class SportsHubActivity extends Activity {
             if (oppCrest != null) oppCrest.setImageDrawable(null);
         }
 
-        fillCalendarCol(d != null ? d.calendar : null, teamName, d != null ? d.calendarTitle : (isMotor ? "Calendario de carreras" : "Calendario de partidos"));
+        // Where the chosen team stands now, under its next match.
+        RealMadrid.Standing mine = null;
+        if (d != null) for (RealMadrid.Standing s : d.primaryTable) if (s.isSelected) { mine = s; break; }
+        if (rankTv != null) {
+            if (mine != null) rankTv.setText(d.primaryTableTitle + ": " + mine.rank + ".\u00ba  \u00b7  " + mine.col3 + " " + d.col3Head);
+            rankTv.setVisibility(mine != null ? View.VISIBLE : View.GONE);
+        }
+
+        fillCalendarCol(heroCal, d != null ? d.calendar : null, teamName, d != null ? d.calendarTitle : (isMotor ? "Calendario de carreras" : "Calendario de partidos"));
+        fillCalendarCol(colCalendar, d != null ? d.calendar : null, teamName, d != null ? d.calendarTitle : (isMotor ? "Calendario de carreras" : "Calendario de partidos"));
         String t1 = d != null ? d.primaryTableTitle : RealMadrid.findLeague(spSel.sport, spSel.leagueSlug).name + " - Clasificación";
         String t2 = d != null ? d.secondaryTableTitle : "Clasificación";
         fillStandingCol(colPrimary, t1, d != null ? d.primaryTable : null, d != null ? d.rankIn(d.primaryTable) : 0, d, false);
         fillStandingCol(colSecondary, t2, d != null ? d.secondaryTable : null, d != null ? d.rankIn(d.secondaryTable) : 0, d, true);
     }
 
-    private void fillCalendarCol(List<RealMadrid.Fixture> list, String teamName, String calTitle) {
-        if (colCalendar == null) return;
-        colCalendar.removeAllViews();
+    private void fillCalendarCol(LinearLayout box, List<RealMadrid.Fixture> list, String teamName, String calTitle) {
+        if (box == null) return;
+        box.removeAllViews();
         LinearLayout head = U.row(this);
         head.addView(V.text(this, calTitle, 12.5f, 800, V.TEXT), new LinearLayout.LayoutParams(0, U.WRAP, 1f));
         TextView chip = V.caps(this, teamName, 7.5f, V.TEXT);
@@ -789,10 +862,10 @@ public class SportsHubActivity extends Activity {
         chip.setPadding(V.dp(9), V.dp(3), V.dp(9), V.dp(3));
         chip.setBackground(V.shape(V.GLASS_STRONG, 10, V.LINE));
         head.addView(chip);
-        colCalendar.addView(head, lp(U.MATCH, U.WRAP, 0, 0, 0, 7));
+        box.addView(head, lp(U.MATCH, U.WRAP, 0, 0, 0, 7));
 
         if (list == null || list.isEmpty()) {
-            colCalendar.addView(V.dim(V.text(this, rmData == null ? "Cargando calendario\u2026" : "No hay próximos eventos", 10, 500, V.TEXT), 0.65f));
+            box.addView(V.dim(V.text(this, rmData == null ? "Cargando calendario\u2026" : "No hay próximos eventos", 10, 500, V.TEXT), 0.65f));
             return;
         }
         int shown = 0;
@@ -824,12 +897,12 @@ public class SportsHubActivity extends Activity {
             TextView dtTv = V.dim(V.text(this, dt, 9, 600, f.live ? 0xFFFF5252 : V.TEXT), f.live ? 1f : 0.75f);
             dtTv.setSingleLine(true);
             row.addView(dtTv);
-            colCalendar.addView(row, lp(U.MATCH, U.WRAP, 0, 1, 0, 1));
+            box.addView(row, lp(U.MATCH, U.WRAP, 0, 1, 0, 1));
             shown++;
         }
         String unit = (spSel != null && spSel.isMotorsport()) ? "carreras" : "partidos";
         TextView foot = V.dim(V.text(this, "Pulsa OK para ver el calendario completo (" + list.size() + " " + unit + ")", 8, 500, V.TEXT), 0.55f);
-        colCalendar.addView(foot, lp(U.WRAP, U.WRAP, 4, 5, 0, 0));
+        box.addView(foot, lp(U.WRAP, U.WRAP, 4, 5, 0, 0));
     }
 
     private void fillStandingCol(LinearLayout box, String title, List<RealMadrid.Standing> table, int teamRank, RealMadrid.Data meta, boolean secondary) {
@@ -1056,7 +1129,7 @@ public class SportsHubActivity extends Activity {
             card.setOnFocusChangeListener((v, has) -> {
                 card.animate().scaleX(has ? 1.06f : 1f).scaleY(has ? 1.06f : 1f)
                         .setDuration(160).setInterpolator(new DecelerateInterpolator()).start();
-                card.setGlowFocused(has);
+                card.body.setForeground(has ? new EdgeRing(V.dpf(16), 0) : null);
             });
             card.setOnClickListener(v -> TeamBuzz.open(this, vid));
             addToRow(buzzRow, card);
@@ -1066,37 +1139,127 @@ public class SportsHubActivity extends Activity {
     // ================================================================== Modals & Actions
 
     private void showFullCalendar() {
-        RealMadrid.Data d = rmData != null ? rmData : RealMadrid.cached(spSel);
+        final RealMadrid.Data d = rmData != null ? rmData : RealMadrid.cached(spSel);
         if (d == null || d.calendar.isEmpty()) return;
-        String[] lines = new String[d.calendar.size()];
-        for (int i = 0; i < d.calendar.size(); i++) {
-            RealMadrid.Fixture f = d.calendar.get(i);
-            String prefix = f.isRace ? "" : (f.home ? "vs " : "@ ");
-            lines[i] = prefix + f.opponent + "  \u00b7  " + f.leagueShort
-                    + (f.fullDateLabel != null ? "  \u00b7  " + f.fullDateLabel : "");
-        }
+        final android.app.Dialog dlg = new android.app.Dialog(this);
         String team = spSel != null && !TextUtils.isEmpty(spSel.teamName) ? spSel.teamName : "Equipo";
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(team + " \u00b7 " + d.calendarTitle)
-                .setItems(lines, (dlg, which) -> openTeamMatch())
-                .show();
+        LinearLayout rows = U.col(this);
+        View first = null;
+        for (RealMadrid.Fixture f : d.calendar) {
+            LinearLayout row = panelRow(false);
+            if (!f.isRace) row.addView(teamBadge(f.opponentLogo, f.opponent, 24));
+            TextView opp = V.text(this, f.isRace ? f.opponent : ((f.home ? "vs " : "@ ") + f.opponent), 13, 700, V.TEXT);
+            V.ellipsize(opp);
+            LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(0, U.WRAP, 1f);
+            olp.leftMargin = f.isRace ? 0 : V.dp(10);
+            olp.rightMargin = V.dp(10);
+            row.addView(opp, olp);
+            TextView lg = V.caps(this, f.leagueShort, 8.5f, "UCL".equals(f.leagueShort) ? 0xFF8FD3FF : U.alpha(V.TEXT, 0.72f));
+            lg.setSingleLine(true);
+            row.addView(lg, lp(U.WRAP, U.WRAP, 0, 0, 14, 0));
+            String date = f.live ? "EN DIRECTO" : f.fullDateLabel != null ? f.fullDateLabel : f.dateLabel != null ? f.dateLabel : "";
+            TextView dt = V.text(this, date, 11, 600, f.live ? 0xFFFF5252 : U.alpha(V.TEXT, 0.8f));
+            dt.setSingleLine(true);
+            row.addView(dt);
+            row.setOnClickListener(v -> { dlg.dismiss(); openTeamMatch(); });
+            rows.addView(row, lp(U.MATCH, U.WRAP, 0, 2, 0, 2));
+            if (first == null) first = row;
+        }
+        showPanel(dlg, d.calendarTitle, team, null, rows, first, 0.62f);
     }
 
     private void showFullTable(String title, List<RealMadrid.Standing> table, RealMadrid.Data meta) {
         if (table == null || table.isEmpty()) return;
-        String h1 = meta != null ? meta.col1Head : "P";
-        String h2 = meta != null ? meta.col2Head : "GD";
-        String h3 = meta != null ? meta.col3Head : "PTS";
-        String[] lines = new String[table.size()];
-        for (int i = 0; i < table.size(); i++) {
-            RealMadrid.Standing s = table.get(i);
-            lines[i] = String.format(Locale.US, "%2d.  %s%s  \u2014  %s:%s  %s:%s  %s:%s",
-                    s.rank, s.isSelected ? "\u2605 " : "", s.name, h1, s.col1, h2, s.col2, h3, s.col3);
+        final android.app.Dialog dlg = new android.app.Dialog(this);
+        boolean secondary = meta != null && table == meta.secondaryTable;
+        String entity = meta == null ? "Club" : secondary && !TextUtils.isEmpty(meta.secondaryEntityHead)
+                ? meta.secondaryEntityHead : meta.entityHead;
+
+        LinearLayout head = U.row(this);
+        head.setPadding(V.dp(10), 0, V.dp(10), V.dp(4));
+        int dim = U.alpha(V.TEXT, 0.6f);
+        head.addView(tableCell("#", 30, Gravity.START, 10, 700, dim));
+        head.addView(V.text(this, entity, 10, 700, dim), new LinearLayout.LayoutParams(0, U.WRAP, 1f));
+        head.addView(tableCell(meta != null ? meta.col1Head : "P", 40, Gravity.END, 10, 700, dim));
+        head.addView(tableCell(meta != null ? meta.col2Head : "GD", 48, Gravity.END, 10, 700, dim));
+        head.addView(tableCell(meta != null ? meta.col3Head : "PTS", 52, Gravity.END, 10, 700, dim));
+
+        LinearLayout rows = U.col(this);
+        View first = null, mine = null;
+        for (RealMadrid.Standing s : table) {
+            LinearLayout row = panelRow(s.isSelected);
+            int weight = s.isSelected ? 800 : 600;
+            row.addView(tableCell(String.valueOf(s.rank), 30, Gravity.START, 12.5f, weight, V.TEXT));
+            row.addView(teamBadge(s.logo, s.name, 22));
+            TextView name = V.text(this, s.name, 13, weight, V.TEXT);
+            V.ellipsize(name);
+            LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(0, U.WRAP, 1f);
+            nlp.leftMargin = V.dp(8);
+            row.addView(name, nlp);
+            row.addView(tableCell(s.col1, 40, Gravity.END, 12, 500, U.alpha(V.TEXT, 0.8f)));
+            row.addView(tableCell(s.col2, 48, Gravity.END, 12, 500, U.alpha(V.TEXT, 0.8f)));
+            row.addView(tableCell(s.col3, 52, Gravity.END, 13, 800, V.TEXT));
+            rows.addView(row, lp(U.MATCH, U.WRAP, 0, 2, 0, 2));
+            if (first == null) first = row;
+            if (s.isSelected && mine == null) mine = row;
         }
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(title)
-                .setItems(lines, null)
-                .show();
+        showPanel(dlg, title, spSel != null ? spSel.teamName : null, head, rows, mine != null ? mine : first, 0.62f);
+    }
+
+    /** One line of a full list: it lights up under the highlight; the chosen team keeps a soft mark. */
+    private LinearLayout panelRow(final boolean marked) {
+        final LinearLayout row = U.row(this);
+        row.setId(View.generateViewId());
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(V.dp(10), V.dp(6), V.dp(10), V.dp(6));
+        row.setFocusable(true);
+        row.setFocusableInTouchMode(true);
+        final Drawable idle = marked ? V.shape(0x26FFFFFF, 10, V.LINE) : null;
+        row.setBackground(idle);
+        row.setOnFocusChangeListener((v, has) -> row.setBackground(has
+                ? new android.graphics.drawable.LayerDrawable(new Drawable[] {
+                        V.shape(0x2EFFFFFF, 10, 0), new EdgeRing(V.dpf(10), 0)})
+                : idle));
+        return row;
+    }
+
+    /** The full calendar or table in the same rounded box as its card on the page. */
+    private void showPanel(android.app.Dialog dlg, String title, String chipText, View head, LinearLayout rows, View focus, float width) {
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout panel = U.col(this);
+        panel.setPadding(V.dp(18), V.dp(16), V.dp(18), V.dp(16));
+        panel.setBackground(V.shape(0xF5111622, 20, V.LINE));
+
+        LinearLayout top = U.row(this);
+        TextView t = V.text(this, title, 17, 800, V.TEXT);
+        V.ellipsize(t);
+        top.addView(t, new LinearLayout.LayoutParams(0, U.WRAP, 1f));
+        if (!TextUtils.isEmpty(chipText)) {
+            TextView chip = V.caps(this, chipText, 9, V.TEXT);
+            chip.setSingleLine(true);
+            chip.setPadding(V.dp(10), V.dp(4), V.dp(10), V.dp(4));
+            chip.setBackground(V.shape(V.GLASS_STRONG, 10, V.LINE));
+            top.addView(chip);
+        }
+        panel.addView(top, lp(U.MATCH, U.WRAP, 0, 0, 0, 10));
+        if (head != null) panel.addView(head, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
+
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.addView(rows);
+        panel.addView(scroll, new LinearLayout.LayoutParams(U.MATCH,
+                rows.getChildCount() > 9 ? (int) (dm.heightPixels * 0.62f) : U.WRAP));
+
+        dlg.setContentView(panel);
+        android.view.Window w = dlg.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+            w.setDimAmount(0.65f);
+        }
+        dlg.show();
+        if (w != null) w.setLayout((int) (dm.widthPixels * width), ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (focus != null) focus.post(focus::requestFocus);
     }
 
     private void chooseMatchApp(SportsHub.Match m) { new AlertDialog.Builder(this).setTitle("Abrir partido con").setItems(new String[]{"Nuvio Live Sports","SportzX"},(d,n)->{if(n==0)SportsHub.open(this,m);else Apps.launchPackage(this,"com.sportzx.live");}).show(); }
@@ -1201,6 +1364,10 @@ public class SportsHubActivity extends Activity {
 
     private View firstChild(ViewGroup g) {
         return (g != null && g.getChildCount() > 0) ? g.getChildAt(0) : null;
+    }
+
+    private View lastChild(ViewGroup g) {
+        return (g != null && g.getChildCount() > 0) ? g.getChildAt(g.getChildCount() - 1) : null;
     }
 
     private static boolean isDescendant(ViewGroup parent, View v) {

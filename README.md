@@ -9,6 +9,12 @@
 
 # Vesper Home
 
+> **Ander Custom** is a fork of [KC900/vesper-home](https://github.com/KC900/vesper-home) with extra features. Credit for them:
+> - **Sports Hub:** [BeyondtheHorizon Home Kit](https://github.com/azmodeus99/BeyondtheHorizon-Home-Kit) by azmodeus99 (MIT).
+> - **Control Center, recent apps, Boost RAM and the Sporthub button's look:** [Lumiere TV](https://github.com/SA7ANI/Lumiere-TV) by SA7ANI (GPL-3.0).
+>
+> Full notices are in [`NOTICE`](NOTICE).
+
 A home screen that fills your TV with film art.<br>
 For Android TV, Google TV and NVIDIA Shield, and also [on Fire TV](#what-works-on-each-tv). No ads, no tracking, no Vesper account.
 

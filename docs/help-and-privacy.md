@@ -207,6 +207,8 @@ adb reboot
 
 Vesper started as a fork of [Horizon Home Kit](https://github.com/jyotiprakash101/horizon-home-kit) by jyotiprakash101 (MIT), originally built for an XGIMI projector. After rebuilding Home, Settings, search and details, and adding Shield controls and the Mac toolkit, it grew into its own launcher. The optional Live TV guide and Windows scripts still originate from Horizon Home Kit.
 
+- **Sports Hub (this fork):** from [BeyondtheHorizon Home Kit](https://github.com/azmodeus99/BeyondtheHorizon-Home-Kit) by azmodeus99 (MIT). Match data comes from [ESPN](https://www.espn.com), team pictures from [TheSportsDB](https://www.thesportsdb.com) and Wikimedia, highlights from YouTube. Club and league logos belong to their owners.
+- **Control Center, recent apps, Boost RAM and the Sporthub button's look (this fork):** adapted from [Lumiere TV](https://github.com/SA7ANI/Lumiere-TV) by SA7ANI (GPL-3.0).
 - **Veil:** Parts of Vesper are based on [Veil](https://github.com/trbrnt/Veil) by trbrnt (GPL-3.0) via Horizon Home Kit, including the themes and palettes, base typography/glass values, and the initial artwork-colour extraction and Home button service.
 - **Movie & TV metadata and artwork:** [TMDB](https://www.themoviedb.org). *This product uses the TMDB API but is not endorsed or certified by TMDB.* Which service has a title comes to TMDB from [JustWatch](https://www.justwatch.com).
 - **Weather & location:** [Open-Meteo](https://open-meteo.com), [ipapi.co](https://ipapi.co), [GeoJS](https://www.geojs.io), and [ipwho.is](https://ipwho.is).

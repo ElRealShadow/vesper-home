@@ -27,14 +27,19 @@ final class SportsBackground {
     }
 
     static Bitmap bakeTintedBlur(Bitmap src, int w, int h, int bg, Integer tint, boolean blackTint) {
-        return blur(src, w, h, bg, tint, blackTint, false);
+        return blur(src, w, h, bg, tint, blackTint, 3, 8);
     }
 
     static Bitmap bakeFullBlur(Bitmap src, int w, int h, int bg, Integer tint, boolean blackTint) {
-        return blur(src, w, h, bg, tint, blackTint, true);
+        return blur(src, w, h, bg, tint, blackTint, 5, 12);
     }
 
-    private static Bitmap blur(Bitmap src, int w, int h, int bg, Integer tint, boolean blackTint, boolean full) {
+    /** Only a touch of blur: the team's picture stays recognisable. */
+    static Bitmap bakeSoft(Bitmap src, int w, int h, int bg, Integer tint, boolean blackTint) {
+        return blur(src, w, h, bg, tint, blackTint, 1, 2);
+    }
+
+    private static Bitmap blur(Bitmap src, int w, int h, int bg, Integer tint, boolean blackTint, int passes, int radius) {
         if (src == null || src.isRecycled()) {
             return bake(w, h, bg, tint);
         }
@@ -47,10 +52,8 @@ final class SportsBackground {
 
         result.getPixels(pixels, 0, w, 0, 0, w, h);
 
-        int passes = full ? 5 : 3;
-
         for (int i = 0; i < passes; i++) {
-            Glass.boxBlur(pixels, temp, w, h, full ? 12 : 8);
+            Glass.boxBlur(pixels, temp, w, h, radius);
         }
 
         result.setPixels(pixels, 0, w, 0, 0, w, h);

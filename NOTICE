@@ -20,6 +20,21 @@ Parts of Vesper Home come from other projects, under their own licences.
   of ArtColor.java (the colour taken from artwork) and HomeButtonService.java
   (the Home button). All three are in launcher/src/com/vesper/home/.
 
+* BeyondtheHorizon Home Kit by azmodeus99
+  (https://github.com/azmodeus99/BeyondtheHorizon-Home-Kit), a fork of
+  Horizon Home Kit, under the MIT licence printed below (Copyright (c) 2026
+  Horizon Home Kit contributors). The Sports Hub of this fork comes from it:
+  SportsHubActivity.java, SportsHub.java, RealMadrid.java and TeamBuzz.java
+  in launcher/src/com/vesper/home/, with later changes, and the pictures
+  launcher/assets/sports_hub_logo.png and rm_hero.jpg. Club and league
+  names, logos and photographs belong to their owners.
+
+* Lumiere TV by SA7ANI (https://github.com/SA7ANI/Lumiere-TV), Copyright (C)
+  2026 Lumiere TV contributors, GPL-3.0-only. Adapted from it: the Control
+  Center (ControlCenterSheet.java), recent apps and memory
+  (RecentsActivity.java), Boost RAM, and the look of the Sporthub button on
+  Home (HomeActivity.java).
+
 * Horizon Home Kit (https://github.com/jyotiprakash101/horizon-home-kit),
   which Vesper Home started from, under the MIT licence:
 

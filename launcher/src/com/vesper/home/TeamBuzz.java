@@ -93,17 +93,31 @@ final class TeamBuzz {
 
             String q = URLEncoder.encode(team + " official game highlights", "UTF-8");
             // sp=EgIIBA%253D%253D filters to recent ("This week") videos first
-            String html = fetchYtHtml("https://www.youtube.com/results?search_query=" + q + "&sp=EgIIBA%253D%253D");
+            String html = fetchYtHtml("https://www.youtube.com/results?search_query=" + q + "&hl=en&sp=EgIIBA%253D%253D");
             parseYtInitialData(html, out, sport);
             if (out.size() < 4) {
                 // Fallback without week filter if team is off-season
-                String htmlAll = fetchYtHtml("https://www.youtube.com/results?search_query=" + q);
+                String htmlAll = fetchYtHtml("https://www.youtube.com/results?search_query=" + q + "&hl=en");
                 parseYtInitialData(htmlAll, out, sport);
             }
         } catch (Throwable t) {
             Log.w(TAG, "fetch buzz", t);
         }
+        // Newest first; one whose age can't be read goes last.
+        java.util.Collections.sort(out, (a, b) -> Long.compare(age(a.published), age(b.published)));
         return out;
+    }
+
+    /** Seconds since YouTube's "3 days ago" (asked for in English). */
+    static long age(String published) {
+        if (published == null) return Long.MAX_VALUE;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(\\d+)\\s*(second|minute|hour|day|week|month|year)").matcher(published.toLowerCase(Locale.ROOT));
+        if (!m.find()) return Long.MAX_VALUE;
+        String unit = m.group(2);
+        long size = unit.equals("second") ? 1 : unit.equals("minute") ? 60 : unit.equals("hour") ? 3600
+                : unit.equals("day") ? 86400 : unit.equals("week") ? 604800 : unit.equals("month") ? 2592000 : 31536000;
+        return Long.parseLong(m.group(1)) * size;
     }
 
     private static String fetchYtHtml(String url) throws Exception {
