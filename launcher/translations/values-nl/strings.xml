@@ -5333,4 +5333,12 @@
     <string name="rec_title">Recente apps &amp; RAM</string>
     <!-- en: Trim cache -->
     <string name="rec_trim_cache">Cache wissen</string>
+    <!-- en: Live scores on Home -->
+    <string name="set_layout_sports_scores">Livestand op het startscherm</string>
+    <!-- en: While your team plays, Sporthub shows the score -->
+    <string name="set_layout_sports_scores_help">Terwijl je team speelt, toont Sporthub de stand</string>
+    <!-- en: sports live score match team sporthub -->
+    <string name="set_layout_sports_scores_words">sport live stand wedstrijd team sporthub</string>
+    <!-- en: Turn off Hide Sports Hub first -->
+    <string name="set_needs_sports_shown">Zet eerst Sports Hub verbergen uit</string>
 </resources>

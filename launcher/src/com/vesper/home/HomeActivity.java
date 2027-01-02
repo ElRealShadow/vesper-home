@@ -221,6 +221,13 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private boolean detailsFromSpotlight = false;
     private boolean detailsClosedByHome = false;
     private FrameLayout sportsBtn;
+    private Icon sportsIcon;
+    private TextView sportsText, sportsLiveDot;
+    private RealMadrid.Fixture sportsLive;
+    private int sportsRound; // an answer asked for before the latest one is dropped
+    private final Runnable sportsTick = this::loadSportsScore;
+    private static final int SPORTS_GREEN = 0xFF39E75F;
+    private static final int SPORTS_RED = 0xFFFF5252;
     /**
      * Classic layout with Continue watching and the Watchlist row both up: four rows under the hero
      * ({@link #syncClassicStack}). {@link #classicMidGap}, {@link #cwTail}, {@link #wlTail} and {@link #svcTail} are the gaps it tightens.
@@ -679,6 +686,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         started = true;
         StremioRow.homeSince = System.currentTimeMillis();
         songWatch(); // the song at the top, with the setting on (1.9.0)
+        loadSportsScore();
         if (vpn == null) vpn = new Vpn(this, on -> { vpnOn = on; showVpn(); });
         vpn.start(); // 1.9.2
         startedCopy = new java.lang.ref.WeakReference<>(this);
@@ -918,6 +926,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         super.onStop();
         CrashGuard.homeUp(this, false); // a newer copy of Home already up stays up
         started = false;
+        U.MAIN.removeCallbacks(sportsTick);
+        sportsRound++;
         StremioRow.homeSince = 0;
         stoppedSinceFront = true; // "here you are" when Home is in front again (1.9.1)
         recentAskAt = 0; // you went elsewhere (1.9.4)
@@ -1524,6 +1534,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             fillRows();
         } else if (U.P_DOCK_SHAPE.equals(key)) {
             fillDock(); // chosen in Settings, over Home (1.9.2)
+        } else if (U.P_SPORTS_SCORES.equals(key)) {
+            loadSportsScore();
         } else if (U.P_SONG_TOP.equals(key)) {
             songWatch(); // chosen in Settings, over Home (1.9.0)
         } else if (U.P_BRIGHT_SVC.equals(key)) {
@@ -2072,6 +2084,51 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         return new android.graphics.drawable.LayerDrawable(new Drawable[] {Finish.onPicture(host, radiusPx, true, g), new EdgeRing(radiusPx, 0)});
     }
 
+    /** Sporthub has no capsule: a shadow keeps it readable on a picture, and a glow marks the highlight. */
+    private void lightSports(boolean has) {
+        if (sportsIcon == null || sportsText == null) return;
+        if (has) {
+            int glow = sportsLive != null ? 0xCCFF5252 : 0xCC39E75F;
+            sportsIcon.setShadow(V.dpf(10), 0f, glow);
+            sportsText.setShadowLayer(V.dpf(U.lowRam(this) ? 6 : 12), 0f, 0f, glow);
+        } else {
+            sportsIcon.setShadow(V.dpf(5), V.dpf(1.5f), 0xCC000000);
+            sportsText.setShadowLayer(V.dpf(6), 0, V.dpf(1.5f), 0xCC000000);
+        }
+        sportsIcon.invalidate();
+    }
+
+    private boolean sportsScoresOn() {
+        return !prefs.getBoolean("hide_sportshub", false) && prefs.getBoolean(U.P_SPORTS_SCORES, false);
+    }
+
+    /** Asks once a minute while Home is up and the setting is on; otherwise nothing is asked at all. */
+    private void loadSportsScore() {
+        U.MAIN.removeCallbacks(sportsTick);
+        final int round = ++sportsRound;
+        if (!started || !sportsScoresOn()) {
+            sportsLive = null;
+            showSportsScore();
+            return;
+        }
+        RealMadrid.loadLiveForTeam(RealMadrid.saved(this), live -> {
+            if (round != sportsRound || isDestroyed()) return;
+            sportsLive = live;
+            showSportsScore();
+            U.MAIN.postDelayed(sportsTick, 60_000L);
+        });
+    }
+
+    private void showSportsScore() {
+        if (sportsText == null || sportsIcon == null || sportsLiveDot == null) return;
+        boolean live = sportsLive != null && sportsScoresOn();
+        sportsLiveDot.setVisibility(live ? View.VISIBLE : View.GONE);
+        sportsIcon.setVisibility(live ? View.GONE : View.VISIBLE);
+        sportsText.setText(live ? sportsLive.scoreLine() : "Sporthub");
+        sportsBtn.setContentDescription(live ? "Sporthub, " + sportsLive.scoreLine() : "Sporthub");
+        lightSports(sportsBtn.hasFocus());
+    }
+
     private void buildTopBar() {
         final float barH = 28;
         FrameLayout bar = new FrameLayout(this);
@@ -2246,81 +2303,39 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         topBarBtns.add(searchBtn);
         searchBtn.setId(View.generateViewId());
         right.addView(searchBtn, new LinearLayout.LayoutParams(V.dp(barH), V.dp(barH)));
-        // Sports Hub V5: horizontal Liquid Glass button.
+        // Sporthub: icon and name straight on the picture, no capsule (look taken from Lumiere TV, GPL-3.0).
         sportsBtn = new FrameLayout(this);
         sportsBtn.setFocusable(true);
         sportsBtn.setFocusableInTouchMode(true);
-        sportsBtn.setContentDescription("Sports Hub");
+        sportsBtn.setContentDescription("Sporthub");
         sportsBtn.setClipChildren(false);
+        sportsBtn.setClipToPadding(false);
+        sportsBtn.setPadding(V.dp(8), 0, V.dp(8), 0);
+        sportsBtn.setAlpha(0.85f);
 
-        final float sportsRadius = 12.5f;
+        LinearLayout sportsContent = U.row(this);
+        sportsContent.setGravity(Gravity.CENTER_VERTICAL);
+        sportsContent.setClipChildren(false);
+        sportsLiveDot = V.text(this, "\u25cf LIVE", 8.5f, 700, SPORTS_RED);
+        sportsLiveDot.setSingleLine(true);
+        sportsContent.addView(sportsLiveDot, lp(U.WRAP, U.WRAP, 0, 0, 6, 0));
+        sportsIcon = new Icon(this, Icon.STAR);
+        sportsIcon.setColor(SPORTS_GREEN);
+        sportsContent.addView(sportsIcon, lp(V.dp(14), V.dp(14), 0, 0, 7, 0));
+        sportsText = V.text(this, "Sporthub", 12.5f, 700, V.TEXT);
+        sportsText.setLetterSpacing(-0.01f);
+        sportsText.setSingleLine(true);
+        sportsContent.addView(sportsText);
+        sportsBtn.addView(sportsContent, U.flp(U.WRAP, U.WRAP, Gravity.CENTER));
+        lightSports(false);
+        showSportsScore();
 
-        final Glass.Panel sportsGlass = new Glass.Panel(
-                sportsBtn,
-                V.dp(sportsRadius) / U.k,
-                TOP_GLASS,
-                14
-        );
-        sportsGlass.setEdge(TOP_BAR_EDGE);
-
-        final Drawable sportsIdle = Finish.onPicture(
-                sportsBtn,
-                V.dpf(sportsRadius),
-                false,
-                sportsGlass
-        );
-
-        sportsBtn.setBackground(sportsIdle);
-        sportsBtn.setElevation(0f);
-
-        // Sports Hub logo fills the horizontal glass button.
-        ImageView sportsLogo = V.image(
-                this,
-                ImageView.ScaleType.FIT_CENTER
-        );
-
-        try (java.io.InputStream stream =
-                     getAssets().open("sports_hub_logo.png")) {
-
-            Bitmap logoBitmap = BitmapFactory.decodeStream(stream);
-
-            if (logoBitmap != null) {
-                sportsLogo.setImageBitmap(logoBitmap);
-            }
-
-        } catch (java.io.IOException e) {
-            android.util.Log.w(
-                    "SportsHub",
-                    "Cannot load Sports Hub logo",
-                    e
-            );
-        }
-
-        sportsLogo.setFocusable(false);
-
-        sportsBtn.addView(
-                sportsLogo,
-                new FrameLayout.LayoutParams(
-                        U.MATCH,
-                        V.dp(22),
-                        Gravity.CENTER
-                )
-        );
-        // Original Vesper focus animation and Liquid Glass effect.
         sportsBtn.setOnFocusChangeListener((v, has) -> {
-            sportsBtn.setBackground(
-                    has
-                            ? focusGlass(sportsBtn, V.dpf(sportsRadius))
-                            : sportsIdle
-            );
-
-            sportsBtn.animate()
-                    .scaleX(cardZoom(sportsBtn, has))
-                    .scaleY(cardZoom(sportsBtn, has))
-                    .setDuration(focusMs())
-                    .start();
-
-            lightFocus(sportsBtn, has, -1f);
+            float scale = has ? 1.07f : 1f;
+            v.animate().scaleX(scale).scaleY(scale).alpha(has ? 1f : 0.85f).setDuration(focusMs()).start();
+            lightSports(has);
+            lightPlaces.put(v, -1f); // keeps the press dip; no capsule of light around it
+            if (has && focusLight != null) focusLight.stop();
             topBarFocus(has);
         });
 
@@ -2338,9 +2353,9 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         }
 
         if (cinemaDock) {
-            left.addView(sportsBtn, 0, lp(V.dp(160), V.dp(25), 0, 0, 8, 0));
+            left.addView(sportsBtn, 0, lp(U.WRAP, V.dp(barH), 0, 0, 8, 0));
         } else {
-            topLeftRow.addView(sportsBtn, lp(V.dp(160), V.dp(25), 0, 0, 0, 0));
+            topLeftRow.addView(sportsBtn, lp(U.WRAP, V.dp(barH), 0, 0, 0, 0));
         }
 
         refreshProfileChip();

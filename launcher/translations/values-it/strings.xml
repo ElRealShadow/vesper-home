@@ -5333,4 +5333,12 @@
     <string name="rec_title">App recenti e RAM</string>
     <!-- en: Trim cache -->
     <string name="rec_trim_cache">Svuota cache</string>
+    <!-- en: Live scores on Home -->
+    <string name="set_layout_sports_scores">Risultati in diretta nella Home</string>
+    <!-- en: While your team plays, Sporthub shows the score -->
+    <string name="set_layout_sports_scores_help">Mentre gioca la tua squadra, Sporthub mostra il risultato</string>
+    <!-- en: sports live score match team sporthub -->
+    <string name="set_layout_sports_scores_words">sport risultato diretta partita squadra sporthub</string>
+    <!-- en: Turn off Hide Sports Hub first -->
+    <string name="set_needs_sports_shown">Prima disattiva Nascondi Sports Hub</string>
 </resources>

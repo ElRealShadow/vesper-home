@@ -1876,6 +1876,12 @@ public class SettingsActivity extends Activity {
         toggle(SettingsIndex.DOCK, U.P_CINEMA_DOCK, true);
         final View dockShape = choice(SettingsIndex.DOCK_SHAPE, U.P_DOCK_SHAPE, Dock.SQUARE, DOCK_SHAPES, dockShapeNames());
         toggle(SettingsIndex.HIDE_SPORTSHUB, "hide_sportshub", false); // 1.9.2
+        final View scores = toggle(SettingsIndex.SPORTS_SCORES, U.P_SPORTS_SCORES, false);
+        refreshers.add(() -> { // without the button there are no scores: the switch goes off and out of sight
+            boolean hidden = prefs.getBoolean("hide_sportshub", false);
+            if (hidden && prefs.getBoolean(U.P_SPORTS_SCORES, false)) prefs.edit().putBoolean(U.P_SPORTS_SCORES, false).apply();
+            show(scores, !hidden);
+        });
         if (HomeActivity.hasHdmiInput(this)) toggle(SettingsIndex.HDMI, U.P_HDMI_BUTTON, true); // 1.7.0
         refreshers.add(() -> {
             boolean dockNow = prefs.getBoolean(U.P_CINEMA_DOCK, true);

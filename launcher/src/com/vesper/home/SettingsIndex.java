@@ -217,6 +217,9 @@ final class SettingsIndex {
             R.string.set_layout_hide_sportshub,
             R.string.set_layout_hide_sportshub_help,
             R.string.set_layout_hide_sportshub_words);
+    /** Only while Sporthub shows. */
+    static final Def SPORTS_SCORES = add(new Def("layout.sports_scores", "layout", R.string.set_layout_sports_scores, new int[] {R.string.set_layout_sports_scores},
+            R.string.set_layout_sports_scores_help, R.string.set_layout_sports_scores_words, "layout.hide_sportshub", R.string.set_needs_sports_shown, null));
 
     static final Def HDMI = add(new Def("layout.hdmi", "layout", R.string.set_layout_hdmi, new int[] {R.string.set_layout_hdmi},
             R.string.set_layout_hdmi_help, R.string.set_layout_hdmi_words, null, 0, "hdmi"));
@@ -391,7 +394,7 @@ final class SettingsIndex {
             new Topic("glass", "look", R.string.topic_theme_icons, FINISH, THEME, ART_COLOURS, ICON_PACK),
             new Topic("backdrop", "look", R.string.topic_backdrop, ATMOSPHERE, BACKDROP, WALLPAPERS, EVENING, BRIGHT),
             new Topic("size", "look", R.string.topic_size_motion, UI_SIZE, POSTER_LABELS, EDGE, MINIMAL, MINIMAL_INFO, WHOLE_CARDS, REDUCED_MOTION, INTRO),
-            new Topic("dock", "layout", R.string.topic_dock_apps, DOCK, DOCK_SHAPE, HIDE_SPORTSHUB, HDMI),
+            new Topic("dock", "layout", R.string.topic_dock_apps, DOCK, DOCK_SHAPE, HIDE_SPORTSHUB, SPORTS_SCORES, HDMI),
             new Topic("shelves", "layout", R.string.topic_shelves, ONE_SHELF, LIST_SHELVES, SERVICES, SHELF_ORDER, COLLECTIONS, SEE_ALL),
             new Topic("clock", "layout", R.string.sec_clock_weather, WEATHER, TEMP_UNIT, WEATHER_PLACE, CLOCK_24H, CLOCK_DATE),
             new Topic("music", "layout", R.string.topic_music, NOW_PLAYING, AMBIENT_MUSIC),

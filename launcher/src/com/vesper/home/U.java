@@ -100,6 +100,8 @@ final class U {
      */
     static final String P_NO_KEYS = "home_no_keys";
     /** Home shows its HDMI button (on a TV with HDMI inputs); TV-wide, 1.7.0. */
+    /** Sporthub's name turns into the score while the chosen team plays; off until chosen. */
+    static final String P_SPORTS_SCORES = "sports_live_scores";
     static final String P_HDMI_BUTTON = "hdmi_button";
     /** The input last picked in the HDMI button's menu, for a held OK (1.9.1): this TV's, not a setting. */
     static final String P_HDMI_LAST = "hdmi_last_input";

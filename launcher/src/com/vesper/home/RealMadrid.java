@@ -215,6 +215,22 @@ final class RealMadrid {
         String id, teamName, teamLogo, opponent, opponentLogo, league, leagueShort, venue, dateLabel, timeLabel, fullDateLabel;
         long dateMs;
         boolean home, live, isRace;
+        boolean mine; // one of the two is the chosen team
+        String teamAbbr, oppAbbr, teamScore, oppScore;
+
+        /** "RMA 2 - 1 GET", the chosen team first. */
+        String scoreLine() {
+            String a = shortName(teamAbbr, teamName);
+            String b = shortName(oppAbbr, opponent);
+            if (TextUtils.isEmpty(teamScore) || TextUtils.isEmpty(oppScore)) return a + " v " + b;
+            return a + " " + teamScore + " - " + oppScore + " " + b;
+        }
+
+        private static String shortName(String abbr, String name) {
+            if (!TextUtils.isEmpty(abbr)) return abbr.toUpperCase(Locale.ROOT);
+            if (TextUtils.isEmpty(name)) return "TBD";
+            return name.substring(0, Math.min(3, name.length())).toUpperCase(Locale.ROOT);
+        }
 
         String heroTitle() {
             if (isRace) {
@@ -1074,11 +1090,17 @@ final class RealMadrid {
                         if (tObj == null) continue;
                         String tid = tObj.optString("id", "");
                         String tname = tObj.optString("shortDisplayName", tObj.optString("displayName", ""));
+                        // by id when both have one, so that a similar name is never taken for the chosen team
+                        if (!TextUtils.isEmpty(sel.teamId) && sel.teamId.equals(tid)) f.mine = true;
                         if (matchesTeam(sel, tid, tname)) {
                             f.home = "home".equalsIgnoreCase(tm.optString("homeAway", ""));
+                            f.teamAbbr = tObj.optString("abbreviation", "");
+                            f.teamScore = score(tm);
                             if (TextUtils.isEmpty(f.teamLogo)) f.teamLogo = firstLogo(tObj);
                         } else {
                             f.opponent = tname;
+                            f.oppAbbr = tObj.optString("abbreviation", "");
+                            f.oppScore = score(tm);
                             f.opponentLogo = firstLogo(tObj);
                         }
                     }
@@ -1097,6 +1119,44 @@ final class RealMadrid {
         } catch (Throwable t) {
             Log.w(TAG, "schedule " + url, t);
         }
+    }
+
+    // ------------------------------------------------------------------ Live score on Home
+
+    /** ESPN gives a score as text on a scoreboard and as an object on a team's schedule. */
+    private static String score(JSONObject team) {
+        Object sc = team.opt("score");
+        if (sc instanceof JSONObject) return ((JSONObject) sc).optString("displayValue", "");
+        return sc == null || sc == JSONObject.NULL ? "" : sc.toString().trim();
+    }
+
+    interface LiveCb { void done(Fixture live); }
+
+    /** The chosen team's game that is on now, or null. */
+    static void loadLiveForTeam(final Selection sel, final LiveCb cb) {
+        U.IO.execute(() -> {
+            List<Fixture> list = new ArrayList<>();
+            try {
+                String site = "https://site.api.espn.com/apis/site/v2/sports/";
+                if (SPORT_FOOTBALL.equals(sel.sport)) {
+                    parseEspnSchedule(site + "soccer/" + sel.leagueSlug + "/scoreboard", sel, list, true);
+                    parseEspnSchedule(site + "soccer/uefa.champions/scoreboard", sel, list, true);
+                    fetchFootballSchedule(sel, list);
+                } else if (SPORT_BASKETBALL.equals(sel.sport)) {
+                    parseEspnSchedule(site + "basketball/" + sel.leagueSlug + "/scoreboard", sel, list, false);
+                } else if (SPORT_MLB.equals(sel.sport)) {
+                    parseEspnSchedule(site + "baseball/mlb/scoreboard", sel, list, false);
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "live score", t);
+            }
+            Fixture found = null;
+            for (Fixture f : list) {
+                if (f.live && (f.mine || TextUtils.isEmpty(sel.teamId))) { found = f; break; }
+            }
+            final Fixture result = found;
+            U.MAIN.post(() -> cb.done(result));
+        });
     }
 
     // ------------------------------------------------------------------ Automatic Hero Background Collector

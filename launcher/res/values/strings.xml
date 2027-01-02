@@ -2214,4 +2214,8 @@
     <string name="rec_open">Open</string>
     <string name="rec_title">Recent apps &amp; RAM</string>
     <string name="rec_trim_cache">Trim cache</string>
+    <string name="set_layout_sports_scores">Live scores on Home</string>
+    <string name="set_layout_sports_scores_help">While your team plays, Sporthub shows the score</string>
+    <string name="set_layout_sports_scores_words">sports live score match team sporthub</string>
+    <string name="set_needs_sports_shown">Turn off Hide Sports Hub first</string>
 </resources>

@@ -5333,4 +5333,12 @@
     <string name="rec_title">Letzte Apps &amp; RAM</string>
     <!-- en: Trim cache -->
     <string name="rec_trim_cache">Cache leeren</string>
+    <!-- en: Live scores on Home -->
+    <string name="set_layout_sports_scores">Livestand auf dem Startbildschirm</string>
+    <!-- en: While your team plays, Sporthub shows the score -->
+    <string name="set_layout_sports_scores_help">Während dein Team spielt, zeigt Sporthub den Spielstand</string>
+    <!-- en: sports live score match team sporthub -->
+    <string name="set_layout_sports_scores_words">sport live spielstand spiel team sporthub</string>
+    <!-- en: Turn off Hide Sports Hub first -->
+    <string name="set_needs_sports_shown">Zuerst Sports Hub ausblenden ausschalten</string>
 </resources>

@@ -17,11 +17,12 @@ final class Ambient {
 
     /** Android's secure settings for the screensaver: which one (a list, the first is used) and whether one runs. */
     static final String SETTING = "screensaver_components", SETTING_ON = "screensaver_enabled";
-    private static final String DREAM = "AmbientDream";
+    /** The class keeps this name whatever the app's package is (com.vesper.minimalist). */
+    private static final String DREAM_CLASS = "com.vesper.home.AmbientDream";
 
-    /** Vesper's screensaver as Android writes a component: "com.vesper.home/.AmbientDream". */
+    /** Vesper's screensaver as Android writes a component: "package/class", short only when the class is in the package. */
     static String component(String pkg) {
-        return pkg + "/." + DREAM;
+        return pkg + "/" + (DREAM_CLASS.startsWith(pkg + ".") ? DREAM_CLASS.substring(pkg.length()) : DREAM_CLASS);
     }
 
     /** The screensaver in use: the first of the setting's components, or null when there's none. */
@@ -34,7 +35,7 @@ final class Ambient {
     /** Whether the TV's screensaver is Vesper's (written short, or with the full class name). */
     static boolean isOurs(String setting, String pkg) {
         String f = first(setting);
-        return f != null && pkg != null && (f.equals(pkg + "/." + DREAM) || f.equals(pkg + "/" + pkg + "." + DREAM));
+        return f != null && pkg != null && (f.equals(component(pkg)) || f.equals(pkg + "/" + DREAM_CLASS));
     }
 
     /** Component names and nothing else: safe to hand to the TV's shell and to put back later. */
@@ -48,7 +49,8 @@ final class Ambient {
      * nothing to keep (it's Vesper's already, it's unset, or it isn't a plain list of components).
      */
     static String toRemember(String current, String pkg) {
-        return validSetting(current) && !isOurs(current, pkg) ? current : "";
+        // "package/.AmbientDream" under another package names no class: what earlier builds wrote, not worth keeping
+        return validSetting(current) && !isOurs(current, pkg) && !current.startsWith(pkg + "/") ? current : "";
     }
 
     /**

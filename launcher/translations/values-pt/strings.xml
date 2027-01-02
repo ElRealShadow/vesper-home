@@ -5333,4 +5333,12 @@
     <string name="rec_title">Apps recentes e RAM</string>
     <!-- en: Trim cache -->
     <string name="rec_trim_cache">Limpar cache</string>
+    <!-- en: Live scores on Home -->
+    <string name="set_layout_sports_scores">Resultado ao vivo no Início</string>
+    <!-- en: While your team plays, Sporthub shows the score -->
+    <string name="set_layout_sports_scores_help">Enquanto sua equipe joga, o Sporthub mostra o placar</string>
+    <!-- en: sports live score match team sporthub -->
+    <string name="set_layout_sports_scores_words">esportes placar ao vivo jogo time sporthub</string>
+    <!-- en: Turn off Hide Sports Hub first -->
+    <string name="set_needs_sports_shown">Primeiro desative Ocultar Sports Hub</string>
 </resources>
