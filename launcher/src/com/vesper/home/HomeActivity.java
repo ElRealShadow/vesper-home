@@ -228,7 +228,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private boolean detailsFromSpotlight = false;
     private boolean detailsClosedByHome = false;
     private FrameLayout sportsBtn;
-    private Icon sportsIcon;
+    private ImageView sportsLogo;
     private TextView sportsText, sportsLiveDot;
     private RealMadrid.Fixture sportsLive;
     private int sportsRound; // an answer asked for before the latest one is dropped
@@ -2295,16 +2295,13 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     /** Sporthub has no capsule: a shadow keeps it readable on a picture, and a glow marks the highlight. */
     private void lightSports(boolean has) {
-        if (sportsIcon == null || sportsText == null) return;
+        if (sportsText == null) return;
         if (has) {
             int glow = sportsLive != null ? 0xCCFF5252 : 0xCC39E75F;
-            sportsIcon.setShadow(V.dpf(10), 0f, glow);
             sportsText.setShadowLayer(V.dpf(U.lowRam(this) ? 6 : 12), 0f, 0f, glow);
         } else {
-            sportsIcon.setShadow(V.dpf(5), V.dpf(1.5f), 0xCC000000);
             sportsText.setShadowLayer(V.dpf(6), 0, V.dpf(1.5f), 0xCC000000);
         }
-        sportsIcon.invalidate();
     }
 
     private boolean sportsScoresOn() {
@@ -2329,11 +2326,12 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     }
 
     private void showSportsScore() {
-        if (sportsText == null || sportsIcon == null || sportsLiveDot == null) return;
+        if (sportsText == null || sportsLogo == null || sportsLiveDot == null) return;
         boolean live = sportsLive != null && sportsScoresOn();
         sportsLiveDot.setVisibility(live ? View.VISIBLE : View.GONE);
-        sportsIcon.setVisibility(live ? View.GONE : View.VISIBLE);
-        sportsText.setText(live ? sportsLive.scoreLine() : "Sporthub");
+        sportsLogo.setVisibility(live ? View.GONE : View.VISIBLE);
+        sportsText.setVisibility(live ? View.VISIBLE : View.GONE);
+        sportsText.setText(live ? sportsLive.scoreLine() : "");
         sportsBtn.setContentDescription(live ? "Sporthub, " + sportsLive.scoreLine() : "Sporthub");
         lightSports(sportsBtn.hasFocus());
     }
@@ -2512,7 +2510,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         topBarBtns.add(searchBtn);
         searchBtn.setId(View.generateViewId());
         right.addView(searchBtn, new LinearLayout.LayoutParams(V.dp(barH), V.dp(barH)));
-        // Sporthub: icon and name straight on the picture, no capsule (look taken from Lumiere TV, GPL-3.0).
+        // Sporthub: its logo straight on the picture, no capsule (look taken from Lumiere TV, GPL-3.0).
         sportsBtn = new FrameLayout(this);
         sportsBtn.setFocusable(true);
         sportsBtn.setFocusableInTouchMode(true);
@@ -2528,9 +2526,13 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         sportsLiveDot = V.text(this, "\u25cf LIVE", 8.5f, 700, SPORTS_RED);
         sportsLiveDot.setSingleLine(true);
         sportsContent.addView(sportsLiveDot, lp(U.WRAP, U.WRAP, 0, 0, 6, 0));
-        sportsIcon = new Icon(this, Icon.STAR);
-        sportsIcon.setColor(SPORTS_GREEN);
-        sportsContent.addView(sportsIcon, lp(V.dp(14), V.dp(14), 0, 0, 7, 0));
+        sportsLogo = V.image(this, ImageView.ScaleType.FIT_CENTER);
+        try (java.io.InputStream stream = getAssets().open("sports_hub_logo.png")) {
+            sportsLogo.setImageBitmap(BitmapFactory.decodeStream(stream));
+        } catch (java.io.IOException e) {
+            android.util.Log.w("SportsHub", "Cannot load Sports Hub logo", e);
+        }
+        sportsContent.addView(sportsLogo, lp(V.dp(110), V.dp(22), 0, 0, 0, 0));
         sportsText = V.text(this, "Sporthub", 12.5f, 700, V.TEXT);
         sportsText.setLetterSpacing(-0.01f);
         sportsText.setSingleLine(true);
@@ -2543,8 +2545,9 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             float scale = has ? 1.07f : 1f;
             v.animate().scaleX(scale).scaleY(scale).alpha(has ? 1f : 0.85f).setDuration(focusMs()).start();
             lightSports(has);
-            lightPlaces.put(v, -1f); // keeps the press dip; no capsule of light around it
-            if (has && focusLight != null) focusLight.stop();
+            // The same ring and running light as everywhere else; no capsule behind it.
+            v.setBackground(has ? new EdgeRing(V.dpf(barH / 2f), 0) : null);
+            lightFocus(v, has, -1f);
             topBarFocus(has);
         });
 
@@ -10406,6 +10409,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     private void enterAmbient() {
         if (ambient) return;
+        // The Control Center lies over everything on Home: it closes, or it would stay over the screensaver.
+        if (controlCenter != null && controlCenter.isOpen()) controlCenter.hide();
         stopLivePreview();
         ambient = ambientUp = true;
         Glass.stop();
