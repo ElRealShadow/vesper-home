@@ -7,6 +7,7 @@ Release history for **Vesper Home** (`com.vesper.home`).
 
 | Version | Date | Summary |
 |---|---|---|
+| [v1.10.2](#v1102) | 2 Jan 2027 | A film's page without its box, over the film's own picture. A Minimalist mode for the Classic layout. Evening mode that comes slowly from sunset, a clearer screensaver that goes on with your film, the last minute of the sleep timer over the film, rows that glide, your Nuvio lists on Home, a list of your hidden apps, a film's link from your phone, and a long list of repairs for when the internet, TMDB or an app is away for a while |
 | [v1.10.1](#v1101) | 1 Jan 2027 | Sharper film pictures, also on a TV with 2 GB, and you can choose another picture for a film. The posters of its own films behind a Nuvio collection. Ambient can go dark after an hour or at night. The album cover waits for the next one. The HDMI button on a Fire TV. In Classic: TV Guide in the row of apps, no heading above the streaming services, the title in the middle when there are fewer rows. Titles from Wholphin in Continue watching, one stream while you hold a channel button, and a channel that freezes starts again. A new season brings its series back, films you've seen aren't suggested again. Pause and Next in the menu on the clock. Auto takes the Nuvio app you used last, titles in Continue watching show their logo again |
 | [v1.10.0](#v1100) | 30 Dec 2026 | A guide that connects the apps you already use, one page for each: Nuvio, Stremio, Jellyfin, Simkl and MDBList. Everyone's own Continue watching from their own Nuvio profile, one Watchlist with Nuvio if you want it, a setup that asks one question at a time, everyone's own row there at once after a switch, Nuvio asks who's watching when someone else opens it, what you're watching in Stremio, a bigger film title in Classic, Nuvio collections by QR code right where you choose them, a Watchlist of 300 titles, how many titles a list has, a switch for only whole cards, film pictures that leave room for the words, Left and Right in Ambient, Jellyfin as player, Home ends a screensaver |
 | [v1.9.4](#v194) | 28 Dec 2026 | Press the rows of Home in the order you want, Nuvio collections included, a collection and larger text in Classic, See all first starts on See all, a new version as a small pill on Home, the album cover in Ambient, Settings in short pages, recent apps on TVs that have none, lighter behind a film, your TV's details for a bug report |
@@ -38,6 +39,118 @@ Release history for **Vesper Home** (`com.vesper.home`).
 | [v1.0.0](#v100) | 3 Dec 2026 | First release |
 
 ---
+
+## v1.10.2
+
+*2 January 2027*
+
+### New looks
+
+- **A film's page without its box.** Open a film's page and its picture stays where it is, a little closer, with the words on it. The name moves over from Home. **Down** brings the cast and films like this up over the picture, **Up** takes them away again, and **Back** goes back to Home the way you came. From Search and the streaming pages the film's own picture comes first. The page of an actor or a director lost its box too. With **Reduced motion** nothing moves, it's just there.
+- **Evening comes slowly.** Evening mode starts at sunset and takes an hour and a half to get to its full warmth. In the last hour and a half before sunrise it goes away again. It used to change in four seconds, half an hour after sunset.
+- **The dark behind the words has the film's own colour:** deep blue on a blue film, brown on a warm one. It's as dark as it was, so you read it just as well. Turn it off with **Colours from artwork**.
+- **The words on a film's page are lower**, with a soft shadow behind them, so they're less often over a face. The buttons are in the same place with every film.
+- **The whole story** on a film's page and on an actor's, up to seven lines. It used to stop after three, often a few words too early. **more** is only there for a longer one. With **Large** under **Interface size** fewer lines fit.
+- **Picture and name together**, when Home goes to the next film by itself: the old name stays until the next picture is there, and then both come up at once. When you walk along a row, the name still comes first.
+- **Minimalist mode**, for the Classic layout. No names above the rows, at the top only the film's logo, a bit larger, and **More info** is a small round button. The line with the year and the score is still on the film's page. Off until you turn it on, under **Settings → Home & ambient → Dock & apps**. An idea of ElRealShadow on GitHub ([#34](https://github.com/KC900/vesper-home/issues/34)).
+- **How far you are, along the bottom of the card** in Continue watching. Only the part you've watched, in the theme's colour. It was a small line in the picture, hard to see from the couch. An idea of contact-maximux ([#36](https://github.com/KC900/vesper-home/issues/36)).
+- **A clearer screensaver.** The dark layer over the whole picture is gone. It's only a bit darker on the left and at the bottom, where the words are.
+- **Dark film names are a bit lighter**, a deep red or a blue one for example, so you can read them at night. Names you could read already stay as they were. Black and really dark ones get white letters, like before.
+- **A book letter for big names:** people, collections, and films without a logo. In languages it has no letters for, everything stays as it was.
+- **A small star in + Watchlist** when a film is saved. It turns into the tick.
+
+### Ambient and the sleep timer
+
+- **The screensaver goes on with your film.** When it comes over Home, it starts with the picture that was up. It used to go black first and then show another film. Over another app it still starts from black. **Left** and **Right** go back and forth there too; any other button ends it, like before.
+- **The last minute, over the film.** When the sleep timer or Bedtime is about to turn the TV off, a small line at the top right says so. **OK** gives you 15 minutes more and the film plays on. It needs **Vesper Home button**.
+- **Left and Right with an album cover** go to the song before or after, if your music app allows it.
+- **The clock and the title keep off the faces.** If somebody's face is under the clock in Ambient, or a lot goes on there, the clock goes to the bottom left when that side is calmer, and the title to the top left. A title with a calmer corner takes that one. On a calm picture everything stays as it was. Your TV finds faces that look at you, so one from the side can still be under it.
+
+### Home and Nuvio
+
+- **Rows glide.** Press **Right** a few times in a row, or hold it, and a row on Home moves in one go, with the ring in its place. It jumped from card to card. While you hold it, Home waits for the film you stop at and doesn't show the ones you pass.
+- **Your Nuvio lists on Home.** When you connect Nuvio, Vesper asks which lists of your add-ons there you want beside your Watchlist. Tick the ones you like; it adds nothing by itself and changes nothing in Nuvio. Connected already? Go to **Settings → Setup → Connect your apps**, it comes after the page about Nuvio. Add-ons that share no list of films or series aren't in it, and there's room for ten lists from six add-ons, like before.
+- **Each list its own row**, also when **Down** opens three shelves together: the Watchlist, For you and each add-on list below each other, without the switch. Turn on **Each list on its own shelf** under **Settings → Home & ambient → Shelves & lists**. It only worked with one shelf at a time. With more rows than fit, **Down** brings the next one up.
+- **Home opens at once** when you press the Home button, if Home is still open behind the app and Vesper shows the recent apps itself on your TV. It waited a moment to see if you'd press twice. Twice still opens the recent apps. A TV with its own screen for them, like the Shield, still waits.
+- **The film you picked, in Nuvio too.** You opened a film's page in Nuvio, left with the Home button and opened another one: Nuvio came up with the first film. Now Vesper starts Nuvio afresh when that happens, so with several people it can ask who's watching. This is a fault in Nuvio ([NuvioTV 5519](https://github.com/NuvioMedia/NuvioTV/issues/5519)), and this goes again once it's repaired there.
+
+### Apps
+
+- **Your hidden apps in a list.** Hold **OK** on **All apps** and pick **Hidden apps**. **OK** opens one, and it stays hidden.
+
+### Search and setup
+
+- **Paste a film's link on your phone.** Open **Search**, press **Phone** and scan the code. A link from IMDb or TMDB opens that film or series on your TV.
+- **The setup ends with a press of Home,** if you gave Vesper the Home button. The last page asks you to press it on your remote, so you see that it works. If the TV's own screen opens, Vesper says what's still off and shows you the switch. On most newer TVs you see that once you open Vesper again.
+
+### What's new
+
+- After the update, **What's new** shows three things: a film's page, Evening mode and the screensaver.
+
+### Your player app
+
+- **Another Nuvio app's titles in Continue watching.** If your player isn't Nuvio, but Nuviofy or Stremio for example, the titles of a Nuvio app on the same TV stayed in the row and opened there. Also with Simkl connected and **Fill in from other apps** off. That Nuvio app is now one of the other apps, so **Fill in from other apps** decides if its titles show.
+- **Your player's own titles were gone** with **Fill in from other apps** off, if that player is Jellyfin, VesperTV, WuPlay, STRMR or Nuviofy. They stay now.
+- **Another player, or one you removed:** Continue watching follows right away. It could keep showing the old one's.
+- **A title opens in the app Vesper names.** If Nuviofy couldn't open it, Stremio opened, without a word.
+- **A card in Continue watching that lost its link,** after an update of its app for example: Vesper now looks for the film in that same app, if the card says which film it is. It opened your player, or only the app's start page.
+- **Two films with the same name** were mixed up when you held OK on one and chose **Continue watching**.
+- **An app you switched off in Android's settings** isn't your player any more. Vesper takes another one until it's back on.
+- **Nuviofy with your Nuvio account:** if Nuvio is connected and Nuviofy is your player, what you're watching opens in Nuviofy.
+
+### Fixed
+
+- **Pictures that stayed away** when the Wi-Fi came later than Home, after a restart: they come by themselves now, in Continue watching too, and the big picture gets today's films.
+- **A VPN moved you to another country.** The weather, sunset and films for your country followed it for days. Vesper now keeps the place it knew.
+- **A Home button that was on but did nothing:** Vesper now looks if Android really runs it, and says so on Home.
+- **Sunset was at 17:30 all year** with Weather off. It now follows the time of year and your time zone.
+- **Back did nothing** in the setup while your Nuvio lists were being added, which takes a while with a slow add-on. Back and **Skip** go on now, and the lists still come, as long as the same person is on.
+- **The screensaver stayed in memory.** Each time Ambient had been on as the TV's screensaver, a part of it stayed behind, until Vesper started again. The same went for a streaming page when you pressed Home on a film there.
+- **Open with… on a film's page** also listed apps that only sound like a film app, such as Amazon Live Shopping on a Fire TV. Now you see your players and your film apps.
+- **All apps on a Fire TV:** parts of the TV itself, like Amazon's screensaver and its home screen, were under **Watch**, between your film apps. They're under **Tools** now. A square logo isn't cut off at the edges any more.
+- **TV guide:** a wide channel logo was stretched to a tall one.
+- **An actor's page** said *Acting* in English on a TV in another language.
+- **A black square over the icon,** for a moment, when you opened an app from the dock. The app fades in now.
+- **Holding Back in the TV Guide** closed the menu and then the guide too. One press is one step now.
+- **Back closed the wrong page** when Vesper found an update while the code for your phone was on the screen.
+- **An actor's page without films:** **Down** went to an empty place, and the ring was gone.
+- **Uninstalling through Vesper** left what Vesper had changed on the TV: ad blocking, the animation speed, a switched off Netflix, the screensaver. They go back to normal now, and if something can't be put back, Vesper says what. What you set yourself stays, and so does an animation speed you changed with an older Vesper: that one didn't keep track of it.
+- **CH+ went to the channel before** in full-screen Live TV. It goes to the next one.
+- **Live TV skipped a good link** when your channel list came in again while an old link was still loading. It now tries the new links from the first one.
+- **Right in Search** stayed in the text field, so you couldn't get to the cross or **Close**. Now you can. And if you type when Search opens with your last search still in it, that starts a new one instead of adding to it.
+- **Home from Search**, or from a film you opened there, left the ring on a button at the top. It's back on **More info** now.
+- **A film's name in plain letters first**, and then its logo: Home waits a moment for the logo now.
+- **No logo on films with a dark red one** ([#35](https://github.com/KC900/vesper-home/issues/35)), like *Clayface* and *Resident Evil*: Vesper took dark red for black and showed the name in white letters. Black logos, and dark blue ones that stay hard to read, still get white letters.
+- **No logo on films from some add-on lists**, when the list only gives the film's IMDb number. Vesper looks up the rest now.
+- **No logo when the first one can't be shown.** A logo can be black, a list can name one that isn't there, and its website may not answer. Vesper now looks for another one, also in Continue watching.
+- **No logo on films that aren't in English.** A Romanian film often only has a logo marked as Romanian, and Vesper didn't ask for that one. Now it does, when the film has the same name there.
+- **No logo in Nuvio's player** ([#35](https://github.com/KC900/vesper-home/issues/35)) when you started the film from Vesper, on the pause screen for example. Vesper only told Nuvio which film it was. Now the logo and the picture go along.
+- **Films you saved from an add-on's list** didn't count for **For you** when only their IMDb number was known, and they kept the same picture in Ambient.
+- **English words on a TV in another language:** genres from add-ons and player apps, and what someone does under the people in Search.
+- **A white block instead of a channel's logo**, for a dark badge with letters in it.
+- **Fire TV:** parts of the TV itself no longer come up among your recent apps or in a new dock.
+- **A title you removed on the TV's own home screen** stayed in Vesper's Continue watching. It goes now, and so does a film that's at its very end.
+- **No film app on the TV?** **Open** on a film's page now says which one to install, like Stremio, Nuvio or Jellyfin.
+- A new Vesper in the United States starts in Fahrenheit, and **Up** and **Down** on Home make the TV's click, like **Left** and **Right** did.
+
+### When something goes wrong
+
+- **TMDB is slow or down:** Continue watching waited for it, for more than a minute sometimes. It now shows right away with what Vesper had, and the rest comes later.
+- **TMDB is away and you watch on:** a title from Simkl, MDBList or your Nuvio account went out of Continue watching. It stays now, at the place where you are. Only after a finished episode Vesper still needs TMDB, to know which one is next.
+- **No answer isn't "nothing found" any more.** Search and a film's page say that TMDB doesn't answer, and try again when your internet is back.
+- **Live TV without a list** tries again after a minute, or when the internet is back. After one failure it left your playlist alone for half an hour. After a refused login, or a link to a page that isn't there, it still does. A TV that was unplugged while the guide came in no longer waits three hours for the next try.
+- **An add-on's list that didn't come after a restart** is asked for again after a few minutes. That took half an hour.
+- **A full TV.** If a film can't be saved to your Watchlist, Vesper says so and doesn't say "Saved". A backup that doesn't fit is refused, and Vesper keeps fewer pictures when there's little room left.
+- **An app that's away for a moment**, on a USB drive or while it updates, keeps its place in the dock when you change the dock meanwhile, as long as the dock has room for it.
+- **Signed out for no reason:** right after a restart some TVs can't open what's locked yet. Vesper took that for a sign-out from Nuvio or Simkl. It now waits and tries again.
+- **The sleep timer** says right away if this TV won't let Vesper turn it off, and not only when the time is up.
+- **The weather goes away** when it's more than six hours old. It stayed, however old it was.
+- **An update** you asked for and left for a moment comes back to its question, and never over a film. If the download fails, Vesper says why in plain words.
+- **The code for your phone** changes when your TV gets another address. The old one led nowhere.
+- **A clock that was wrong** no longer keeps old lists and pictures as if they were new.
+- **One fault stays one fault.** Something that went wrong in the background could close Home. Now only that one thing doesn't happen, and it's in the bug report.
+
+*Tried on a Fire TV Stick 4K Max and an NVIDIA Shield: a film's page with the cast, an actor's page, Search, **Open with…**, the gliding rows, Minimalist mode, the screensaver, and the line in the sleep timer's last minute. On a Chromecast HD: Home, a film's page and Minimalist mode. On all three: the line in Continue watching and the red logos. Only tried in Android's TV emulator, with stand-ins for Nuvio and the other players: **OK** in the last minute, the logo in Nuvio's player, your lists from Nuvio, the end of the setup, a film's link from your phone, uninstalling, and the repairs for other players and for Wi-Fi that comes late.*
 
 ## v1.10.1
 

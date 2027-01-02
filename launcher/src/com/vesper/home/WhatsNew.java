@@ -7,6 +7,7 @@ import android.content.pm.PackageInfo;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.SystemClock;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -28,7 +29,7 @@ final class WhatsNew {
     private WhatsNew() {}
 
     /** The release the walkthrough is about: Home offers it once per TV for this name. */
-    static final String RELEASE = "1.10.1";
+    static final String RELEASE = "1.10.2";
 
     // ------------------------------------------------------------------ when Home offers it
 
@@ -98,6 +99,8 @@ final class WhatsNew {
         private static final int VEIL = 0xC8060910;
         /** How long the line that says where to find it again stays. */
         private static final int LINE_MS = 5000;
+        /** The size of a step's title. */
+        private static final int TITLE = 23;
 
         private final Activity act;
         private final FrameLayout host;
@@ -116,6 +119,8 @@ final class WhatsNew {
         // the walkthrough's parts that change with the step
         private TextView count, title, line, next, hint;
         private LinearLayout dots;
+        /** How wide the words beside the example can be, in px. */
+        private int room;
         private FrameLayout stage;
         private TourExample example;
         private final List<View> blocked = new ArrayList<>();
@@ -316,7 +321,7 @@ final class WhatsNew {
             body.addView(stage, new LinearLayout.LayoutParams(V.dp(TourExample.W), V.dp(TourExample.H)));
             LinearLayout words = U.col(act);
             words.setClipChildren(false);
-            title = V.text(act, "", 23, 800, V.TEXT);
+            title = V.text(act, "", TITLE, 800, V.TEXT);
             title.setLetterSpacing(-0.015f);
             words.addView(title, lp(U.MATCH, U.WRAP, 0, 8));
             line = V.text(act, "", 13, 400, U.alpha(V.TEXT, 0.82f));
@@ -337,6 +342,7 @@ final class WhatsNew {
             card.addView(body, lp(U.MATCH, U.WRAP, 0, 0));
 
             int wide = host.getWidth() > 0 ? Math.min(V.dp(720), host.getWidth() - V.dp(40)) : V.dp(720);
+            room = wide - V.dp(28) * 3 - V.dp(TourExample.W); // the card's two sides, and between the example and the words
             scrim.addView(card, new FrameLayout.LayoutParams(wide, U.WRAP, Gravity.CENTER));
             step(false);
             focus(next);
@@ -348,6 +354,9 @@ final class WhatsNew {
             String place = Tr.s(R.string.count_of_max, walk.place(), walk.count());
             count.setText(place);
             title.setText(Tr.t(Tour.title(s)));
+            title.setTextScaleX(1f); // as it was before the last title's long word
+            title.setTextSize(TypedValue.COMPLEX_UNIT_PX, V.dpf(TITLE));
+            V.fitWords(title, room); // "TV-Bildschirmschoner" at Large
             line.setText(Tr.t(Tour.line(s)));
             next.setText(walk.last() ? Tr.s(R.string.done) : Tr.s(R.string.wn_next));
             String back = Tr.s(R.string.wn_back_closes);

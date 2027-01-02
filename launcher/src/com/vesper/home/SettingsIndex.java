@@ -191,9 +191,9 @@ final class SettingsIndex {
     /** Only with the Cinema Dock (1.8.2): off, Down shows all the shelves together, as in 1.7.2. */
     static final Def ONE_SHELF = add(new Def("layout.one_shelf", "layout", R.string.set_layout_one_shelf, new int[] {R.string.set_layout_one_shelf},
             R.string.set_layout_one_shelf_help, R.string.set_layout_one_shelf_words, "layout.dock", R.string.set_needs_layout_dock_on, null));
-    /** Only with one shelf at a time (1.9.2), off until chosen. */
+    /** Over the Cinema Dock (1.9.2; also with all the shelves at once since after 1.10.1), off until chosen. */
     static final Def LIST_SHELVES = add(new Def("layout.list_shelves", "layout", R.string.set_layout_list_shelves, new int[] {R.string.set_layout_list_shelves},
-            R.string.set_layout_list_shelves_help, R.string.set_layout_list_shelves_words, "layout.one_shelf", R.string.set_needs_layout_one_shelf, null));
+            R.string.set_layout_list_shelves_help, R.string.set_layout_list_shelves_words, "layout.dock", R.string.set_needs_layout_dock_on, null));
     /** The streaming services' shelf (1.9.2, GitHub #21): in both layouts, but not in Classic with a collection in its place (1.10). */
     static final Def SERVICES = add(new Def("layout.services", "layout", R.string.set_layout_services, new int[] {R.string.set_layout_services},
             R.string.set_layout_services_help, R.string.set_layout_services_words, null, 0, "services"));
@@ -208,6 +208,9 @@ final class SettingsIndex {
             R.string.set_layout_dock_shape_help, R.string.set_layout_dock_shape_words, "layout.dock", R.string.set_needs_layout_dock_on, null));
     static final Def APPS_FIRST = add(new Def("layout.apps_first", "layout", R.string.set_layout_apps_first, new int[] {R.string.set_layout_apps_first},
             R.string.set_layout_apps_first_help, R.string.set_layout_apps_first_words, "layout.dock", R.string.set_needs_layout_dock, null));
+    /** Only in Classic (1.10.2, GitHub #34). */
+    static final Def MINIMAL = add(new Def("layout.minimal", "layout", R.string.set_layout_minimal, new int[] {R.string.set_layout_minimal},
+            R.string.set_layout_minimal_help, R.string.set_layout_minimal_words, "layout.dock", R.string.set_needs_layout_dock, null));
     static final Def HDMI = add(new Def("layout.hdmi", "layout", R.string.set_layout_hdmi, new int[] {R.string.set_layout_hdmi},
             R.string.set_layout_hdmi_help, R.string.set_layout_hdmi_words, null, 0, "hdmi"));
     static final Def CLOCK_24H = def("layout.clock_24h", "layout", R.string.set_layout_clock_24h,
@@ -385,7 +388,7 @@ final class SettingsIndex {
             new Topic("glass", "look", R.string.topic_theme_icons, FINISH, THEME, ART_COLOURS, ICON_PACK),
             new Topic("backdrop", "look", R.string.topic_backdrop, ATMOSPHERE, BACKDROP, WALLPAPERS, EVENING, BRIGHT),
             new Topic("size", "look", R.string.topic_size_motion, UI_SIZE, POSTER_LABELS, EDGE, WHOLE_CARDS, REDUCED_MOTION, INTRO),
-            new Topic("dock", "layout", R.string.topic_dock_apps, DOCK, DOCK_SHAPE, APPS_FIRST, HDMI),
+            new Topic("dock", "layout", R.string.topic_dock_apps, DOCK, DOCK_SHAPE, APPS_FIRST, MINIMAL, HDMI),
             new Topic("shelves", "layout", R.string.topic_shelves, ONE_SHELF, LIST_SHELVES, SERVICES, SHELF_ORDER, COLLECTIONS, SEE_ALL),
             new Topic("clock", "layout", R.string.sec_clock_weather, WEATHER, TEMP_UNIT, WEATHER_PLACE, CLOCK_24H, CLOCK_DATE),
             new Topic("music", "layout", R.string.topic_music, NOW_PLAYING, AMBIENT_MUSIC),

@@ -201,7 +201,13 @@ abstract class Tracker {
 
     /** A sign-in that's nobody's any more goes. Also when Vesper starts: it can have stopped right after a Disconnect. */
     final void tidy(Context c) {
-        if (!kept(c).isEmpty()) NuvioConnect.ONE.execute(() -> { for (String one : kept(c)) if (!on(c, one)) gone(c, one, pass(c, one)); });
+        if (!kept(c).isEmpty()) NuvioConnect.ONE.execute(() -> { for (String one : kept(c)) if (!on(c, one)) gone(c, one); });
+    }
+
+    private void gone(Context c, String person) {
+        NuvioAccount.Pass p = null;
+        try { p = pass(c, person); } catch (IOException e) { /* it goes, and ends by itself, some time */ }
+        gone(c, person, p);
     }
 
     private void drop(Context c, String person) {
@@ -232,6 +238,8 @@ abstract class Tracker {
     // ---------------------------------------------------------------- the sign-in: only on NuvioConnect.ONE, as it can take a TV a moment
 
     private final Map<String, NuvioAccount.Pass> passes = new HashMap<>();
+    /** Whose new pass this TV couldn't write down (it's full, say): tried again, as the one it has is worth nothing any more. */
+    private final java.util.Set<String> unsaved = new java.util.HashSet<>();
 
     /** Whose sign-in is on this TV. */
     private List<String> kept(Context c) {
@@ -241,15 +249,17 @@ abstract class Tracker {
         return out;
     }
 
-    /** Null for none, or when the TV lost the key to it. */
-    private NuvioAccount.Pass pass(Context c, String person) {
+    /** Null for none, or when the TV lost the key to it. It throws when it can't be opened right now ({@link SignIn#lost}). */
+    private NuvioAccount.Pass pass(Context c, String person) throws IOException {
         NuvioAccount.Pass p = passes.get(person);
+        if (p != null && unsaved.contains(person)) keep(c, person, p);
         if (p != null) return p;
         try {
             JSONObject o = SignIn.read(c, file + person);
             passes.put(person, p = new NuvioAccount.Pass(o.optString("a"), o.optString("r"), o.optLong("t"), "", ""));
             return p;
         } catch (Exception e) {
+            if (!SignIn.lost(file + person, e)) throw new IOException();
             return null;
         }
     }
@@ -259,8 +269,10 @@ abstract class Tracker {
         passes.put(person, p);
         try {
             SignIn.write(c, file + person, new JSONObject().put("a", p.access).put("r", p.refresh).put("t", p.until));
+            unsaved.remove(person);
             return true;
         } catch (Exception e) {
+            unsaved.add(person);
             return false;
         }
     }
@@ -268,6 +280,7 @@ abstract class Tracker {
     /** Nobody's any more. */
     private void gone(Context c, String person, NuvioAccount.Pass p) {
         passes.remove(person);
+        unsaved.remove(person);
         SignIn.delete(c, file + person);
         if (p != null) end(c, p);
     }

@@ -15,7 +15,8 @@ import java.util.Map;
  * last, so after a switch in Vesper the row stayed empty until the other had opened Nuvio. Vesper keeps what each
  * person's row was, at most {@link #MAX} titles, and adds those while the list on the TV is someone else's.
  *
- * It also keeps who opened each Nuvio app last: opened by someone else, it starts fresh, and asks who's watching.
+ * It also keeps who opened each Nuvio app last: opened by someone else, it starts fresh, and asks who's watching. And
+ * which title's page Vesper opened in it, with two people or one.
  *
  * In a file of its own on this TV: never in a backup, a log or a bug report. Only with two people or more, and only for
  * the titles of the Nuvio app in use; other apps' stay as they are.
@@ -25,6 +26,8 @@ final class LastLists {
     /** Your own list with no more than this, and then empty: all finished. With more, Nuvio may just be busy. */
     static final int FEW = 2;
     private static final String FILE = "last_lists", LIST = "list:", BY = "by:";
+    /** The title's page Vesper opened last in a Nuvio app; the same once you left it open; and the app Vesper opened last. */
+    private static final String PAGE = "page:", OPEN = "open:", LAST = "last_app";
 
     private LastLists() {}
 
@@ -254,9 +257,69 @@ final class LastLists {
         if (!prefs(c).contains(BY)) prefs(c).edit().putString(BY, id).apply();
     }
 
+    // ---------------------------------------------------------------- the title's page that's still open in Nuvio
+
+    /** The link of a title's page in {@code i}; null for anything else: the app itself, or a film's streams. */
+    static String page(Intent i) {
+        return Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null && "nuvio".equals(i.getData().getScheme()) ? i.getData().toString() : null;
+    }
+
+    /**
+     * Whether Nuvio would show another title than {@code page}: one Vesper opened is still open in it, and a link reuses that
+     * page without reading the new title (seen on a Chromecast, 28 Dec 2026; github.com/NuvioMedia/NuvioTV/issues/5519). So it
+     * starts fresh. Not after Back, which closes the page, and not for the same title. Out again once Nuvio reads it anew.
+     */
+    static boolean otherPage(SharedPreferences p, String nuvio, String page) {
+        String open = p.getString(OPEN + nuvio, null);
+        return page != null && open != null && !open.equals(page);
+    }
+
+    /** Vesper opened {@code app}: a title's page in it, or something else ({@code page} null). {@code anew}: with nothing left of before. */
+    static void went(SharedPreferences p, String app, String page, boolean anew) {
+        if (app == null) return;
+        SharedPreferences.Editor ed = p.edit().putString(LAST, app);
+        aside(p, ed, app);
+        if (anew || page != null) ed.remove(OPEN + app).remove(PAGE + app);
+        if (page != null) ed.putString(PAGE + app, page);
+        ed.apply();
+    }
+
+    /** {@code app} comes over the last one, which stays open behind it, with its page. */
+    private static void aside(SharedPreferences p, SharedPreferences.Editor ed, String app) {
+        String last = p.getString(LAST, null), page = last == null || last.equals(app) ? null : p.getString(PAGE + last, null);
+        if (page != null) ed.putString(OPEN + last, page).remove(PAGE + last);
+    }
+
+    /**
+     * An app came to the front without Vesper: from the TV's own list of apps, or a player Nuvio opens. The page behind it
+     * stays open; a Nuvio that comes back has its page in front again.
+     */
+    static void front(SharedPreferences p, String app) {
+        String last = p.getString(LAST, null), open = p.getString(OPEN + app, null);
+        if (app.equals(last) || last == null && open == null) return;
+        SharedPreferences.Editor ed = p.edit();
+        aside(p, ed, app);
+        if (open != null) ed.putString(LAST, app).putString(PAGE + app, open).remove(OPEN + app);
+        else ed.remove(LAST);
+        ed.apply();
+    }
+
+    /** You're back on Home: with the Home button ({@code button}) the page stays open, with Back it's closed. Counts for the last app, once. */
+    static void back(SharedPreferences p, boolean button) {
+        String app = p.getString(LAST, null);
+        if (app == null) return;
+        SharedPreferences.Editor ed = p.edit().remove(LAST);
+        String page = p.getString(PAGE + app, null);
+        if (!button) ed.remove(OPEN + app);
+        else if (page != null) ed.putString(OPEN + app, page);
+        ed.remove(PAGE + app).apply();
+    }
+
+    static void back(Context c, boolean button) { back(prefs(c), button); }
+
     // ---------------------------------------------------------------- the file
 
-    private static SharedPreferences prefs(Context c) { return c.getSharedPreferences(FILE, Context.MODE_PRIVATE); }
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences(FILE, Context.MODE_PRIVATE); }
 
     /** People switched off, or a backup put back: nothing in here fits any more. */
     static void clear(Context c) {

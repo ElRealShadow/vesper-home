@@ -291,12 +291,14 @@ final class Folders {
      * Writes a restore's settings: never between {@link #show}'s look at the file and its change, or the old collections
      * could come back over the restored ones. {@code has}: the backup has collections; else they stay as they are now.
      */
-    static void restore(Context c, SharedPreferences.Editor ed, boolean has) {
+    static boolean restore(Context c, SharedPreferences.Editor ed, boolean has) {
+        boolean kept;
         synchronized (LOCK) {
             if (!has) ed.putString(P_FILE, U.prefs(c).getString(P_FILE, null)); // null: none
-            ed.commit();
+            kept = ed.commit();
         }
         askAgain(); // as for a file from the phone
+        return kept;
     }
 
     static void remove(Context c) {

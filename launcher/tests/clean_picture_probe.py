@@ -35,6 +35,7 @@ public class Bitmap {
 "android/text/TextUtils.java": "package android.text; public class TextUtils { public static boolean isEmpty(CharSequence s) { return s == null || s.length() == 0; } }",
 "com/vesper/home/Nuvio.java": """package com.vesper.home;
 class Nuvio { static class Item { String name, poster, episode, imdbId; boolean tall; long id; Item(String n, long id) { name = n; this.id = id; } String art() { return poster; } boolean byName; String tmdbPath() { return id == 0 ? null : "movie/" + id; } String surePath() { return byName ? null : tmdbPath(); } } }""",
+"com/vesper/home/LogoFit.java": "package com.vesper.home; class LogoFit { static final int TRIES = 3; static final java.util.Set<String> bad = new java.util.HashSet<>(); static boolean unfit(String l) { return bad.contains(l); } static boolean none(String l) { return l == null || unfit(l); } static boolean other(String l) { return unfit(l) || l != null && !l.contains(\"image.tmdb.org\"); } }",
 "com/vesper/home/Addons.java": "package com.vesper.home; class Addons { static String imdbOf(String id) { return id != null && id.matches(\"tt\\\\d+\") ? id : null; } static String ownWide(Nuvio.Item it) { return it == null || it.tall ? null : it.poster; } }",
 "com/vesper/home/HomeActivity.java": "package com.vesper.home; class HomeActivity { static String trendKey(Nuvio.Item it) { return \"trend:\" + it.name; } }",
 "com/vesper/home/U.java": """package com.vesper.home;
@@ -247,6 +248,7 @@ public class Walk {
 }""",
 }
 FAKES["com/vesper/home/FilmPictures.java"] = code
+FAKES["com/vesper/home/Lanes.java"] = "package com.vesper.home; class Lanes { static java.util.concurrent.ExecutorService of(int n) { return java.util.concurrent.Executors.newFixedThreadPool(n); } static java.util.concurrent.ExecutorService of(int n, java.util.concurrent.ThreadFactory t) { return java.util.concurrent.Executors.newFixedThreadPool(n, t); } }"
 FAKES["com/vesper/home/Sizes.java"] = (src / "Sizes.java").read_text(encoding="utf-8")
 FAKES["com/vesper/home/OtherPicture.java"] = """package com.vesper.home;
 class OtherPicture { static final java.util.Map<Long, String> chose = new java.util.HashMap<>(); static String of(android.content.Context c, Nuvio.Item it) { return it == null ? null : Streaming.Art.backdrop(chose.get(it.id)); } }"""
@@ -277,7 +279,7 @@ HOUSE = dict(FAKES)
 HOUSE["android/os/SystemClock.java"] = "package android.os; public class SystemClock { public static long now; public static long elapsedRealtime() { return now; } }"
 HOUSE["android/content/Context.java"] = "package android.content; public class Context { public Context getApplicationContext() { return this; } }"
 HOUSE["com/vesper/home/Nuvio.java"] = """package com.vesper.home;
-class Nuvio { static class Item { String name, logo, poster, thumb, wide, episode, imdbId, type; long id, tmdbId; Item(String n, long id) { name = n; this.id = tmdbId = id; }
+class Nuvio { static class Item { String title, name, logo, poster, thumb, wide, episode, imdbId, type; long id, tmdbId; Item(String n, long id) { name = n; this.id = tmdbId = id; }
     boolean byName; String tmdbPath() { return id == 0 ? null : "movie/" + id; } String surePath() { return byName ? null : tmdbPath(); } String art() { return poster != null ? poster : thumb != null ? thumb : wide; } } }"""
 HOUSE["com/vesper/home/Addons.java"] = "package com.vesper.home; class Addons { static String imdbOf(String id) { return id != null && id.matches(\"tt\\\\d+\") ? id : null; } static String wideBackdrop(Nuvio.Item it) { return it.wide; } static String ownWide(Nuvio.Item it) { return it.art(); } }"
 HOUSE["com/vesper/home/Img.java"] = FAKES["com/vesper/home/Img.java"].replace("enum Lane { HERO }", "enum Lane { HERO, AHEAD }").replace("    static void forget(", """    static final List<Object> places = new ArrayList<>();
@@ -290,7 +292,7 @@ class Streaming {
     static final String TAG = ""; static int questions; static final Map<String, JSONObject> tmdb = new HashMap<>();
     static String tmdbKey(Context c) { return "k"; } static String contentLanguage(Context c) { return "en"; }
     static final Map<String, JSONObject> find = new HashMap<>(); static int looked; static JSONObject cachedObj(Context c, String u) { looked++; String s = u.substring(u.indexOf("/find/") + 6); return find.get(s.substring(0, s.indexOf('?'))); }
-    static JSONObject cachedObj(Context c, String u, long ttl) { questions++; for (String k : tmdb.keySet()) if (u.contains("/3/" + k + "/images")) return tmdb.get(k); return null; }
+    static final Map<String, JSONObject> home = new HashMap<>(); static JSONObject cachedObj(Context c, String u, long ttl) { questions++; String s = u.substring(u.indexOf("/3/") + 3).replaceAll("[?]api_key=k", ""); if (home.containsKey(s)) return home.get(s); for (String k : tmdb.keySet()) if (u.contains("/3/" + k + "/images")) return tmdb.get(k); return null; }
     static class Art { static String backdrop(String f) { return f == null ? null : "https://image.tmdb.org/t/p/original" + f; } }
     static String tmdbAlternate(Context c, Nuvio.Item it, String first) { return null; }
 //LOGO
@@ -305,7 +307,7 @@ class JSONObject { final Map<String, Object> m = new HashMap<>(); JSONObject put
 class V { static int dp(float x) { return (int) x; } }
 class Finish { static float art(float f) { return f; } }
 class Motion { static void fade(DetailsSheet.Card v, float to, int ms) { v.animate().alpha(to).setDuration(ms).start(); } }
-//SPOT""".replace("//LOGO", "\n".join(block(streaming, m) for m in ("    static String tmdbLogo(", "    static List<FilmPictures.Backdrop> pictures(", "    private static List<FilmPictures.Backdrop> backdrops(", "    private static JSONObject images(", "    static String certainPath(", "    static void askPictures(", "    private static void learnPictures("))).replace(
+//SPOT""".replace("//LOGO", "\n".join(block(streaming, m) for m in ("    static String tmdbLogo(", "    private static JSONArray homeLogos(", "    static List<FilmPictures.Backdrop> pictures(", "    private static List<FilmPictures.Backdrop> backdrops(", "    private static JSONObject images(", "    static String certainPath(", "    static void askPictures(", "    private static void learnPictures("))).replace(
     "//SPOT", "class SpotSource {\n" + block((src / "SpotSource.java").read_text(encoding="utf-8"), "    static String picture(") + "\n}")
 HOUSE["com/vesper/home/HomeActivity.java"] = """package com.vesper.home;
 import java.util.*; import android.content.Context; import android.text.TextUtils;
@@ -324,17 +326,18 @@ class HomeActivity extends Context {
     void wallPicture(String url, Object slot, boolean download, Img.Cb cb) { if (Collage.PLAIN.equals(url)) cb.done("plain"); else Img.load(this, url, WALL_W, Img.Lane.HERO, this, slot, download, cb); }
     void postBackdrop(String bm, String art, Nuvio.Item title, int token, int turn, String got, boolean a, boolean b, int ms, Runnable up) { if (token == heroToken && !away) { artComing = false; showOnWall(bm, 0, title); } }
     /** You rest on a title, as Home's setHero does it. */
+    int nameWaits; static class HeroWall { static final int TOGETHER_MS = 1100; } void nameUp(int token) {}
     void rest(Nuvio.Item it) { heroToken++; on = it; String art = heroArt(it); lastHero = new HeroState(art); showBackdrop(it.name, art, heroToken); U.MAIN.run(1000); U.answer(); U.MAIN.run(1000); }
     void back(boolean fromAway) { filmAgain(fromAway); U.answer(); }
 //HOME
 }""".replace("//HOME", "\n".join(block(home, s) for s in ("    static boolean isFolder(", "    private String folderOwn(", "    static List<String> insteadBehind(", "    private List<String> instead(", "    private boolean askAgain(", "    private String heroArt(", "    private String autoArt(", "    interface BackdropSource<T> {", "    static <T> void backdropPictures(", "    private static <T> void nextPicture(",
-    "    static List<String> insteadOf(", "    static final class BackdropFailures {", "    private void showBackdrop(final Object key", "    private void askAboutText(", "    private void filmAgain(")) + "\n    final BackdropFailures backdropFailures = new BackdropFailures();").replace("Bitmap", "String").replace("private void showBackdrop", "void showBackdrop").replace("private void filmAgain", "void filmAgain")
+    "    static List<String> insteadOf(", "    static final class BackdropFailures {", "    private void showBackdrop(final Object key", "    private void askAboutText(", "    private void filmAgain(")) + "\n    final BackdropFailures backdropFailures = new BackdropFailures(); String artMissed;").replace("Bitmap", "String").replace("private void showBackdrop", "void showBackdrop").replace("private void filmAgain", "void filmAgain")
 HOUSE["com/vesper/home/U.java"] = FAKES["com/vesper/home/U.java"].replace("class U {", "class U { static final Io ART = new Io(); static final String P_BRIGHT_SVC = \"b\";", 1)
 HOUSE["com/vesper/home/DetailsSheet.java"] = """package com.vesper.home;
 import android.content.Context; import android.text.TextUtils;
 class DetailsSheet {
     static class Card { String up; void setImageBitmap(String s) { up = s; } Card animate() { return this; } Card alpha(float a) { return this; } Card setDuration(long n) { return this; } void start() {} }
-    final Context act = new Context(); int loadToken = 1; boolean open = true; final Card cardArt = new Card(); void filmArt(String s) { cardArt.up = s; } String logo; void loadLogo(String s, int token) { logo = s; }
+    final Context act = new Context(); int loadToken = 1; boolean open = true; final Card cardArt = new Card(); void filmArt(String s, int token) { cardArt.up = s; } void noArt(int token) { cardArt.up = null; } String logo; void loadLogo(String s, int token) { logo = s; }
     void open(final Nuvio.Item it) {
         final int token = loadToken; final Context app = act;
 //ART
@@ -344,7 +347,7 @@ class DetailsSheet {
         U.MAIN.run(0); U.answer(); U.MAIN.run(0);
     }
 //FILM
-}""".replace("//FILM", block(details, "    private void film(final String[] pictures,").replace("Bitmap", "String")).replace("//ART", between(details, "        final String art = it.art();", "        if (logoView.getDrawable() == null")).replace("//LOGO",
+}""".replace("//FILM", block(details, "    private void film(final String[] pictures,").replace("Bitmap", "String") + "\n" + block(details, "    private String[] addresses(") + "\n    void nameIn(int token) {}").replace("//ART", between(details, "        film(addresses(it), 0, token);", "        if (current.item == it && logoView.getDrawable() == null")).replace("//LOGO",
     between(details, "            final boolean noLogo = ", "            final Streaming.Details d = "))
 HOUSE["com/vesper/home/Walk.java"] = """package com.vesper.home;
 import java.util.*;
@@ -376,6 +379,22 @@ public class Walk {
         // Details on its own, for a saved film
         DetailsSheet d = new DetailsSheet(); Nuvio.Item shelf = film(4, "t-text", null, true); tmdb(4, "t-text:nl", "t-clean"); JSONArray logos = new JSONArray(); logos.l.add(new JSONObject().put("file_path", "/another-logo.png")); Streaming.tmdb.get("movie/4").put("logos", logos); d.open(shelf); same("t-text.jpg", d.cardArt.up, "Details: its own the first time"); same(null, d.logo, "the saved logo isn't loaded again");
         d.open(shelf); same("t-clean.jpg", d.cardArt.up, "then the one without text"); same(url("logo"), shelf.logo, "and it keeps its own logo"); Nuvio.Item bare = film(41, "u", null, false); tmdb(41, "u"); Streaming.tmdb.get("movie/41").put("logos", logos); d.open(bare); same(true, d.logo != null && d.logo.endsWith("/another-logo.png"), "one without a logo gets TMDB's"); d.logo = null; q = Streaming.questions; d.open(shelf); same(q, Streaming.questions, "known: not asked again");
+        // one that isn't there or can't be read: the next best, three at most; a drawn one only in your language (1.10.2)
+        Nuvio.Item pick = film(42, "u", null, false); tmdb(42, "u"); JSONArray some = new JSONArray(); String[][] all = {{"/black.png", "en", "7"}, {"/other.png", "de", "9"}, {"/drawn.svg", "en", "9"}, {"/white.png", "en", "5"}, {"/last.png", "en", "1"}};
+        for (String[] o : all) some.l.add(new JSONObject().put("file_path", o[0]).put("iso_639_1", o[1]).put("vote_average", Double.valueOf(o[2])).put("width", 800)); Streaming.tmdb.get("movie/42").put("logos", some);
+        List<String> got = new ArrayList<>(); for (int i = 0; i < 4; i++) { String l = Streaming.tmdbLogo(null, pick); got.add(l == null ? "none" : l.substring(l.lastIndexOf('/') + 1)); if (l != null) LogoFit.bad.add(l); } LogoFit.bad.clear();
+        same("[black.png, white.png, drawn.png, none]", got.toString(), "another logo each time, and then its name");
+        // no logo in yours, in English or without words: the one in the film's own language, when it has the same name there (1.10.2)
+        String[][] homes = {{"43", "Fjell", "no", "Fjell"}, {"44", "The Mountain", "no", "Fjell"}, {"45", "Plain", "en", "Plain"}, {"46", "fjell ", "no", "Fjell"}};
+        for (String[] o : homes) { tmdb(Long.parseLong(o[0]), "u"); Streaming.home.put("movie/" + o[0], new JSONObject().put("original_language", o[2]).put("original_title", o[3])); JSONArray l = new JSONArray(); l.l.add(new JSONObject().put("file_path", "/home" + o[0] + ".png").put("iso_639_1", o[2])); Streaming.home.put("movie/" + o[0] + "/images&include_image_language=" + o[2], new JSONObject().put("logos", l)); }
+        got.clear(); List<Integer> times = new ArrayList<>(); for (String[] o : homes) { Nuvio.Item it = film(Long.parseLong(o[0]), "u", null, false); it.title = o[1]; q = Streaming.questions; String l = Streaming.tmdbLogo(null, it); got.add(l == null ? "none" : l.substring(l.lastIndexOf('/') + 1)); times.add(Streaming.questions - q); }
+        same("[home43.png, none, none, home46.png]", got.toString(), "its own; another name there: no; an English film without one: no"); same("[3, 2, 2, 3]", times.toString(), "and no more asked than that");
+        for (int i = 0; i < 4; i++) { // one that has its logo, TMDB's or from elsewhere: on Home and in Details only its pictures are asked about
+            long id = 143 + i; tmdb(id, "u" + id); Streaming.home.put("movie/" + id, new JSONObject().put("original_language", "no").put("original_title", "Fjell")); Nuvio.Item has = film(id, "u" + id, null, true); has.title = "Fjell"; String itsLogo = has.logo = i % 2 == 0 ? url("logo") : "https://example.org/its-logo.png"; q = Streaming.questions;
+            if (i < 2) h.rest(has); else d.open(has); same(q + 1, Streaming.questions, "one question, " + id); same(itsLogo, has.logo, "and it keeps its own");
+        }
+        Nuvio.Item bareName = film(43, "u", null, false); same(null, Streaming.tmdbLogo(null, bareName), "no name to compare: no");
+        Nuvio.Item show = film(0, null, null, false); show.title = "Dal"; show.imdbId = "tt47"; show.type = "series"; Streaming.find.put("tt47", new JSONObject().put("tv_results", one(47))); Streaming.tmdb.put("tv/47", new JSONObject().put("backdrops", list("s47"))); Streaming.home.put("tv/47", new JSONObject().put("original_language", "is").put("original_name", "Dal")); JSONArray dal = new JSONArray(); dal.l.add(new JSONObject().put("file_path", "/dal.png").put("iso_639_1", "is")); Streaming.home.put("tv/47/images&include_image_language=is", new JSONObject().put("logos", dal)); same(true, String.valueOf(Streaming.tmdbLogo(null, show)).endsWith("/dal.png"), "a series too");
         // Home has TMDB's picture, Details the app's own: both are known from one answer
         Nuvio.Item two = film(5, "a-text", "w-text", true); tmdb(5, "a-text:en", "w-text:en", "both-clean"); q = Streaming.questions; h.rest(two); h.rest(other); h.rest(two); same("both-clean.jpg", h.wall.up, "Home"); d.open(two); same("both-clean.jpg", d.cardArt.up, "and Details"); same(q + 1, Streaming.questions, "one question");
         Nuvio.Item ep = film(6, "still", "w2", true); ep.episode = "S1 E2"; tmdb(6, "w2:en", "w2-clean"); h.rest(ep); d.open(ep); d.open(ep); same("still.jpg", d.cardArt.up, "an episode's own picture stays"); h.rest(other); h.rest(ep); same("w2-clean.jpg", h.wall.up, "while Home's gives way");

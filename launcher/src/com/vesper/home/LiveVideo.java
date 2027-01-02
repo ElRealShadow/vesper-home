@@ -323,7 +323,7 @@ final class LiveVideo extends SurfaceView {
 
     /** Resets and releases a player away from the main thread; both can wait on the network for many seconds. */
     static void releaseOffMain(Runnable job) {
-        RELEASER.execute(job);
+        RELEASER.execute(Lanes.safe(job, null));
     }
 
     private AudioAttributes attributes() {

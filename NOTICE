@@ -52,6 +52,13 @@ SOFTWARE.
   U+00A0) is 0.26 of the letter size instead of 0.20. Nothing else in it is
   different. launcher/word_space.py makes the change.
 
+* The STIX Two Text font (launcher/assets/book.ttf), Copyright 2001-2021
+  The STIX Fonts Project Authors, is licensed under the SIL Open Font
+  License 1.1. Its licence is in launcher/assets/licenses/OFL-STIX-Two.txt.
+  The copy here was changed for Vesper Home in December 2026: one weight
+  and fewer characters, drawn 6.5% larger, and its lines as high as
+  Manrope's. launcher/book_letter.py makes the change.
+
 * Prism Wallpapers (https://github.com/bramst0ne/prism-wallpapers) by
   bramst0ne, now Facet (https://github.com/prsmstudio/facet) by PRSM Studio:
   the 24 pictures in art/prism-wallpapers/, which the app shows for the
@@ -60,5 +67,5 @@ SOFTWARE.
   licence. The film art and the services' logos in them belong to their
   owners.
 
-The app carries these texts too: LICENSE, NOTICE and OFL-Manrope.txt are
-in its assets/licenses folder.
+The app carries these texts too: LICENSE, NOTICE, OFL-Manrope.txt and
+OFL-STIX-Two.txt are in its assets/licenses folder.

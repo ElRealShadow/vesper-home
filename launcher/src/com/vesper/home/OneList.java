@@ -383,8 +383,17 @@ final class OneList {
         List<Nuvio.Item> had = own(c, person);
         String saw = Watchlist.write(state(c, person).with(had)), mine = Watchlist.write(own);
         if (mine == null) return false;
-        if (!mine.equals(Watchlist.write(had)) && !prefs(c, person).edit().putString(Watchlist.PREF_KEY, mine).commit()) return false;
-        if (!NuvioConnect.prefs(c).edit().putString(LIST + person, s.text()).commit()) return false;
+        SharedPreferences yours = prefs(c, person), nuvios = NuvioConnect.prefs(c);
+        String was = yours.getString(Watchlist.PREF_KEY, null), knew = nuvios.getString(LIST + person, null);
+        if (!mine.equals(Watchlist.write(had)) && !yours.edit().putString(Watchlist.PREF_KEY, mine).commit()) {
+            yours.edit().putString(Watchlist.PREF_KEY, was).apply(); // or it's so until Vesper starts again, and then it isn't
+            return false;
+        }
+        if (!nuvios.edit().putString(LIST + person, s.text()).commit()) {
+            yours.edit().putString(Watchlist.PREF_KEY, was).apply();
+            nuvios.edit().putString(LIST + person, knew).apply();
+            return false;
+        }
         if (person.equals(Profiles.activeId(c)) && !Watchlist.write(s.with(own)).equals(saw)) {
             U.MAIN.removeCallbacks(HOME);
             U.MAIN.post(HOME);
@@ -587,7 +596,7 @@ final class OneList {
         int had = own.size();
         Set<String> out = s.under(it, numbers(it), own);
         if (out == null || !out.isEmpty()) NuvioConnect.ONE.execute(() -> end.accept(remove(c, me, s.start, it)));
-        else end.accept(own.size() == had ? Watchlist.Result.NOT_SAVED : keep(c, me, s, own) ? Watchlist.Result.REMOVED : Watchlist.Result.FAILED);
+        else end.accept(own.size() == had ? Watchlist.Result.NOT_SAVED : keep(c, me, s, own) ? Watchlist.Result.REMOVED : Watchlist.Result.NO_ROOM);
         return true;
     }
 
@@ -614,7 +623,7 @@ final class OneList {
                 for (Iterator<NuvioAccount.Saved> i = s.there.iterator(); i.hasNext(); ) if (out.contains(i.next().key())) i.remove();
                 s.went.keySet().removeAll(out);
                 if (out.isEmpty() && own.size() == had) return Watchlist.Result.NOT_SAVED; // not any more, or it was another one
-                return keep(c, person, s, own) ? Watchlist.Result.REMOVED : Watchlist.Result.FAILED;
+                return keep(c, person, s, own) ? Watchlist.Result.REMOVED : Watchlist.Result.NO_ROOM;
             }
         } catch (Exception e) {
             return Watchlist.Result.NO_ANSWER;

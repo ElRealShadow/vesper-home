@@ -134,10 +134,23 @@ final class PhoneSetup {
         return p;
     }
 
+    /** Told on the main thread when the TV has another address than its code says (another network): that code leads nowhere. */
+    Runnable moved;
+    private String ip;
+    private static final long LOOK_MS = 5000;
+    private final Runnable look = () -> U.HERE.execute(this::look);
+
+    private synchronized void look() {
+        if (!running) return;
+        String now = localIpv4();
+        if (now == null || now.equals(ip)) U.MAIN.postDelayed(look, LOOK_MS); // none at all: it can get the same one back
+        else U.MAIN.post(() -> { if (running) moved.run(); }); // closed in between: it stays closed
+    }
+
     /** Starts the temporary local HTTP server and returns the full setup URL, or null if offline. */
     synchronized String start() {
         stop();
-        String ip = localIpv4();
+        ip = localIpv4();
         if (ip == null) return null;
         ServerSocket ss = null;
         ThreadPoolExecutor exec = null;
@@ -159,6 +172,7 @@ final class PhoneSetup {
             Thread t = new Thread(() -> acceptLoop(listen, workerPool), "vesper-phone-setup");
             t.setDaemon(true);
             t.start();
+            if (moved != null) U.MAIN.postDelayed(look, LOOK_MS);
             return url;
         } catch (Throwable e) {
             if (exec != null) exec.shutdownNow();
@@ -169,6 +183,7 @@ final class PhoneSetup {
 
     synchronized void stop() {
         running = false;
+        if (moved != null) U.MAIN.removeCallbacks(look);
         ServerSocket ss = server;
         server = null;
         if (ss != null) try { ss.close(); } catch (Throwable ignored) {}
@@ -1010,7 +1025,7 @@ final class PhoneSetup {
                 "Layout", !p.getBoolean(U.P_CINEMA_DOCK, true) ? "Classic" : "Cinema Dock, " + (p.getBoolean(U.P_ONE_SHELF, true) ? "one row at a time" : "all rows"),
                 "Size", size == V.NORMAL ? "Normal" : size < V.NORMAL ? "Compact" : "Large",
                 "Player", player + " " + version, "Continue watching", watching(), "Vesper Home button", HomeUnlock.serviceOn(app) ? "on" : "off",
-                "Last stop of Home", CrashGuard.lastNote(app), "Android says", CrashGuard.byAndroid(app)) + Events.told(app);
+                "Last stop of Home", CrashGuard.lastNote(app), "Android says", CrashGuard.byAndroid(app), "Went wrong behind it", Lanes.told()) + Events.told(app);
     }
 
     /** What the TV shares for Continue watching: numbers and the names of Nuvio apps, never a title. */

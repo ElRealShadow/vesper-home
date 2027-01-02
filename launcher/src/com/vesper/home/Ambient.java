@@ -199,13 +199,18 @@ final class Ambient {
     /** How long the screensaver's pictures take to turn to the evening look and back: Home's own fade. */
     static final int TONE_FADE_MS = 4000;
 
+    /** How much of Home's shade stays over the pictures: for the words along the left and the bottom, the rest is the picture's own. */
+    static final float SHADE = 0.32f;
+
     /**
-     * How the screensaver's pictures follow the evening look: -1 when they're there already (nothing again each
-     * minute), 0 for at once (its first picture, or Reduced motion), else a fade of that many ms.
+     * How the pictures follow the evening look, on Home and in the screensaver: -1 when they're there already, 0 for at once (the
+     * first picture, Reduced motion, or a minute's step of the twilight, which nobody sees), else a fade of that many ms: the
+     * switch in Settings.
      */
     static int toneFade(float now, float target, boolean reducedMotion, boolean first) {
-        if (Math.abs(now - target) < 0.01f) return -1;
-        return reducedMotion || first ? 0 : TONE_FADE_MS;
+        float step = Math.abs(now - target);
+        if (step < 0.002f) return -1;
+        return reducedMotion || first || step < 0.05f ? 0 : TONE_FADE_MS;
     }
 
     // ------------------------------------------------------------------ OK opens the title on screen (1.7.1)

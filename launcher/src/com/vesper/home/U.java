@@ -32,7 +32,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /** Small helpers shared by the whole launcher. Sizes are written in "design units" on a 1280x720 board. */
 final class U {
@@ -41,12 +40,17 @@ final class U {
 
     static final Handler MAIN = new Handler(Looper.getMainLooper());
     /** Separate pools, so a slow debugging command or a blur never holds up the network or the posters. */
-    static final ExecutorService IO = Executors.newFixedThreadPool(4);
-    static final ExecutorService IMG = Executors.newFixedThreadPool(3);
-    static final ExecutorService ADB = Executors.newSingleThreadExecutor();
-    static final ExecutorService BLUR = Executors.newSingleThreadExecutor();
+    static final ExecutorService IO = Lanes.of(4);
+    /** What's on the TV itself, like its apps and saved lists: internet that doesn't answer never holds those up. */
+    static final ExecutorService HERE = Lanes.of(2);
+    static final ExecutorService IMG = Lanes.of(3);
+    static final ExecutorService ADB = Lanes.of(1);
+    static final ExecutorService BLUR = Lanes.of(1);
     /** A backdrop that just came in: its colour and brightness, off the main thread and never behind a download. */
-    static final ExecutorService ART = Executors.newSingleThreadExecutor();
+    static final ExecutorService ART = Lanes.of(1);
+
+    /** {@code job} on {@code lane}; {@code lost} on the main thread when it went wrong halfway: whoever waits for it can ask again. */
+    static void go(ExecutorService lane, Runnable job, Runnable lost) { lane.execute(Lanes.safe(job, () -> MAIN.post(lost))); }
 
     static final Typeface THIN = Typeface.create("sans-serif-thin", Typeface.NORMAL);
     static final Typeface LIGHT = Typeface.create("sans-serif-light", Typeface.NORMAL);
@@ -62,6 +66,8 @@ final class U {
     static final String P_NAME = "name";
     static final String P_APPS_FIRST = "apps_first";
     static final String P_CINEMA_DOCK = "cinema_dock";
+    /** Classic without the names above the rows, and of the film at the top only its logo (1.10.2, GitHub #34). Off until chosen, TV-wide. */
+    static final String P_MINIMAL = "minimal_mode";
     /** Over the Cinema Dock, Down shows one shelf at a time (1.8.0); off: every shelf together, as in 1.7.2 (1.8.2). TV-wide. */
     static final String P_ONE_SHELF = "one_shelf";
     /** With one shelf at a time: the Watchlist, For you and each add-on list get a shelf of their own (1.9.2). Off until chosen, TV-wide. */
@@ -269,6 +275,8 @@ final class U {
          * in it isn't enough: Nuviofy, since its 2.1.7, not on a Fire TV (read in its code, 29 Dec 2026).
          */
         static boolean ownSwitch(String pkg) { return "casa.nuviofy.tv".equals(pkg); }
+        /** A player that isn't a Nuvio app and still goes by someone's Nuvio account, so your place is there too: Nuviofy (signed in to one on a pretend TV, 30 Dec 2026). */
+        static boolean nuvioAccount(String pkg) { return "casa.nuviofy.tv".equals(pkg); }
         /** A player with links of its own (1.9.3, GitHub #23), which open a title's page by its IMDb id: how those start. Null for the others. */
         static String scheme(String pkg) {
             if (pkg == null) return null;
@@ -281,7 +289,7 @@ final class U {
         return WeatherGlyph.formatTemp(tempC, prefs(c).getBoolean(P_TEMP_F, false));
     }
 
-    private static boolean cameWithTv(ApplicationInfo a) { return a != null && (a.flags & ApplicationInfo.FLAG_SYSTEM) != 0; }
+    static boolean cameWithTv(ApplicationInfo a) { return a != null && (a.flags & ApplicationInfo.FLAG_SYSTEM) != 0; }
 
     /** Every installed Nuvio app / fork (known packages, any com.nuvio.*, and any app you installed that takes nuvio:// links). */
     static List<String> installedNuvioPkgs(Context c) {
@@ -296,7 +304,7 @@ final class U {
         } catch (Throwable ignored) {}
         try {
             for (ApplicationInfo ai : pm.getInstalledApplications(0)) {
-                if (Forks.matches(ai.packageName)) found.add(ai.packageName);
+                if (Forks.matches(ai.packageName) && ai.enabled) found.add(ai.packageName);
             }
         } catch (Throwable ignored) {}
         discoveredNuvio = new HashSet<>(found);
@@ -484,6 +492,7 @@ final class U {
 
     static String chosenPlayer(Context c) {
         String saved = saved(c, P_PLAYER_PKG);
+        if (VESPERTV.equals(saved) && !vesperTvTakesTitles(c)) saved = ""; // an old one, and it isn't offered either (1.10.2)
         if (saved.isEmpty()) saved = saved(c, P_NUVIO_PKG);
         if (!saved.isEmpty()) return saved;
         String named = savedName(c, P_PLAYER_PKG);
@@ -507,10 +516,11 @@ final class U {
         return nuvioLabel(c, pkg);
     }
 
+    /** On this TV, and not switched off in its settings: Android still lists that one, but starts nothing of it (1.10.2). */
     static boolean isInstalled(PackageManager pm, String pkg) {
         try {
-            pm.getPackageInfo(pkg, 0);
-            return true;
+            ApplicationInfo a = pm.getApplicationInfo(pkg, 0);
+            return a == null || a.enabled;
         } catch (Throwable ignored) {
             return false;
         }

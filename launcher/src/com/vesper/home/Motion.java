@@ -1,5 +1,8 @@
 package com.vesper.home;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.provider.Settings;
@@ -100,6 +103,25 @@ final class Motion {
         card.animate().cancel();
         if (!still) card.animate().scaleX(0.96f).scaleY(0.96f).setDuration(ms).start();
     }
+
+    /** Something of its own that moves for {@code ms}: {@code at} hears where it is, 0 to 1, and always 1 last, also when it's stopped. Null: Reduced motion, it's there. */
+    static Animator run(Context c, int ms, final At at) {
+        if (reduced(c)) {
+            at.at(1f);
+            return null;
+        }
+        ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
+        a.setDuration(ms);
+        a.setInterpolator(null);
+        a.addUpdateListener(v -> at.at((Float) v.getAnimatedValue()));
+        a.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator done) { at.at(1f); }
+        });
+        a.start();
+        return a;
+    }
+
+    interface At { void at(float t); }
 
     /** Every list in {@code v} glides to what has the focus, or jumps there: once a page opens or comes back. */
     static void lists(View v) {

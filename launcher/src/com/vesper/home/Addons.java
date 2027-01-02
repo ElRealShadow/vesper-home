@@ -32,7 +32,7 @@ import java.util.Set;
 final class Addons {
     private Addons() {}
 
-    /** The saved add-ons: a JSON array of {"u": base link, "n": name}. A secret (see {@link Backup}). */
+    /** The saved add-ons: a JSON array of {"u": base link, "n": name, "v": from Nuvio}. A secret (see {@link Backup}). */
     static final String P_LIST = "addons_v1";
     /** Goes up whenever an add-on is added, removed or reloaded, so Home and the guide reload what they show. */
     static final String P_REV = "addons_rev";
@@ -52,6 +52,8 @@ final class Addons {
     static final class Addon {
         final String url, fp;
         String name;
+        /** It came along with a list you had in Nuvio ({@link NuvioLists}): that's where Home says its lists are from. */
+        boolean nuvio;
 
         Addon(String url, String name) {
             this.url = url;
@@ -138,7 +140,9 @@ final class Addons {
                 if (o == null) continue;
                 String u = Stremio.baseUrl(o.optString("u", ""));
                 if (u == null || !seen.add(u)) continue;
-                out.add(new Addon(u, o.optString("n", "")));
+                Addon x = new Addon(u, o.optString("n", ""));
+                x.nuvio = o.optBoolean("v");
+                out.add(x);
             }
         } catch (Exception ignored) {}
         return out;
@@ -155,6 +159,7 @@ final class Addons {
                 JSONObject o = new JSONObject();
                 o.put("u", x.url);
                 o.put("n", x.name);
+                if (x.nuvio) o.put("v", true);
                 a.put(o);
             } catch (Exception ignored) {}
         }
@@ -221,7 +226,7 @@ final class Addons {
     private static final List<Runnable> WAITING = new ArrayList<>();
     private static boolean warming;
     /** Its own thread: a screen waiting for its add-ons doesn't wait behind the shared pool's network work. */
-    private static final java.util.concurrent.ExecutorService WARM = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+    private static final java.util.concurrent.ExecutorService WARM = Lanes.of(1, r -> {
         Thread t = new Thread(r, "vesper-addon-warm");
         t.setDaemon(true);
         return t;
@@ -510,7 +515,10 @@ final class Addons {
      * Adds (or reloads) an add-on from a pasted link; on a background thread. Returns the saved add-on, or throws a
      * {@link Stremio.Failure} saying why (never with the link in it).
      */
-    static Addon add(Context c, String raw) throws Stremio.Failure {
+    static Addon add(Context c, String raw) throws Stremio.Failure { return add(c, raw, false); }
+
+    /** {@code nuvio}: {@link Addon#nuvio}. */
+    static Addon add(Context c, String raw, boolean nuvio) throws Stremio.Failure {
         if (Stremio.isConfigurePage(raw)) {
             throw new Stremio.Failure(Tr.s(R.string.ad_settings_page, "Install", "Copy link"), false);
         }
@@ -528,6 +536,7 @@ final class Addons {
         synchronized (LOCK) {
             List<Addon> list = list(c); // again: another one may have been saved while this one downloaded
             Addon added = new Addon(base, got.m.name);
+            added.nuvio = nuvio;
             boolean replaced = false;
             for (int i = 0; i < list.size(); i++) {
                 if (list.get(i).url.equals(base)) { list.set(i, added); replaced = true; }
@@ -607,6 +616,16 @@ final class Addons {
     /** When reading an add-on's manifest again last failed: {@link #refreshStale} waits a while before trying again. */
     private static final Map<String, Long> FAILED_AT = new HashMap<>();
     private static final long RETRY_MS = 30 * 60_000L;
+    /** One that was never read (after a restore, say) sooner: until then its lists aren't on Home. */
+    static final long FIRST_RETRY_MS = 2 * 60_000L;
+
+    /** The internet is back: an add-on that couldn't be reached is asked again. */
+    static void again() {
+        synchronized (FAILED_AT) { FAILED_AT.clear(); }
+    }
+
+    /** Whether Home has fewer lists than were picked, as an add-on couldn't be read yet. */
+    static boolean missing(Context c, int shown) { return parseShelf(U.prefs(c).getString(P_SHELF, "")).size() > shown; }
 
     /**
      * Reads manifests that are a day old (or missing, after a restore) again; on a background thread. Failures keep
@@ -623,11 +642,7 @@ final class Addons {
 
     /** The same, {@code always}: however new its copy is (1.9.3). False: it can't be reached, or couldn't a moment ago. */
     static boolean refresh(Context c, Addon a, boolean always) {
-        long now = System.currentTimeMillis();
-        synchronized (FAILED_AT) {
-            Long failed = FAILED_AT.get(a.fp);
-            if (failed != null && now - failed < RETRY_MS) return false;
-        }
+        long now = System.currentTimeMillis(), up = android.os.SystemClock.elapsedRealtime();
         Long at = null;
         synchronized (LOCK) {
             Object[] m = MANIFESTS.get(a.fp);
@@ -637,13 +652,17 @@ final class Addons {
             File f = manifestFile(c, a.fp);
             if (f.exists()) at = f.lastModified();
         }
-        if (!always && at != null && now - at < MANIFEST_TTL_MS) return true;
+        synchronized (FAILED_AT) {
+            Long failed = FAILED_AT.get(a.fp);
+            if (failed != null && up - failed < (at == null ? FIRST_RETRY_MS : RETRY_MS)) return false;
+        }
+        if (!always && at != null && now - at < MANIFEST_TTL_MS && at <= now) return true;
         try {
             reload(c, a);
             synchronized (FAILED_AT) { FAILED_AT.remove(a.fp); }
             return true;
         } catch (Stremio.Failure f) {
-            synchronized (FAILED_AT) { FAILED_AT.put(a.fp, now); }
+            synchronized (FAILED_AT) { FAILED_AT.put(a.fp, up); }
             return false;
         }
     }
@@ -829,7 +848,7 @@ final class Addons {
                 h.key = homeKey(a.fp, cat.type, cat.id);
                 if (!seen.add(h.key)) continue;
                 h.catalog = cat;
-                h.addonName = a.name;
+                h.addonName = a.nuvio ? "Nuvio" : a.name;
                 h.base = a.url;
                 h.name = listName(cat);
                 out.add(h);
@@ -975,8 +994,8 @@ final class Addons {
     }
 
     /** Whether Home looks at its lists again; both on the clock that never jumps. Pure. */
-    static boolean shelfDue(long askedAt, long now) {
-        return now - askedAt >= SHELF_CHECK_MS;
+    static boolean shelfDue(long askedAt, long now, boolean missing) {
+        return now - askedAt >= (missing ? FIRST_RETRY_MS : SHELF_CHECK_MS);
     }
 
     /** Home's lists asked for at the same time. */
@@ -1260,7 +1279,7 @@ final class Addons {
                 String v = g.optString(x, "");
                 if (v.isEmpty()) continue;
                 if (sb.length() > 0) sb.append(", ");
-                sb.append(v);
+                sb.append(Streaming.genreWord(v));
             }
             if (sb.length() > 0) it.genre = sb.toString();
         }

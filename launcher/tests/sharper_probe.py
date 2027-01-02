@@ -20,10 +20,12 @@ def block(text, start):
 PROBE = """package com.vesper.home;
 import java.io.*; import java.net.*; import java.nio.file.*; import java.util.*;
 public class Probe {
-    static class Context { InputStream open(Uri u) { throw new AssertionError("not from here"); } Context getContentResolver() { return this; } InputStream openInputStream(Uri u) { return open(u); } }
+    static final java.util.Set<String> GONE = new java.util.HashSet<>();
+    static class Context { InputStream open(Uri u) { throw new AssertionError("not from here"); } Context getContentResolver() { return this; } File getCacheDir() { return dir.getParentFile(); } InputStream openInputStream(Uri u) { return open(u); } }
     static class Uri { static Uri parse(String s) { return new Uri(); } }
+//DISK
     static final Set<String> activeParts = new HashSet<>(); static File dir; static int published;
-    static void trimSoon(Context c) {} static void publish(File tmp, File out) throws IOException { published++; Files.move(tmp.toPath(), out.toPath(), StandardCopyOption.REPLACE_EXISTING); }
+    static void trimSoon(Context c) {} static int noRoom, tidied; static final Object DISK_LOCK = new Object(); static void used(Context c) { tidied++; if (noRoom < 9) noRoom = 0; } static void publish(File tmp, File out) throws IOException { published++; Files.move(tmp.toPath(), out.toPath(), StandardCopyOption.REPLACE_EXISTING); }
     static File file(Context c, String uri) { return new File(dir, Integer.toHexString(uri.hashCode())); }
 //HERE
     static final Map<String, Object> net = new HashMap<>(); static final List<String> asked = new ArrayList<>();
@@ -33,7 +35,7 @@ public class Probe {
         public void connect() {} public void disconnect() {} public boolean usingProxy() { return false; }
         public int getResponseCode() throws IOException { if (answer == null) throw new IOException("no internet"); return answer instanceof Integer ? (Integer) answer : ((String) answer).startsWith("to ") ? 302 : 200; }
         public String getHeaderField(String n) { return answer instanceof String && ((String) answer).startsWith("to ") ? ((String) answer).substring(3) : null; }
-        public InputStream getInputStream() throws IOException { if (getResponseCode() != 200) throw new IOException("no"); return new ByteArrayInputStream(((String) answer).getBytes()); }
+        public InputStream getInputStream() throws IOException { if (noRoom > 0) throw new IOException("write failed: ENOSPC (No space left on device)"); if (getResponseCode() != 200) throw new IOException("no"); return new ByteArrayInputStream(((String) answer).getBytes()); }
     }
     static int checks; static void is(Object want, Object got, String what) { checks++; if (!Objects.equals(String.valueOf(want), String.valueOf(got))) throw new AssertionError(what + ": wanted " + want + ", got " + got); }
     static String at(String size, String f) { return "https://image.tmdb.org/t/p/" + size + "/" + f; }
@@ -43,7 +45,7 @@ public class Probe {
     static int left() { return dir.listFiles((d, n) -> n.endsWith(".part")).length; }
 
     public static void main(String[] a) throws Exception {
-        dir = new File(a[0]); URL.setURLStreamHandlerFactory(p -> new URLStreamHandler() { protected URLConnection openConnection(URL u) { return new Con(u); } });
+        dir = new File(a[0], "img"); dir.mkdir(); URL.setURLStreamHandlerFactory(p -> new URLStreamHandler() { protected URLConnection openConnection(URL u) { return new Con(u); } });
         String full = Sizes.FULL;
         net.put(at(full, "a.jpg"), "full"); net.put(at("original", "a.jpg"), "whole");
         is("full", get(at(full, "a.jpg")), "it's there"); is("[" + full + "/a.jpg]", asked, "asked for once");
@@ -63,6 +65,14 @@ public class Probe {
         net.put(at("w1280", "n.png"), 404); net.put(at("w500", "n.png"), "name"); is("name", get(at("w1280", "n.png")), "a name as it was before"); get(at("w1280", "m.png")); is("[w500/m.png]", asked, "and the next one too");
         net.put(at("w780", "x.jpg"), 404); is("no: HTTP 404", get(at("w780", "x.jpg")), "other sizes: as before"); is(1, asked.size(), "asked once");
         net.put("https://example.org/p/x.jpg", "to https://image.tmdb.org/t/p/w300/x.jpg"); net.put(at("w300", "x.jpg"), "moved"); is("moved", get("https://example.org/p/x.jpg"), "sent on to another address, as before");
+        // the TV is full: room is made, and this picture comes all the same
+        noRoom = 1; is("whole", get(at(full, "a.jpg")), "once there's room"); is(1, tidied, "made at once"); is(2, asked.size(), "asked for once more");
+        noRoom = 9; is("no: write failed: ENOSPC (No space left on device)", get(at(full, "a.jpg")), "still full: not for ever"); is(2, asked.size(), "twice"); noRoom = 0;
+        // hardly any pictures here: some of them go all the same, the oldest
+        for (File f : dir.listFiles()) f.delete();
+        for (int i = 0; i < 8; i++) { File f = file(c, "old" + i); Files.write(f.toPath(), new byte[1000]); f.setLastModified(System.currentTimeMillis() - (20 - i) * 60_000L); }
+        noRoom = 1; get(at(full, "a.jpg")); String kept = ""; for (int i = 0; i < 8; i++) if (file(c, "old" + i).exists()) kept += i; is("4567", kept, "half of them made room"); tidy(c, false); is(5, dir.listFiles().length, "without that nothing goes");
+        tidied = 0; get(at(full, "nowhere.jpg")); is(0, tidied, "without internet nothing is thrown away");
         is(0, left(), "no half files left behind"); is(0, activeParts.size(), "and none believed to be on its way");
         // can't be had now: another size that's on this TV
         for (File f : dir.listFiles()) f.delete();
@@ -74,7 +84,7 @@ public class Probe {
     }
 //FETCH
 }
-""".replace("//HERE", block(img, "    private static String here(Context c,") + block(img, "    private static boolean needsDownload(Context c,")).replace("//FETCH", block(img, "    private static void fetch(Context c, String uri, File out)"))
+""".replace("//HERE", block(img, "    private static String here(Context c,") + block(img, "    private static boolean needsDownload(Context c,")).replace("//DISK", block(img, "    static final class Disk {")).replace("//FETCH", "".join(block(img, "    " + m) for m in ("private static void fetch(Context c, String uri, File out)", "private static File part(", "private static void fetchOnce(", "private static void tidy(")))
 
 java = Path(os.environ["JAVA_HOME"]) / "bin" if os.environ.get("JAVA_HOME") else Path("")
 with tempfile.TemporaryDirectory() as tmp:

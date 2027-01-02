@@ -10,11 +10,11 @@ final class Tour {
     private Tour() {}
 
     /**
-     * The steps of 1.10.1: another picture for a film, the posters behind a folder, and Rest. Whoever comes from the guide to
-     * connecting ({@link Setup#NEWS}), which opens first on a TV with a film app, gets the same.
+     * The steps of 1.10.2: a film's page, Evening mode and the screensaver. Whoever comes from the guide to connecting
+     * ({@link Setup#NEWS}), which opens first on a TV with a film app, gets the same.
      */
-    static final int PICTURE = 0, FOLDERS = 1, REST = 2;
-    static final int[] STEPS = {PICTURE, FOLDERS, REST};
+    static final int PAGE = 0, EVENING = 1, SAVER = 2;
+    static final int[] STEPS = {PAGE, EVENING, SAVER};
 
     /** The longest a step's title and its line may be, in any language, so the card fits a TV at every size. */
     static final int MAX_TITLE = 32, MAX_TEXT = 140;
@@ -25,17 +25,17 @@ final class Tour {
     /** A step's title: the thing's own name, as it's on screen. */
     static int title(int step) {
         switch (step) {
-            case PICTURE: return R.string.op_another;
-            case FOLDERS: return R.string.ps_col_title;
-            default: return R.string.set_layout_ambient_rest;
+            case PAGE: return R.string.wn_page;
+            case EVENING: return R.string.set_layout_evening;
+            default: return R.string.screensaver_title;
         }
     }
 
     static int line(int step) {
         switch (step) {
-            case PICTURE: return R.string.wn_picture;
-            case FOLDERS: return R.string.wn_folders;
-            default: return R.string.wn_rest;
+            case PAGE: return R.string.wn_page_line;
+            case EVENING: return R.string.wn_evening;
+            default: return R.string.wn_saver;
         }
     }
 

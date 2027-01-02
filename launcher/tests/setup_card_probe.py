@@ -34,6 +34,7 @@ parts = "\n".join(block(s) for s in (
     "    private void restoreSpotlightIfNeeded() {", "    private void leaveWallpapers() {", "    private void dropOwnTitles() {", "    private void applyTrending(", "    private void syncTrendHero() {", "    private void dropGoneTitle() {", "    private void greetWithoutPicture() {", "    private boolean gone(Nuvio.Item title) {", "    private void forgetArt() {", "    private void dropWall() {", "    Nuvio.Item titleOf(Object key) {", "    private boolean liveHeroUp() {", "    static boolean liveHero(", "    private static boolean isTrendKey(Object key)",
     "    private View startingPoint() {", "    private void focusDefault() {", "    private boolean takeFocus("))
 parts += "\n    private boolean setupCard, offCard, offCounted;\n" + [l for l in home.split("\n") if "String OFF_CARD = " in l][0] + "\n"
+parts += "".join(l + "\n" for l in home.split("\n") if "static boolean saysMore(" in l)
 resume = home[home.index("        offCounted = false;\n        checkSetupCard();"):]; resume = resume[:resume.index("        updateAtmospherePause();")]
 gate = block("        if (offCard) {\n            setHero(OFF_CARD, ")
 side = block("            if (offCard && !setupCard && (code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_LEFT)) {")
@@ -41,8 +42,8 @@ click = home[home.index("        btn.setOnClickListener(v -> {\n            if (
 click = click[:click.index("        });") + 11]
 focus = home[home.index("        btn.setOnFocusChangeListener((v, has) -> {\n            styleSpotBtn(has);"):]
 focus = focus[:focus.index("        });") + 11]
-row = [l for l in home.split("\n") if 'spotRow.setVisibility(isTrend || ("greet".equals(key)' in l]
-assert len(row) == 1
+row = home[home.index('                spotRow.setVisibility(isTrend || ("greet".equals(key)'):]
+row = "        boolean bare = minimal && !saysMore(key);\n" + row[:row.index(";") + 1]
 restore = home[home.index("        if (wall == null || wall.hasImage()) return;\n        if (wallpaperMode()) {"):]
 restore = restore[:restore.index("        } else if (lastArt != null) {")] + "        } else film++;\n"
 
@@ -74,9 +75,9 @@ public class HomeActivity {
     static class Tr { static String s(String t, Object... a) { return t; } static String datePattern(Locale l, String a, String b) { return a; } }
     static class TextUtils { static boolean isEmpty(CharSequence s) { return s == null || s.length() == 0; } }
     static class DateFormat { static CharSequence format(String p, Date d) { return "Saturday"; } }
-    static class KeyEvent { static final int ACTION_DOWN = 0, KEYCODE_DPAD_RIGHT = 22, KEYCODE_DPAD_LEFT = 21; } static class HomeButtonService { static int left; static boolean off; static void saysOff(Object c, int n) { left = n; } static void saidOff(Object c) { left--; } static boolean sayOff(Object c) { return left > 0 && off; } } static class U { static final String P_NAME = "name"; static final Q MAIN = new Q(main), ART = new Q(art); static final int GONE = 8; static void gone(View v, boolean g) { if (v != null) v.vis = g ? 8 : 0; } static boolean lowRam(Object c) { return false; } }
+    static class KeyEvent { static final int ACTION_DOWN = 0, KEYCODE_DPAD_RIGHT = 22, KEYCODE_DPAD_LEFT = 21; } final Runnable helperCheck = () -> {}; static class HomeButtonService { static final long START_MS = 60000; static int left; static boolean off; static void saysOff(Object c, int n) { left = n; } static void saidOff(Object c) { left--; } static boolean sayOff(Object c) { return left > 0 && off; } } static class U { static final String P_NAME = "name"; static final Q MAIN = new Q(main), ART = new Q(art); static final int GONE = 8, WRAP = -2; static void gone(View v, boolean g) { if (v != null) v.vis = g ? 8 : 0; } static boolean lowRam(Object c) { return false; } }
     static final List<Runnable> main = new ArrayList<>(), art = new ArrayList<>();
-    static class Q { final List<Runnable> l; Q(List<Runnable> l) { this.l = l; } void post(Runnable r) { l.add(r); } void execute(Runnable r) { l.add(r); } void removeCallbacks(Runnable r) { l.remove(r); } }
+    static class Q { final List<Runnable> l; Q(List<Runnable> l) { this.l = l; } void post(Runnable r) { l.add(r); } void execute(Runnable r) { l.add(r); } void removeCallbacks(Runnable r) { l.remove(r); } void postDelayed(Runnable r, long ms) {} }
     static class Prefs { final Map<String, Object> m = new HashMap<>(); String getString(String k, String d) { return (String) m.getOrDefault(k, d); } boolean getBoolean(String k, boolean d) { return (Boolean) m.getOrDefault(k, d); } }
     static class SettingsActivity { static final String P_HIDE_SETUP = "setup_hidden", EXTRA_PAGE = "page", PAGE_HOME_BUTTON = "home button"; }
     /** As Setup.java, which setup_probe has as it is; {@code wrong}: TMDB said no to the key. */
@@ -84,11 +85,14 @@ public class HomeActivity {
     static class SetupActivity { static Intent intent(HomeActivity h, int part) { return new Intent(h, null).putExtra("setup " + part, true); } }
     static class Intent { Intent(Object c, Class<?> k) {} String x; Intent putExtra(String k, boolean v) { x = k; return this; } Intent putExtra(String k, String v) { x = k + " " + v; return this; } }
     static View focused; interface F { void on(View v, boolean has); } interface C { void on(View v); } interface An { }
-    static class View { static final int VISIBLE = 0, GONE = 8, NO_ID = -1; int id = ++ids, vis; F f; C c; String says; String name; View(String n) { name = n; } int getId() { return id; } boolean hasFocus() { return focused == this; } int getVisibility() { return vis; } void setVisibility(int v) { vis = v; } void setContentDescription(String s) { says = s; } void setText(String t) { says = t; }
+    static class View { static final int VISIBLE = 0, INVISIBLE = 4, GONE = 8, NO_ID = -1; int id = ++ids, vis; F f; C c; String says; String name; View(String n) { name = n; } int getId() { return id; } boolean hasFocus() { return focused == this; } int getVisibility() { return vis; } void setVisibility(int v) { vis = v; } void setContentDescription(String s) { says = s; } void setText(String t) { says = t; }
         boolean requestFocus() { if (focused == this) return true; View was = focused; focused = this; if (was != null && was.f != null) was.f.on(was, false); if (f != null) f.on(this, true); return true; } void post(Runnable r) { main.add(r); } void setOnClickListener(C c) { this.c = c; } void setOnFocusChangeListener(F f) { this.f = f; }
+        final ViewGroup.LayoutParams lp = new ViewGroup.LayoutParams(); int left, right; ViewGroup.LayoutParams getLayoutParams() { return lp; } void setPadding(int l, int t, int r, int b) { left = l; right = r; } void requestLayout() {}
         View getParent() { return null; } boolean isAttachedToWindow() { return true; } Anim animate() { return new Anim(); } Object getBackground() { return null; } void setBackground(Object o) {} }
+    static class LinearLayout extends View { int grav; LinearLayout(String n) { super(n); } void setGravity(int g) { grav = g; } }
+    static class V { static int dp(float v) { return Math.round(v * 2); } } static class Gravity { static final int CENTER = 17, CENTER_VERTICAL = 16; }
     static class Anim { Anim scaleX(float f) { return this; } Anim scaleY(float f) { return this; } Anim setDuration(long l) { return this; } Anim setInterpolator(Object o) { return this; } void start() {} } static class DecelerateInterpolator {}
-    static int ids = 100; int inputVersion; static class ViewGroup extends View { ViewGroup() { super("group"); } } static class HorizontalScrollView extends View { HorizontalScrollView() { super("scroll"); } void smoothScrollTo(int x, int y) {} } static class Row extends View { List<View> kids = new ArrayList<>(); Row(String n, View... v) { super(n); kids.addAll(Arrays.asList(v)); } View getChildAt(int i) { return i < kids.size() ? kids.get(i) : null; } int getChildCount() { return kids.size(); } }
+    static int ids = 100; int inputVersion; static class ViewGroup extends View { static class LayoutParams { int width, height; } ViewGroup() { super("group"); } } static class AnchoredRow extends View { AnchoredRow() { super("scroll"); } void glideTo(int x) {} } static class Row extends View { List<View> kids = new ArrayList<>(); Row(String n, View... v) { super(n); kids.addAll(Arrays.asList(v)); } View getChildAt(int i) { return i < kids.size() ? kids.get(i) : null; } int getChildCount() { return kids.size(); } }
     static class Bitmap {} static class IntroSky { static class Sky { static int drawn; static boolean full; static Bitmap picture(Object c, int w, int h, boolean low) { if (full) throw new OutOfMemoryError(); drawn++; return new Bitmap(); } } } static class Tone { static final Object NONE = "none"; }
     static class Wall { Bitmap up; boolean hasImage() { return up != null; } void release() { up = null; } }
     static class Nuvio { static class Item { String t; Object account; Item(String t) { this.t = t; } String key() { return "nuvio|" + t; } } static void open(Object c, Item i) {} }
@@ -97,8 +101,8 @@ public class HomeActivity {
     List<Nuvio.Item> cwItems = new ArrayList<>(); Nuvio.Item cardItem, wallTitle, lastArtTitle; String cardKey, lastArt; Nuvio.Item findTrendItem(Object k) { for (Nuvio.Item i : trend) if (trendKey(i).equals(k)) return i; return null; }
     void title(String t, boolean account) { cardItem = wallTitle = new Nuvio.Item(t); if (account) cardItem.account = "theirs"; cardKey = cardItem.key(); lastArt = "art"; lastArtTitle = cardItem; wall.up = new Bitmap(); accent = 5; setHero(cardKey, "", t, null, "", 0, null, "art"); }
     Prefs prefs = new Prefs(); List<Nuvio.Item> trend = new ArrayList<>(); int trendIdx; boolean trendOwn, firstKeyDone, navigated, cinemaDock = true, wallpapers, away, destroyed, wpActive, wpAsked, artComing; int wpToken, heroToken; HeroState lastHero;
-    Object heroKey, pendingHeroKey, displayedHeroKey; Nuvio.Item displayedTrendItem; Bitmap skyWallBitmap; Wall wall = new Wall(); View root = new View("root");
-    View spotBtn = new View("card"), spotBtnLabel = new View("label"), spotBtnInfo = new View("i"), spotBtnStar = new View("star"), spotDots = new View("dots"), spotRow = new View("row"), first = new View("app"), shelf = new View("shelf"); Row dockRow = new Row("dock", first), appsRow = new Row("apps"); int defaultFocusId = View.NO_ID;
+    Object heroKey, pendingHeroKey, displayedHeroKey; Nuvio.Item displayedTrendItem, pressed; Bitmap skyWallBitmap; Wall wall = new Wall(); View root = new View("root");
+    static boolean bareHome; boolean minimal = bareHome; static final int SPOT_H = 26; View spotBtn = new LinearLayout("card"), spotBtnLabel = new View("label"), spotBtnInfo = new View("i"), spotBtnStar = new View("star"), spotDots = new View("dots"), spotRow = new View("row"), first = new View("app"), shelf = new View("shelf"); Row dockRow = new Row("dock", first), appsRow = new Row("apps"); int defaultFocusId = View.NO_ID;
     String label, title, line, opened; int greeted; Integer accent = 7; float shade; Object live = "live picture"; { listen(); click(); }
     View findViewById(int i) { for (View v : new View[] {spotBtn, first, shelf}) if (v.id == i) return v; return null; } View firstShelfItem() { return shelf; }
     boolean wallpaperMode() { return wallpapers; } boolean picturesAway() { return away; } boolean isDestroyed() { return destroyed; } Context getApplicationContext() { return null; } static String greeting(int h) { return "Good evening"; }
@@ -121,6 +125,7 @@ public class HomeActivity {
     void card(String when) { same("Make it yours", title, when + ": the card"); same("Set up Vesper", spotBtnLabel.says, when + ": its button"); same("Set up Vesper", spotBtn.says, when + ": read out too"); check(spotRow.vis == 0 && spotBtnStar.vis == 0 && spotBtnInfo.vis == 8 && spotDots.vis == 8, when + ": the star, no dots"); check(spotReady(), when + ": Up from the dock goes there"); opened = null; spotBtn.c.on(spotBtn); same("setup 0", opened, when + ": OK opens the setup"); }
     void offCard(String when) { same("Home button / Switched off by the TV", label + " / " + title, when + ": it says so"); same("Turn it on again", spotBtnLabel.says, when + ": its button"); same("Turn it on again", spotBtn.says, when + ": read out too"); check(spotRow.vis == 0 && spotBtnStar.vis == 0 && spotBtnInfo.vis == 8 && spotDots.vis == 8 && spotReady(), when + ": the star, no dots, and reachable"); opened = null; spotBtn.c.on(spotBtn); same("page home button", opened, when + ": OK helps"); }
     void filmUp(String when) { same("Film", title, when); same("More info", spotBtnLabel.says, when + ": More info"); same("More about it", spotBtn.says, when + ": read out too"); check(spotRow.vis == 0 && spotBtnStar.vis == 8 && spotBtnInfo.vis == 0 && spotDots.vis == 0, when + ": its dots"); opened = null; spotBtn.c.on(spotBtn); same("details Film", opened, when + ": OK opens it"); }
+    void worded(String when) { check(spotBtnLabel.vis == 0 && spotBtn.lp.width == -2 && spotBtn.left == 22 && spotBtn.right == 26 && ((LinearLayout) spotBtn).grav == 16 && spotBtnInfo.lp.width == 22, when + ": its words, at their own width"); }
     void plain(String when) { same("Good evening", title, when + ": the greeting"); check(spotRow.vis == 8 && !spotReady(), when + ": no button to reach"); same("More info", spotBtnLabel.says, when + ": the button is More info again"); opened = null; spotBtn.c.on(spotBtn); same(null, opened, when + ": and opens nothing"); }
 
     public static void main(String[] a) {
@@ -201,11 +206,15 @@ public class HomeActivity {
         int drawn = IntroSky.Sky.drawn; h.wall.up = null; h.showSky(); rest(); same(drawn, IntroSky.Sky.drawn, "drawn once"); h = new HomeActivity(); h.showGreeting(); h.destroyed = true; rest(); check(h.wall.up == null, "Home is gone: nothing");
         // Classic, where a shelf comes first
         h = home("", false); h.cinemaDock = false; h.prefs.m.put("setup_hidden", true); h.checkSetupCard(); rest(); check(focused == h.shelf, "Classic: its first shelf");
+        // Minimalist mode (1.10.2): More info is a round button with only the i, a card keeps its words, and the row keeps its room under a film's logo
+        bareHome = true; h = home("", false); h.card("minimalist"); h.worded("minimalist, the card"); h.applyTrending(new ArrayList<>(Arrays.asList(new Nuvio.Item("Film")))); rest(); h.filmUp("minimalist: a film"); check(h.spotBtnLabel.vis == 8 && h.spotBtn.lp.width == 52 && h.spotBtn.left == 0 && h.spotBtn.right == 0 && ((LinearLayout) h.spotBtn).grav == 17 && h.spotBtnInfo.lp.width == 27 && h.spotBtnInfo.lp.height == 27, "round, with the i in the middle");
+        h.first.requestFocus(); h.setHero("svc:x", "", "A service", null, "", 0, null, null); rest(); check(h.spotRow.vis == 4, "in a row: out of sight, but its room stays"); h.setHero("svc:live", "", "Live TV", null, "", 0, null, null); rest(); check(h.spotRow.vis == 8, "Live TV keeps its lines, and needs the room"); h.showGreeting(); rest(); check(h.spotRow.vis == 8, "the greeting too");
+        h = home("k", false); h.setOffCard(true); h.showGreeting(); rest(); h.offCard("minimalist, the Home button's card"); h.worded("minimalist, that card"); bareHome = false; h = home("k", false); h.applyTrending(new ArrayList<>(Arrays.asList(new Nuvio.Item("Film")))); rest(); h.worded("as it was"); h.first.requestFocus(); h.setHero("svc:x", "", "A service", null, "", 0, null, null); rest(); check(h.spotRow.vis == 8, "without it: the row goes, as before");
         System.out.println("PASS The setup card: " + checks + " checks");
     }
 }
 '''
-code = CODE.replace("//PARTS", parts).replace("//CLICK", click).replace("//FOCUS", focus).replace("//ROW", row[0]).replace("//RESTORE", restore).replace("//GATE", gate).replace("//SIDE", side).replace("//RESUME", resume)
+code = CODE.replace("//PARTS", parts).replace("//CLICK", click).replace("//FOCUS", focus).replace("//ROW", row).replace("//RESTORE", restore).replace("//GATE", gate).replace("//SIDE", side).replace("//RESUME", resume)
 java = os.environ.get("JAVA_HOME")
 tool = lambda n: str(Path(java) / "bin" / n) if java else shutil.which(n) or "/opt/homebrew/opt/openjdk@17/bin/" + n
 with tempfile.TemporaryDirectory() as d:

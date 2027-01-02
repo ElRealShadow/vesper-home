@@ -25,7 +25,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -158,7 +157,7 @@ final class Collage {
 
     private static final String DIR = "collage";
     /** One wall at a time. */
-    private static final ExecutorService ONE = Executors.newSingleThreadExecutor(r -> {
+    private static final ExecutorService ONE = Lanes.of(1, r -> {
         Thread t = new Thread(() -> {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
             r.run();

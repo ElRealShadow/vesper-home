@@ -239,10 +239,11 @@ class Main { static List<Runnable> soon = new ArrayList<>(); static int posts; s
 /** Work off the main thread: at once, or when you say so. */
 class Off { static List<Runnable> held; void execute(Runnable r) { if (held == null) r.run(); else held.add(r); } static void go() { List<Runnable> all = held; held = null; for (Runnable r : all) r.run(); } }
 class U {
-    static final Off IO = new Off();
+    static final Off IO = new Off(), HERE = IO;
+    static void go(Off lane, Runnable job, Runnable lost) { lane.execute(job); }
     static final Main MAIN = new Main(); static final Object REG = null; static final int WRAP = -2, MATCH = -1;
     static final String P_SPOT_TYPE = "a", P_SPOT_MIN_RATING = "b", P_HERO_SECS = "c", P_SPOT_REFRESH = "d", P_SPOT_MIX_FY = "e", P_FY_ON = "f", P_GAMES = "games_today",
-            P_HERO_FILL = "g", P_OPENED = "op", P_LIVE_HOME = "h", P_ATMOSPHERE = "at", P_POSTER_LABELS = "pl", P_CINEMA_DOCK = "dock", P_DOCK_SHAPE = "ds", P_APPS_FIRST = "af", P_HDMI_BUTTON = "hd",
+            P_HERO_FILL = "g", P_OPENED = "op", P_LIVE_HOME = "h", P_ATMOSPHERE = "at", P_POSTER_LABELS = "pl", P_CINEMA_DOCK = "dock", P_DOCK_SHAPE = "ds", P_APPS_FIRST = "af", P_MINIMAL = "mm", P_HDMI_BUTTON = "hd",
             P_ONE_SHELF = "os", P_LIST_SHELVES = "ls", P_SERVICES = "sv", P_SEE_ALL_FIRST = "sa", P_TEMP_F = "tf", P_CLOCK_24H = "c24", P_CLOCK_DATE = "cd", P_AMBIENT_MIN = "am", P_AMBIENT_ART = "aa",
             P_AMBIENT_CLOCK = "ac", P_AMBIENT_COVER = "cover", P_AMBIENT_REST = "rest", P_REDUCED_MOTION = "rm", P_WHOLE_CARDS = "wc", P_INTRO = "in";
     static int s(float n) { return (int) n; } static int alpha(int c, float a) { return c; }
@@ -268,7 +269,7 @@ class Folders { static boolean any(Object c) { return true; } static class Shelf
 /** A backup put back. */
 class Backup { static int restores; static int restoreGeneration() { return restores; } }
 class HomeActivity { static int told; static void accountChanged() { told++; } static boolean hasHdmiInput(Object c) { return true; } }
-class Weather { static String locationValue(Object p) { return "Automatic"; } }
+class Weather { static boolean fahrenheit(String c) { return false; } static String locationValue(Object p) { return "Automatic"; } }
 class TextUtils { static String join(String s, List<String> l) { return String.join(s, l); } }
 class AvatarArt { static class AvatarView extends View { AvatarView(Object c) {} void bind(Object c, Profiles.Profile p) {} void setRing(boolean b) {} } }
 /** The people in Vesper; none until one is added, and then the TV's own is the first. */
@@ -457,9 +458,9 @@ public class PagesProbe extends Screen {
         if (backPage == null) focusRailCategory(page);
         if (backPage != null) focusRow(back);
     }
-    boolean dnsOn() { return false; } Object getContentResolver() { return null; } static String otherDns(String a, String b) { return null; }
+    boolean dnsOn() { return false; } Object getContentResolver() { return null; } static String otherDns(String a, String b) { return null; } String vespersDns(String host) { return ""; }
     void confirmRun(String a, String b, java.util.function.Supplier<String> c, On d, Runnable e) {}
-    boolean fullOff() { return false; } boolean fastAnim() { return false; } boolean googleHomeHere() { return false; } boolean installed(String p) { return true; } boolean enabled(String p) { return true; }
+    static final String NEXTDNS = "", DNS_BACK = "", POWER_BACK = "", ANIMATION_BACK = ""; boolean fullOff() { return false; } boolean fastAnim() { return false; } void ours(String w, boolean on) {} boolean googleHomeHere() { return false; } boolean installed(String p) { return true; } boolean enabled(String p) { return true; }
     static boolean withRecommendations(boolean g, boolean i) { return recs; }
     // over to the setup, and back
     /** Out of sight nothing has the highlight; in sight again, Android puts it on the first thing in Settings: Profiles, which opens its page. */
@@ -511,7 +512,7 @@ public class PagesProbe extends Screen {
         for (SettingsIndex.Def d : SettingsIndex.defs()) if (!seen.contains(d)) { direct.add(d.id); is(null, SettingsIndex.topicOf(d), d.id + " isn't on one"); }
         is("[device.home_screen, device.remote, device.bedtime, device.uninstall, backup.phone, sources.tmdb_key, backup.auto_update, backup.whats_new, backup.about, profiles.add, profiles.wake, device.system, rail.sleep]",
                 direct.toString(), "right on their category's page, or in the page list");
-        is(84, SettingsIndex.defs().size(), "none got lost"); is(71, seen.size(), "on the short pages");
+        is(85, SettingsIndex.defs().size(), "none got lost"); is(72, seen.size(), "on the short pages");
 
         // every short page with the remote: in with OK, out with Back, and Left to the page list
         PagesProbe p = new PagesProbe(); xgimi = true; prefs.m.put(U.P_AMBIENT_MIN, 5);
@@ -565,7 +566,7 @@ public class PagesProbe extends Screen {
         // Search goes to the setting itself, on its own page, and Back from there to its category
         for (SettingsIndex.Def d : SettingsIndex.defs()) {
             if ("rail".equals(d.cat) || "profiles".equals(d.cat) || "backup".equals(d.cat)) continue;
-            simkl.here = d == SettingsIndex.SIMKL; mdb.here = d == SettingsIndex.MDB; PagesProbe q = new PagesProbe(); q.photos = true; xgimi = d == SettingsIndex.POWER; prefs.m.put(U.P_AMBIENT_MIN, 5); prefs.m.put(U.P_CINEMA_DOCK, d != SettingsIndex.APPS_FIRST);
+            simkl.here = d == SettingsIndex.SIMKL; mdb.here = d == SettingsIndex.MDB; PagesProbe q = new PagesProbe(); q.photos = true; xgimi = d == SettingsIndex.POWER; prefs.m.put(U.P_AMBIENT_MIN, 5); prefs.m.put(U.P_CINEMA_DOCK, d != SettingsIndex.APPS_FIRST && d != SettingsIndex.MINIMAL);
             q.jumpTo(d); is(true, View.focused != null && of(d, View.focused), "Search lands on " + d.id + ", not on " + at()); is(null, q.said, "and there's nothing to explain: " + d.id);
             SettingsIndex.Topic t = SettingsIndex.topicOf(d); is(t == null ? null : t.id, q.topic, "on its page: " + d.id);
             if (t != null) { q.press(BACK); is(t.tag(), at(), "Back: its page's row"); q.press(LEFT, RIGHT); is(t.tag(), at(), "Right finds it too"); } else is(d.cat, q.page, "its category");
@@ -584,11 +585,11 @@ public class PagesProbe extends Screen {
         p.go("foryou"); is(true, p.on(SettingsIndex.FOR_YOU) && !p.on(SettingsIndex.MIX_FY), "For you picks stays"); SpotSource.own = false; p.refreshAll(); is(true, p.on(SettingsIndex.MIX_FY), "and back again");
 
         // the dock and the shelves, in both layouts
-        p.go("dock"); is(true, p.on(SettingsIndex.DOCK_SHAPE) && !p.on(SettingsIndex.APPS_FIRST) && p.on(SettingsIndex.HDMI), "the Cinema Dock"); p.row(SettingsIndex.DOCK).requestFocus(); is(0, p.rebuilt, "nothing to build again");
-        prefs.m.put(U.P_CINEMA_DOCK, false); p.refreshAll(); is(true, !p.on(SettingsIndex.DOCK_SHAPE) && p.on(SettingsIndex.APPS_FIRST), "Classic"); is(1, p.rebuilt, "Large goes with the dock: Settings looks at its size"); is(SettingsIndex.DOCK.title(), at(), "the highlight stays on the switch");
+        p.go("dock"); is(true, p.on(SettingsIndex.DOCK_SHAPE) && !p.on(SettingsIndex.APPS_FIRST) && !p.on(SettingsIndex.MINIMAL) && p.on(SettingsIndex.HDMI), "the Cinema Dock"); p.row(SettingsIndex.DOCK).requestFocus(); is(0, p.rebuilt, "nothing to build again");
+        prefs.m.put(U.P_CINEMA_DOCK, false); p.refreshAll(); is(true, !p.on(SettingsIndex.DOCK_SHAPE) && p.on(SettingsIndex.APPS_FIRST) && p.on(SettingsIndex.MINIMAL), "Classic"); is(1, p.rebuilt, "Large goes with the dock: Settings looks at its size"); is(SettingsIndex.DOCK.title(), at(), "the highlight stays on the switch");
         p.go("shelves"); is(true, !p.on(SettingsIndex.ONE_SHELF) && !p.on(SettingsIndex.LIST_SHELVES) && p.on(SettingsIndex.SERVICES), "Classic's rows"); p.focusRow(null); is(SettingsIndex.SERVICES.title(), at(), "the first one there is");
         p.said = null; p.jumpTo(SettingsIndex.LIST_SHELVES); is(SettingsIndex.DOCK.title(), at(), "Search: One shelf at a time is hidden too, so to the dock"); is(SettingsIndex.ONE_SHELF.needs(), p.said, "and what to turn on");
-        prefs.m.clear(); p.go("shelves"); is(true, p.on(SettingsIndex.ONE_SHELF) && p.on(SettingsIndex.LIST_SHELVES), "the dock's"); prefs.m.put(U.P_ONE_SHELF, false); p.refreshAll(); is(false, p.on(SettingsIndex.LIST_SHELVES), "a shelf for each list: one at a time"); prefs.m.clear();
+        prefs.m.clear(); p.go("shelves"); is(true, p.on(SettingsIndex.ONE_SHELF) && p.on(SettingsIndex.LIST_SHELVES), "the dock's"); prefs.m.put(U.P_ONE_SHELF, false); p.refreshAll(); is(true, p.on(SettingsIndex.LIST_SHELVES), "a shelf for each list: with all of them at once too (after 1.10.1)"); prefs.m.put(U.P_CINEMA_DOCK, false); p.go("shelves"); is(false, p.on(SettingsIndex.LIST_SHELVES), "not in Classic"); prefs.m.clear();
 
         // the clock, Ambient and music
         p.go("clock"); is(true, p.on(SettingsIndex.TEMP_UNIT) && p.on(SettingsIndex.WEATHER_PLACE), "with the weather"); prefs.m.put("weather", false); p.refreshAll(); is(true, !p.on(SettingsIndex.TEMP_UNIT) && !p.on(SettingsIndex.WEATHER_PLACE) && p.on(SettingsIndex.CLOCK_24H), "without"); prefs.m.clear();

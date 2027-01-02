@@ -16,5 +16,12 @@ public class App extends Application {
         } catch (Throwable ignored) {
             // never the reason Vesper can't start
         }
+        try { // also while Home is away: a player on a USB drive comes or goes, and Auto picks again once you're back (1.10.2)
+            registerReceiver(new android.content.BroadcastReceiver() {
+                @Override public void onReceive(android.content.Context c, android.content.Intent i) { U.clearNuvioCache(); }
+            }, Apps.onDrive());
+        } catch (Throwable ignored) {
+            // then it's noticed the next time Vesper starts, as before
+        }
     }
 }

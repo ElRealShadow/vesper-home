@@ -397,9 +397,6 @@
     <!-- en: Turn on Cinema Dock layout first -->
     <string name="set_needs_layout_dock_on">Activez d\'abord la disposition Cinema Dock</string>
 
-    <!-- en: Turn on One shelf at a time first -->
-    <string name="set_needs_layout_one_shelf">Activez d\'abord Une rangée à la fois</string>
-
     <!-- en: Apps row first -->
     <string name="set_layout_apps_first">Applications en premier</string>
 
@@ -408,6 +405,15 @@
 
     <!-- en: order classic services rows -->
     <string name="set_layout_apps_first_words">ordre classique services rangées</string>
+
+    <!-- en: Minimalist mode -->
+    <string name="set_layout_minimal">Mode minimaliste</string>
+
+    <!-- en: In Classic layout: no names above the rows, and only the film\'s logo at the top -->
+    <string name="set_layout_minimal_help">En disposition Classique : pas de noms au-dessus des rangées, et seulement le logo du film en haut</string>
+
+    <!-- en: minimal minimalist clean simple calm quiet hide titles headings names rows logo spotlight artwork -->
+    <string name="set_layout_minimal_words">minimal minimaliste épuré calme simple masquer titres noms rangées logo</string>
 
     <!-- en: Turn off Cinema Dock layout first -->
     <string name="set_needs_layout_dock">Désactivez d\'abord la disposition Cinema Dock</string>
@@ -1204,6 +1210,12 @@
     <!-- en: Skip for now -->
     <string name="su_skip">Passer pour l\'instant</string>
 
+    <!-- en: Adding… -->
+    <string name="su_adding">Ajout en cours…</string>
+
+    <!-- en: Vesper keeps up to %d add-ons: untick one first -->
+    <string name="su_lists_full">Vesper garde %d extensions au maximum : décochez d\'abord une liste</string>
+
     <!-- en: Scan this with your phone -->
     <string name="su_scan">Scannez ceci avec votre téléphone</string>
 
@@ -1596,6 +1608,22 @@
     <!-- en: Better if Nuvio shows your Simkl or MDBList library -->
     <string name="su_one_note">Mieux si Nuvio affiche votre bibliothèque Simkl ou MDBList</string>
 
+    <!-- en: Your lists on Home? -->
+    <string name="su_lists">Vos listes sur l\'accueil ?</string>
+
+    <!-- en: They’re in your Nuvio already. They come beside your Watchlist. -->
+    <string name="su_lists_text">Elles sont déjà dans votre Nuvio. Elles s\'ajoutent à côté de Ma liste.</string>
+
+    <!-- en one: Add this one -->
+    <!-- en other: Add these %d -->
+    <plurals name="su_lists_add">
+        <item quantity="one">Ajouter celle-ci</item>
+        <item quantity="other">Ajouter ces %d listes</item>
+    </plurals>
+
+    <!-- en: Skip -->
+    <string name="su_lists_skip">Passer</string>
+
     <!-- en: Should Home open Vesper? -->
     <string name="su_home">Ouvrir Vesper avec Accueil ?</string>
 
@@ -1622,6 +1650,24 @@
 
     <!-- en: That’s it -->
     <string name="su_done">C\'est tout</string>
+
+    <!-- en: Now press Home on your remote -->
+    <string name="su_press">Appuyez maintenant sur Accueil sur votre télécommande</string>
+
+    <!-- en: That opened the TV’s own screen -->
+    <string name="su_missed">Cela a ouvert l\'écran de la TV</string>
+
+    <!-- en: The Home button isn’t Vesper’s yet -->
+    <string name="su_missed_yet">Le bouton Accueil n\'ouvre pas encore Vesper</string>
+
+    <!-- en: One switch is still off. -->
+    <string name="su_one_off">Il reste un interrupteur à activer.</string>
+
+    <!-- en: Show me the switch -->
+    <string name="su_show_switch">Voir l\'interrupteur</string>
+
+    <!-- en: This TV keeps the Home button for itself. You can open Vesper from your apps. -->
+    <string name="su_keeps">Cette TV garde le bouton Accueil pour elle. Vous pouvez ouvrir Vesper depuis vos applications.</string>
 
     <!-- en: From TMDB -->
     <string name="su_from_tmdb">Depuis TMDB</string>
@@ -2447,14 +2493,17 @@
     <!-- en: Uninstall Vesper safely? -->
     <string name="uninst_title">Désinstaller Vesper en toute sécurité ?</string>
 
-    <!-- en: Re-enables Google\'s home screen and removes Vesper\'s Home-button service first (so your TV always keeps a working launcher), then opens Android\'s uninstall dialog. -->
-    <string name="uninst_text">Réactive d\'abord l\'écran d\'accueil de Google et retire le service du bouton Accueil de Vesper (la TV garde ainsi toujours un écran d\'accueil qui marche), puis ouvre la fenêtre de désinstallation d\'Android.</string>
+    <!-- en: First puts Google\'s home screen back, and what Vesper changed on this TV back to normal. Then opens Android\'s uninstall dialog. Your TV always keeps a working home screen. -->
+    <string name="uninst_text">Remet d\'abord l\'écran d\'accueil de Google, et remet à la normale ce que Vesper a changé sur cette TV. Ouvre ensuite la fenêtre de désinstallation d\'Android. La TV garde toujours un écran d\'accueil qui marche.</string>
 
     <!-- en: Restore & uninstall -->
     <string name="uninst_yes">Restaurer et désinstaller</string>
 
     <!-- en: Restoring Google TV home… -->
     <string name="uninst_restoring">Restauration de l\'accueil Google TV…</string>
+
+    <!-- en: Couldn\'t be put back: %1$s -->
+    <string name="uninst_stays">N\'a pas pu être remis comme avant : %1$s</string>
 
     <!-- en: This TV has no Google home screen for Vesper to put back. Choose another home app in Android\'s settings first, then uninstall Vesper from its apps. -->
     <string name="restore_no_google">Cette TV n\'a pas d\'écran d\'accueil Google que Vesper puisse remettre. Choisissez d\'abord une autre application d\'accueil dans les paramètres d\'Android, puis désinstallez Vesper depuis ses applications.</string>
@@ -2563,6 +2612,9 @@
 
     <!-- en: In the next screen, find \"Vesper Home button\" and switch it on. Android shows a standard warning about full control — Vesper only acts on the Home key (and on buttons you give a job under Remote buttons) and never reads your screen. -->
     <string name="a11y_text">Dans l\'écran suivant, trouvez « Bouton Accueil de Vesper » et activez-le. Android affiche un avertissement standard sur le contrôle total — Vesper n\'agit que sur la touche Accueil (et sur les boutons auxquels vous donnez un rôle dans Boutons de la télécommande) et ne lit jamais votre écran.</string>
+
+    <!-- en: The TV stopped it, though it still says On. In the next screen, switch \"Vesper Home button\" off and on again. -->
+    <string name="a11y_again">La TV l\'a arrêté, même s\'il est encore indiqué comme activé. Sur l\'écran suivant, désactivez « Bouton Accueil de Vesper », puis réactivez-le.</string>
 
     <!-- en: Android blocks this switch for apps installed outside a store. Your phone unlocks it, without a computer: scan the code and follow the steps. -->
     <string name="a11y_restricted">Android bloque ce réglage pour les applications installées hors d\'un store. Votre téléphone le débloque, sans ordinateur : scannez le code et suivez les étapes.</string>
@@ -3265,6 +3317,9 @@
     <!-- en: Last opened -->
     <string name="hm_last_opened">Ouverte en dernier</string>
 
+    <!-- en: Hidden apps -->
+    <string name="hm_hidden_apps">Applications masquées</string>
+
     <!-- en: Recent apps -->
     <string name="hm_quick_recents">Applications récentes</string>
 
@@ -3703,8 +3758,11 @@
     <!-- en: No app on this TV can play YouTube trailers -->
     <string name="st_no_trailer_app">Aucune application de cette TV ne peut lire les bandes-annonces YouTube</string>
 
-    <!-- en: To play this, first install Nuvio, Stremio or VesperTV (1.0.77 or newer) -->
-    <string name="st_no_player">Pour lire ce titre, installez d\'abord Nuvio, Stremio ou VesperTV (1.0.77 ou plus récent)</string>
+    <!-- en: To play this, install a film app first, like Stremio (Play Store), Nuvio (nuvio.tv) or Jellyfin -->
+    <string name="st_no_player">Pour lire ce titre, installez d\'abord une application de films, comme Stremio (Play Store), Nuvio (nuvio.tv) ou Jellyfin</string>
+
+    <!-- en: To play this, install a film app first, like Stremio (stremio.com), Nuvio (nuvio.tv) or Jellyfin -->
+    <string name="st_no_player_fire">Pour lire ce titre, installez d\'abord une application de films, comme Stremio (stremio.com), Nuvio (nuvio.tv) ou Jellyfin</string>
 
     <!-- en: Vesper Home Setup -->
     <string name="ps_page_title">Configuration de Vesper Home</string>
@@ -4335,14 +4393,17 @@
     <!-- en: This setup link is from an earlier session. Open %s on your TV and scan the new QR code. -->
     <string name="ps_expired_text">Ce lien de configuration date d\'une session précédente. Ouvrez %s sur votre TV et scannez le nouveau code QR.</string>
 
-    <!-- en: What you type here appears in Search on your TV. Tap a film or series to open it there. -->
-    <string name="pt_sub">Ce que vous écrivez ici apparaît dans la recherche sur votre TV. Touchez un film ou une série pour l\'ouvrir là-bas.</string>
+    <!-- en: Type a name, or paste a link from IMDb or TMDB. Tap a film or series to open it on your TV. -->
+    <string name="pt_sub">Tapez un nom, ou collez un lien d\'IMDb ou de TMDB. Touchez un film ou une série pour l\'ouvrir sur votre TV.</string>
 
     <!-- en: %s is open on your TV -->
     <string name="pt_open">%s est ouvert sur votre TV</string>
 
     <!-- en: Can\'t reach your TV. Open Search there and scan the new code. -->
     <string name="pt_no_tv">Impossible de joindre la TV. Ouvrez-y la recherche et scannez le nouveau code.</string>
+
+    <!-- en: Couldn\'t find a film or series with that link. -->
+    <string name="pt_no_link">Aucun film ni série trouvé avec ce lien.</string>
 
     <!-- en: Search finds only apps until your TV has a free TMDB key. Add it there under %s. -->
     <string name="pt_no_key">La recherche ne trouve que des applications tant que votre TV n\'a pas de clé TMDB gratuite. Ajoutez-la dans %s.</string>
@@ -4590,6 +4651,9 @@
     <!-- en: Not saved: your Watchlist is full. It has room for %d titles. -->
     <string name="wl_full">Non enregistré : Ma liste est pleine. Elle contient %d titres au maximum.</string>
 
+    <!-- en: This TV’s storage is full, so that couldn’t be saved -->
+    <string name="tv_full">Le stockage de cette TV est plein : impossible d’enregistrer</string>
+
     <!-- en: Open -->
     <string name="ds_open">Ouvrir</string>
 
@@ -4613,6 +4677,12 @@
 
     <!-- en: More Like This -->
     <string name="ds_more_like_this">Titres similaires</string>
+
+    <!-- en: Cast and films like this -->
+    <string name="ds_down_films">Acteurs et films similaires</string>
+
+    <!-- en: Cast and series like this -->
+    <string name="ds_down_series">Acteurs et séries similaires</string>
 
     <!-- en: Known For -->
     <string name="ds_known_for">Célèbre pour</string>
@@ -4661,6 +4731,15 @@
 
     <!-- en: Directing (%d) -->
     <string name="ds_filter_directing">Réalisation (%d)</string>
+
+    <!-- en: Acting -->
+    <string name="ds_job_acting">Interprétation</string>
+
+    <!-- en: Directing -->
+    <string name="ds_job_directing">Réalisation</string>
+
+    <!-- en: Writing -->
+    <string name="ds_job_writing">Scénario</string>
 
     <!-- en: At home since %s -->
     <string name="dt_home_since">En VOD depuis le %s</string>
@@ -4953,17 +5032,23 @@
     <!-- en: Back closes -->
     <string name="wn_back_closes">Retour ferme</string>
 
-    <!-- en: Ambient -->
-    <string name="wn_ambient">Ambient</string>
+    <!-- en: A film’s page -->
+    <string name="wn_page">La page d\'un film</string>
 
-    <!-- en: Hold OK on a film and choose “Another picture”. Left and Right show the others, OK keeps one. It needs a TMDB key. -->
-    <string name="wn_picture">Maintenez OK sur un film et choisissez « Autre image ». Gauche et Droite montrent les autres, OK en garde une. Il faut une clé TMDB.</string>
+    <!-- en: It’s full screen now, over the film’s own picture. Down brings up the cast and films like this. -->
+    <string name="wn_page_line">Elle s\'ouvre maintenant en plein écran, sur l\'image du film. Bas affiche les acteurs et les films similaires.</string>
 
-    <!-- en: Folders with twelve films or more and no background of their own show their posters. The first time takes a few seconds. -->
-    <string name="wn_folders">Les dossiers d\'au moins douze films sans image de fond montrent maintenant leurs affiches. La première fois, cela prend quelques secondes.</string>
+    <!-- en: From sunset the picture slowly gets warmer and a little darker. The switch is in Settings › Look & feel. -->
+    <string name="wn_evening">Dès le coucher du soleil, l\'image devient peu à peu plus chaude et un peu plus sombre. Réglage dans Paramètres › Apparence.</string>
 
-    <!-- en: Ambient can go dark after an hour or at night. Only a small clock stays. Turn it on in Settings › Home & ambient. -->
-    <string name="wn_rest">Ambient peut passer au noir après une heure ou la nuit, avec juste une petite horloge. À activer dans Paramètres › Accueil et Ambient.</string>
+    <!-- en: It’s clearer, and over Home it goes on with the film that was up. Left and Right show another, any other button ends it. -->
+    <string name="wn_saver">Il est plus clair et, sur l\'accueil, il continue avec le film affiché. Gauche et Droite en montrent un autre, toute autre touche le ferme.</string>
+
+    <!-- en: Home -->
+    <string name="wn_home">Accueil</string>
+
+    <!-- en: Sunset -->
+    <string name="wn_sunset">Coucher du soleil</string>
 
     <!-- en: OK to open -->
     <string name="aa_ok_open">OK pour ouvrir</string>
@@ -5274,6 +5359,15 @@
 
     <!-- en: To turn off the TV, switch on Vesper Home button (Android 9+) or Network debugging -->
     <string name="sl_cant">Pour éteindre la TV, activez Bouton Accueil de Vesper (Android 9+) ou le débogage réseau</string>
+
+    <!-- en: TV off in a minute -->
+    <string name="sl_off_soon">TV éteinte dans une minute</string>
+
+    <!-- en: %1$d more -->
+    <string name="sl_more">%1$d de plus</string>
+
+    <!-- en: %1$d more minutes -->
+    <string name="sl_more_added">%1$d minutes de plus</string>
 
     <!-- en: Automatic -->
     <string name="wx_automatic">Automatique</string>

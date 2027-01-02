@@ -31,7 +31,60 @@ public final class MoreChecks {
         roomForIt();
         nameOfThePlayer();
         logoByImdbNumber();
+        threeTesters();
         System.out.println("PASS the rest of 1.10.1: " + checks + " checks");
+    }
+
+    // ------------------------------------------------------------------ three testers on two TVs (31 December)
+
+    private static void threeTesters() throws Exception {
+        String home = src("HomeActivity.java"), search = src("SearchSheet.java"), page = src("DetailsSheet.java"), wall = src("HeroWall.java");
+        // a film you only pass while you hold the arrow doesn't fill the screen
+        truth(HomeActivity.passing(true, 0) && HomeActivity.passing(true, 500) && HomeActivity.passing(true, 649), "the arrow is still down: it may be held, and Android's first repeat takes up to half a second");
+        truth(!HomeActivity.passing(true, 650), "but at the end of a row it does come, held or not");
+        truth(!HomeActivity.passing(false, 0), "let go: at once, as before");
+        String keys = cut(home, "@Override public boolean dispatchKeyEvent(KeyEvent e) {", "\n    }\n"), hero = cut(home, "    private void setHero(final Object key", "\n    }\n");
+        truth(ordered(keys, "if (e.getAction() == KeyEvent.ACTION_UP && isDpad(e.getKeyCode())) dpadDown = false;", "if (ambient) {", "if (chooser != null) {", "dpadDown = true;", "if (sheetOpen()) return super.dispatchKeyEvent(e);"), "its release is always heard, whatever else is up");
+        truth(cut(home, "@Override protected void onPause() {", "\n    }\n").contains("dpadDown = false;") && cut(home, "@Override public void onWindowFocusChanged(boolean has) {", "\n    }\n").contains("else okHeld = dpadDown = false;"), "and when another window gets it: not down any more");
+        truth(ordered(hero, "if (pendingHero != null) U.MAIN.removeCallbacks(pendingHero);", "if (!turn && passing(dpadDown, SystemClock.uptimeMillis() - since)) {", "U.MAIN.postDelayed(this, 40);", "return;", "setHeroNow(key,", "\"greet\".equals(key) ? 0 : 140);"), "it waits, and the next film takes its place; the Spotlight's own turn never waits");
+        // the logo at once, not the letters first
+        String now = cut(home, "    private void setHeroNow(", "\n    }\n"), logo = cut(home, "    private void loadHeroLogo(", "\n    }\n");
+        truth(ordered(now, "hero.setTranslationY(V.dpf(12));", "if (!instant) {", "logoAwaited = null;", "if (token != heroToken) return;", "else hero.animate().alpha(ambient ? 0f : 1f)", "if (TextUtils.isEmpty(effectiveLogo)) logoAwaited.run();", "if (logoAwaited == wait) wait.run(); }, LOGO_WAIT_MS);", "} else logoAwaited = null;", "loadHeroLogo(effectiveLogo);"), "without a logo right away, else with it, and never later than that");
+        truth(ordered(logo, "if (token != heroToken) return;", "heroTitle.setVisibility(logo ? View.GONE : View.VISIBLE);", "if (logoAwaited != null) logoAwaited.run();") && number(home, "LOGO_WAIT_MS = ") <= 250, "a black one or none: the letters, just as soon");
+        truth(ordered(cut(home, "    private void exitAmbient(boolean animate) {", "\n    }\n"), "ambient = ambientUp = false;", "if (shownToken == heroToken) {", "hero.animate().cancel();", "hero.setTranslationY(0);", "hero.setAlpha(1f);"), "awake again while they still went for Ambient: they stay; ones that aren't written yet come by themselves");
+        // Home is Home: the ring on its own starting point
+        String pressed = cut(home, "@Override protected void onNewIntent(Intent intent) {", "\n    }\n");
+        truth(ordered(pressed, "searchUnderDetails = false;", "searchSheet.gone();", "homeOverSearch = true;", "searchSheet.dismiss();", "lastDetailsFocus = startingPoint();", "lastDetailsRow = null;", "lastDetailsList = null;", "detailsSheet.dismiss();", "focusDefault();"), "also over Search and a film's page");
+        truth(home.contains("if (homeOverSearch) {") && count(home, "                fromSearch();\n") == 1 && ordered(cut(home, "    private void openDetails(Nuvio.Item item, boolean fromSearch) {", "\n    }\n"), "if (fromSearch) {", "fromSearch();", "detailsSheet.show(item, true);", "return;", "getCurrentFocus()"), "a film or a person from Search: never what Android gave the ring meanwhile");
+        truth(cut(home, "    private void fromSearch() {", "\n    }\n").contains("lastDetailsFocus = searchBtn != null ? searchBtn : spotBtn;"), "but Search's own button");
+        truth(count(home, "wall.show(") == 1 && home.contains("        wall.show(picture, fadeMs);\n        if (detailsSheet != null) detailsSheet.homeShows();"), "whatever Home shows, the page over it hears of it");
+        // Search
+        truth(ordered(cut(search, "        input.setOnKeyListener((v, code, ev) -> {", "\n        });\n"), "if (downToResults.onKey(v, code, ev)) return true;", "ev.getAction() != KeyEvent.ACTION_DOWN", "if (at != input.getSelectionStart()) return false;", "KEYCODE_DPAD_RIGHT && at == input.length()", "clearBtn.getVisibility() == View.VISIBLE ? clearBtn : closeBtn", "KEYCODE_DPAD_LEFT && at <= 0 && phoneBtn.requestFocus()"), "Right past the end of the text and Left before it leave the field");
+        truth(ordered(cut(search, "        final View.OnKeyListener barKeys = ", "\n        };\n"), "if (!typed(ch)) return false;", "if (before) input.setText(\"\");", "input.append("), "typing over last time's words: a new search");
+        truth(SearchSheet.added("salt", "saltb").equals("b") && SearchSheet.added("salt", "salt blue").equals(" blue") && SearchSheet.added("salt", "sal").equals("sal") && SearchSheet.added("salt", "xsalt").equals("xsalt") && SearchSheet.added("salt", "salt").equals("salt") && SearchSheet.added("", "s").equals("s"), "also in the field itself, whatever the keyboard does: letters behind them are new, a change in them isn't");
+        truth(ordered(cut(search, "@Override public void afterTextChanged(Editable s) {", "\n            }\n"), "own = before ? added(last, typed) : typed;", "before = false;", "if (made < 0 || made >= last.length()) s.delete(0, last.length());", "put(own);", "return;", "U.MAIN.postDelayed(runSearch, 420);") && count(search, "input.setText(") == 3 && count(search, "        put(") >= 5, "once, and never with words from your voice, your phone or an earlier search");
+        truth(cut(search, "    void show() {", "\n    }\n").contains("before = !last.isEmpty();") && !cut(search, "    void reopen() {", "\n    }\n").contains("before") && cut(search, "@Override public void afterTextChanged(Editable s) {", "\n            }\n").contains("before = false;"), "not once you've typed, nor back from a film");
+        truth(ordered(cut(search, "    void dismiss(boolean notifyDismiss) {", "\n    }\n"), "if (!notifyDismiss) {", "U.MAIN.postDelayed(under, Motion.reduced(act) ? 0 : FilmPage.OVER_MS * 3 / 4);", "return;", "Motion.close(") && cut(search, "    private void away() {", "\n").contains("if (!open && overlay.getParent() == host) host.removeView(overlay);") && cut(search, "    private void showOverlay() {", "\n    }\n").contains("U.MAIN.removeCallbacks(under);"), "the page comes over Search, and Home isn't seen in between");
+        truth(FilmPage.cover(0.5f) == 1f && FilmPage.OVER_MS * 3 / 4 > FilmPage.OVER_MS / 2, "it goes once the page covers it");
+        // a film's page
+        truth(ordered(cut(page, "    private LinearLayout whole(boolean row) {", "\n    }\n"), "hasOverlappingRendering() { return false; }") && page.contains("upper = whole(false);"), "while the words fade, the ring of the first button isn't cut off");
+        for (String row : new String[] {"eyeRow", "actionsRow", "lower", "personTop"}) truth(page.contains("        " + row + " = whole(true);"), "nor in " + row);
+        truth(page.contains("((LinearLayout.LayoutParams) simCol.getLayoutParams()).leftMargin = d.cast.isEmpty() ? 0 : V.dp(42);"), "without a cast the films start where the page does");
+        String node = cut(page, "    private void bindNode(NavNode node, boolean arrives) {", "\n    }\n");
+        truth(ordered(node, "boolean again = node.seen && pictured != node.over;", "if (!node.seen) node.over = pictured;", "node.seen = true;", "bindPerson(node);", "if (again) behindPerson(node.over);"), "back on an actor from a film of theirs: the picture that was behind them");
+        truth(ordered(cut(page, "    private void behindPerson(Nuvio.Item film) {", "\n    }\n"), "pictured = film;", "film(addresses(film), 0, loadToken);", "filmArt(was.current(), loadToken);", "noArt(loadToken);"), "the film's, else Home's, else none");
+        truth(count(cut(page, "    private void tinted(", "\n    }\n"), "accent()") >= 1 && cut(page, "    private void tinted(", "\n    }\n").contains("if (c.hasFocus()) ((TextView) c.getChildAt(1)).setTextColor(accent());"), "and a name with the ring in that picture's colour");
+        truth(ordered(cut(page, "    boolean handleBack() {", "\n    }\n"), "if (turning != null) turned();", "turnTo(history.pop());"), "Back while the words still go: that one is there first");
+        truth(ordered(cut(page, "    private void nameToo() {", "\n    }\n"), "if (pictureIn && factsIn && !nameIn)", "nameIn(token), FilmPage.NAME_WAIT_MS") && FilmPage.NAME_WAIT_MS <= 400 && count(page, "        nameToo();\n") == 2, "a slow logo holds up the words only a moment");
+        // the same picture loaded again: over the one that's up, not next to it
+        truth(ordered(cut(wall, "    void same(Bitmap b, int fadeMs) {", "\n    }\n"), "final ImageView was = driftView;", "final int its = way;", "- driftStart;", "show(b, fadeMs);", "along = was;", "way = its;", "starts(System.currentTimeMillis() - been);", "place(driftView, been,"), "it goes on where the drift has the other");
+        truth(cut(wall, "    private final Runnable driftTick = new Runnable() {", "\n    };\n").contains("if (along != null) place(along, elapsed, cycle(driftMs), getWidth(), getHeight());") && count(wall, "along = null;") == 3, "and they move together until the other is gone");
+    }
+
+    private static int number(String s, String before) {
+        int i = s.indexOf(before) + before.length(), j = i;
+        while (Character.isDigit(s.charAt(j))) j++;
+        return Integer.parseInt(s.substring(i, j));
     }
 
     // ------------------------------------------------------------------ a channel that stops by itself
@@ -126,7 +179,7 @@ public final class MoreChecks {
         truth(g.contains("paused = false;\n        listenNetwork(true);") && g.contains("paused = true; listenNetwork(false); }"), "from front to not in front");
         truth(!cut(g, "    static final class Again {", "\n    }\n").contains("Cur"), "no title or link in it");
         String fresh = cut(g, "    private void keepFresh() {", "\n    }\n");
-        truth(fresh.contains("60 * 60_000L") && fresh.contains("pressedAt < 60_000L") && fresh.contains("paused || glassMenu.isOpen() || dropOpen() || !find.isEmpty() || coverKind == COVER_ERROR"), "a guide left open is read again by the hour, never under your hands");
+        truth(fresh.contains("!loadDue(loadedAt, now, loadMissed ? misses + 1 : 0, all.isEmpty(), now - pressedAt) || busy()") && g.contains("private boolean busy() { return paused || glassMenu.isOpen() || dropOpen() || !find.isEmpty() || coverKind == COVER_ERROR"), "a guide left open is read again by the hour, never under your hands");
     }
 
     /** The TV's own sleep: Vesper only holds it off while something plays or is on its way. */
@@ -136,6 +189,12 @@ public final class MoreChecks {
         truth(lv.contains("mp.setScreenOnWhilePlaying(staysOn);") && lv.contains("private boolean staysOn = true;") && cut(src("HomeActivity.java"), "    private void ensureLiveVideo() {", "\n    }\n").contains("liveVideo.maySleep();") && !g.contains("maySleep"),
                 "the channel behind Live TV on Home lets the TV sleep, the guide's own doesn't");
         equal(2, count(g, "{ playingIs(c); break; }"), "the list comes in again, a country's or a favourite's: on with the link that's on");
+        truth(ordered(cut(g, "    private void play(Ch c, int idx) {", "\n    }\n"), "idx = Math.max(0, idx);", "tuneAddon(c)", "if (idx == 0 && !byItself) c.streams = tryOrder(c);", "playing = c; streamIdx = idx;"), "one that isn't in the list any more: the first of the new ones");
+        truth(cut(g, "    private void nextStream() {", "\n    }\n").contains("play(playing, streamIdx + 1);"), "and after it failed too (-1 + 1)");
+        GuideActivity.LinkMemory links = new GuideActivity.LinkMemory();
+        java.util.List<String> two = java.util.Arrays.asList("http://a/1", "http://a/2");
+        links.worked("us:1", "http://a/2"); links.worked("us:1", ""); links.failed("us:1", "", 5);
+        equal("[1, 0]", java.util.Arrays.toString(links.order("us:1", two, 10)), "a link that's gone leaves the one that worked where it was: first");
         truth(!cut(g, "    protected void onCreate(Bundle b) {", "\n    }\n").contains("FLAG_KEEP_SCREEN_ON"), "not from the moment the guide opens");
         String show = cut(g, "    private void showCover(int kind, String title, String sub) {", "\n    }\n");
         truth(show.contains("if (kind == COVER_ERROR) getWindow().clearFlags(awake); else getWindow().addFlags(awake);"), "\"not working\" lets the TV sleep");
@@ -334,10 +393,10 @@ public final class MoreChecks {
         truth(Backup.Policy.isTransientKey(U.P_FY_SHOWN) && java.util.Arrays.asList(Profiles.PERSONAL_STRINGS).contains(U.P_FY_SHOWN), "each person's own, and never in a backup");
         String h = src("HomeActivity.java"), saw = cut(h, "    private void sawIdeas() {", "\n    }\n");
         truth(saw.contains("startsWith(\"fy:\")") && saw.contains("getLocalVisibleRect(r)"), "only suggestions that are all on screen");
-        truth(saw.contains("if (!inWatchlistRow()) return;") && h.contains("if (has) U.MAIN.postDelayed(sawTask, 400);"), "while you're in the row, and where you rest");
+        truth(saw.contains("LinearLayout ideas = rowOf(SIDE_FY);") && saw.contains("if (ideas == null || !inWatchlistRow()) return;") && h.contains("if (has) U.MAIN.postDelayed(sawTask, 400);"), "while you're in the row, and where you rest");
         truth(cut(h, "    private void openDetails(Nuvio.Item item) {", "\n    }\n").contains("ForYou.opened(this, item);"), "opened: it wasn't passed by");
-        String load = cut(h, "    private void loadNuvio() {", "\n    }\n");
-        truth(ordered(load, "NuvioConnect.seen(", "if (quiet && same && from.equals(U.nuvioPkg(getApplicationContext()))) {", "seenIs(forProfile, seen);", "return;", "seenIs(forProfile, seen);", "applyNuvioResult(r, pick, sig);") && cut(h, "    private void seenIs(", "\n    }\n").contains("if (more) loadForYou();"), "a film you finish elsewhere goes from For you, also when Continue watching stays as it is");
+        String load = cut(h, "    private void loadNuvio() {", "private void applyNuvioResult(");
+        truth(ordered(load, "NuvioConnect.seen(", "if (quiet && same && shown == null && by.equals(goesBy(getApplicationContext()))) {", "seenIs(forProfile, seen);", "return;", "seenIs(forProfile, seen);", "applyNuvioResult(r, up, sig);") && cut(h, "    private void seenIs(", "\n    }\n").contains("if (more) loadForYou();"), "a film you finish elsewhere goes from For you, also when Continue watching stays as it is");
     }
 
     // ------------------------------------------------------------------ the song's rows under the clock
@@ -458,8 +517,38 @@ public final class MoreChecks {
     /** A title's logo on Home, also when its app only gave an IMDb number: the number found with that, never one found by name. */
     private static void logoByImdbNumber() throws Exception {
         String home = src("HomeActivity.java"), show = cut(home, "    private void showItem(Nuvio.Item it, String label) {", "\n    }\n");
-        truth(ordered(show, "if (TextUtils.isEmpty(logo) && it.tmdbPath() != null) {", "Streaming.tmdbLogo(getApplicationContext(), it);", "it.logo = l;", "if (k.equals(heroKey)) loadHeroLogo(l);"), "looked up for every title with a certain number");
-        truth(cut(home, "    private void askAboutText(final Nuvio.Item it) {", "\n    }\n").contains("|| TextUtils.isEmpty(it.logo) && it.tmdbPath() != null) return;"), "and not asked twice");
+        truth(ordered(show, "String logo = LogoFit.none(it.logo) ? null : it.logo;", "if (TextUtils.isEmpty(logo) && FilmPictures.known(it)) {", "Streaming.tmdbLogo(getApplicationContext(), it);", "it.logo = l;", "if (k.equals(heroKey)) loadHeroLogo(l);"), "looked up for every title with a certain number");
+        truth(cut(home, "    private void askAboutText(final Nuvio.Item it) {", "\n    }\n").contains("|| TextUtils.isEmpty(it.logo) && FilmPictures.known(it)) return;"), "and not asked twice");
+        // 1.10.2, GitHub #35: the lookup itself stopped at a title with only an IMDb number
+        String logo = cut(src("Streaming.java"), "    static String tmdbLogo(", "\n    }\n"), known = cut(src("FilmPictures.java"), "    static boolean known(Nuvio.Item it) {", "}");
+        truth(ordered(logo, "if (TextUtils.isEmpty(k)) return null;", "String title = certainPath(c, k, it);", "boolean sure = !TextUtils.isEmpty(title);", "if (!sure) title = it.tmdbPath();", "if (TextUtils.isEmpty(title)) return null;", "images(c, k, title);", "learnPictures(c, it, images, sure);"), "TMDB's number for it is looked up, never by name");
+        truth(known.contains("return it.tmdbPath() != null || number(it) != null;"), "one of the two numbers");
+        truth(cut(home, "    private void prefetchTrendLogo(int idx) {", "\n    }\n").contains("if (!FilmPictures.known(it) || trendLogos.containsKey(key)) return;"), "the next film of the Spotlight too");
+        String page = src("ServiceActivity.java");
+        truth(ordered(page, "if (LogoFit.none(nx.logo) && FilmPictures.known(nx)) LogoFit.ask(this, nx,", "private void logoIn(final int i, final Nuvio.Item it) {", "if (LogoFit.none(it.logo)) {", "otherLogo(i, it);", "private void otherLogo(final int i, final Nuvio.Item it) {", "if (FilmPictures.known(it)) LogoFit.ask(this, it, l -> {"), "and on a service's or a collection's page");
+        secondLogo(home, page, logo);
+    }
+
+    /** A logo that isn't there, or black on the dark, isn't the end of it: TMDB is asked for another one, three at most (1.10.2). Nor one whose site doesn't answer. */
+    private static void secondLogo(String home, String page, String tmdb) throws Exception {
+        String fit = src("LogoFit.java"), img = src("Img.java");
+        truth(ordered(cut(fit, "    static void name(Context c,", "\n    }\n"), "if (unfit(link)) { cb.done(null); return; }", "if (bm == null || GuideActivity.darkLogo(bm) && !coloured(bm)) {", "if (bm != null || Img.gone(url)) synchronized (unfit) { unfit.add(url); }", "cb.done(null);"), "black, or its site says it isn't there; without an answer it's asked for again");
+        truth(ordered(img, "if (Sizes.notThere(code) && instead != null) {", "if (Sizes.notThere(code)) synchronized (GONE)", "if (code != 200) throw"), "and only when no other size of it is there either");
+        truth(ordered(tmdb, "if (LogoFit.unfit(link)) {", "if (++bad >= LogoFit.TRIES) return null;", "continue;", "if (score > most) { most = score; best = link; }", "return best;"), "never one that was tried, and not for ever");
+        truth(ordered(cut(home, "    private void otherLogo(String bad) {", "\n    }\n"), "if (heroLogo.getDrawable() != null || picturesAway() || !LogoFit.other(bad) || it == null || !FilmPictures.known(it)) return;", "LogoFit.ask(this, it, l -> {", "if (l == null || key.equals(heroKey) && heroLogo.getDrawable() != null) return;", "storeTrendLogo(it, (String) key, l);", "else if (key.equals(heroKey)) loadHeroLogo(l);"), "Home");
+        truth(cut(home, "    private void loadHeroLogo(", "\n    }\n").contains("if (logoAwaited != null) logoAwaited.run();\n            if (bm == null) otherLogo(url);"), "its name in letters doesn't wait for it");
+        truth(cut(home, "    private void loadHeroLogo(", "\n    }\n").contains("if (LogoFit.other(url)) U.MAIN.postDelayed(() -> { if (token == heroToken && url.equals(heroLogoUrl)) otherLogo(url); }, LOGO_LATE_MS);") && home.contains("LOGO_LATE_MS = 2500;"), "a site that says nothing isn't waited for until it gives up");
+        truth(cut(fit, "    static boolean other(String link) {", "\n").contains("return unfit(link) || link != null && Sizes.size(link) == null;"), "TMDB's own without an answer isn't asked for again and again");
+        truth(ordered(cut(home, "    private void restoreTrendLogos() {", "\n    }\n"), "if (LogoFit.unfit(trendLogos.get(key))) trendLogos.remove(key);", "if (LogoFit.none(item.logo)) item.logo = trendLogos.get(key);", "else trendLogos.put(key, item.logo);"), "the list read again doesn't bring the bad one back");
+        truth(ordered(cut(page, "    private void logoIn(", "\n    }\n"), "loadLogo(it.logo, bm -> {", "if (shown != i) return;", "if (bm == null) {", "if (LogoFit.other(it.logo)) otherLogo(i, it);", "return;"), "a service's page");
+        truth(ordered(cut(page, "    private void otherLogo(", "\n    }\n"), "if (l == null) return;", "it.logo = l;", "if (shown == i) logoIn(i, it);"), "where the title is still up");
+        truth(ordered(cut(src("DetailsSheet.java"), "    private void loadLogo(", "\n    }\n"), "if (token != loadToken) return;", "if (bm == null && words.to == 0f && LogoFit.other(url) && it != null && FilmPictures.known(it)) {", "if (l != null) loadLogo(l, token);", "else nameIn(token);", "return;"), "a film's page, which doesn't wait for it longer than for any logo");
+        String amb = src("AmbientTitle.java");
+        truth(amb.contains("if (bm == null && g == gen && LogoFit.other(url)) askTmdb(it, g, done);") && !cut(amb, "    private void askTmdb(", "\n    }\n").contains("load(it.logo") && amb.contains("if (!LogoFit.none(it.logo)) {"), "Ambient");
+        truth(ordered(src("ForYou.java"), "asked < 6 &&", "String path = Streaming.certainPath(c, k, it);", "asked = path == null ? 6 : asked + 1;") && src("FilmPictures.java").contains("if (again || looking || number(it) == null || "), "For you and another picture also know a title by its IMDb number");
+        // the same words in your language, and the TV's own parts
+        truth(src("Addons.java").contains("sb.append(Streaming.genreWord(v));") && src("Nuvio.java").contains("nice.add(Streaming.genreWord(") && src("Streaming.java").contains("new CastMember(pid, nm, DetailsSheet.job(dept,"), "genres and jobs");
+        truth(src("HomeActivity.java").split("if \\(Apps\\.unusedPart\\(prefs, a\\)\\) continue;", -1).length == 3 && src("Apps.java").contains("for (App a : all) if (!unusedPart(p, a)) yours.add(a);"), "the recent apps, the last one, and a dock nobody changed");
     }
 
     /** Auto goes by the Nuvio app used last (stripped_tv_probe runs that): the names on screen follow when you're back. */

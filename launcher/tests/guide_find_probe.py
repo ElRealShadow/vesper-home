@@ -31,13 +31,13 @@ def block(text, start):
 
 
 parts = "\n".join(block(guide, s) for s in (
-    "static final class Ch {", "private void playingIs(", "private void setChannels(", "private void focusPending() {", "private boolean plWaits() {", "private void chose() {", "private boolean matchCat(", "private boolean matchSrc(",
+    "static final class Ch {", "private void playingIs(", "private void failStream() {", "private void setChannels(", "private void focusPending() {", "private boolean plWaits() {", "private void chose() {", "private boolean matchCat(", "private boolean matchSrc(",
     "private boolean matchLang(", "static String plain(String s) {", "private boolean matchFind(", "private void endFind() {", "private void leaveFind() {",
     "private boolean findAnywhere() {", "private int foundAnywhere() {", "private void applyGroup() {", "private void noChannels(", "private void showCover(", "private void updateChips() {",
     "private String typed() {", "private String savedSrcF() {", "private Ch current(", "private void openMenu(", "private void openDrop(", "private View findRow() {", "private void closeDrop() {",
     "private void loadFilters() {", "private void zap(", "private void startZapIn(", "private void dropZap() {", "private void loadAgain() {", "private int goTo(", "private void watch(", "private void openSources() {", "private void previewFocused() {", "private void landOnFound() {", "private void relisted(", "private void stopVideo() {", "protected void onStop() {", "protected void onRestart() {",
     "private static boolean isCountry(", "static Set<String> favCountries(", "private void loadFavs() {", "private boolean favsFrom(", "private void favsIn(", "private List<Ch> pool() {", "private int favCount() {", "private String tag(Ch c) {", "private String place(Ch c) {", "static void carryOver(",
-    "protected void onNewIntent(", "public boolean onKeyDown(", "public boolean onKeyUp(", "public boolean onKeyLongPress("))
+    "protected void onNewIntent(", "public boolean onKeyDown(", "public boolean onKeyUp(", "public boolean onKeyLongPress(")).replace("android.os.SystemClock.", "SystemClock.")
 ask = guide.index("    private void askFind() {")
 parts += "\n" + guide[ask:guide.index("\n    }\n", ask) + 6]
 zap = next(l for l in guide.split("\n") if l.startswith("    private final Runnable zapStart = "))
@@ -63,7 +63,7 @@ public class GuideActivity extends Act {
     static class Prog {}
     static class JSONArray { final List<String> l = new ArrayList<>(); JSONArray(String... u) { l.addAll(Arrays.asList(u)); } int length() { return l.size(); } }
     static String good; // the link that last showed a picture: tried first
-    static String urlAt(Ch c, int i) { return c.streams == null || i >= c.streams.length() ? "" : c.streams.l.get(i); }
+    static String urlAt(Ch c, int i) { return c.streams == null || i < 0 || i >= c.streams.length() ? "" : c.streams.l.get(i); }
     static JSONArray tryOrder(Ch c) { if (good == null || !c.streams.l.contains(good)) return c.streams; List<String> l = new ArrayList<>(c.streams.l); l.remove(good); l.add(0, good); return new JSONArray(l.toArray(new String[0])); }
     static class Playlist { static final String CC = "my", SRC = "my"; static boolean isCc(String c) { return CC.equals(c); } }
     final Set<String> plBusy = new HashSet<>(); final Map<String, List<Ch>> plParts = new HashMap<>(); boolean plChanged(String cc) { return false; }
@@ -141,7 +141,7 @@ public class GuideActivity extends Act {
     // what a channel that stops by itself does isn't played here (MoreChecks has its times): only that nothing of it is in the way
     static class WindowManager { static class LayoutParams { static final int FLAG_KEEP_SCREEN_ON = 128; } } static class Win { int flags; void addFlags(int f) { flags |= f; } void clearFlags(int f) { flags &= ~f; } } final Win win = new Win(); Win getWindow() { return win; }
     static class Again { static final long PLAYED_MS = 30_000, PULSE_MS = 5_000; void goesOn() {} boolean still(int ms, long now) { return false; } } final Again again = new Again(); static class SystemClock { static long elapsedRealtime() { return 0; } } boolean quiet; final Runnable playsTask = () -> {}, pulse = () -> {}; int fresh; void anew() { quiet = false; fresh++; }
-    static final long STALE_GUIDE_MS = 1; long loadedAt; int playToken, reloads; Runnable previewTask, audioCheck;
+    static final long STALE_GUIDE_MS = 1; long loadedAt; boolean loadMissed; int misses, playToken, reloads; Runnable previewTask, audioCheck;
     static class U { static class Main { void removeCallbacks(Runnable r) {} void postDelayed(Runnable r, long ms) {} void post(Runnable r) { main.add(r); Runnable b = between; between = null; if (b != null) b.run(); } } static Runnable between; static final Main MAIN = new Main(); static class Io { void execute(Runnable r) { io.add(r); } } static final Io IO = new Io(); }
     static final List<Runnable> main = new ArrayList<>(), io = new ArrayList<>();
     /** The other thread runs through; then its answers come in, {@code n} of them. */
@@ -163,7 +163,7 @@ public class GuideActivity extends Act {
     Map<String, String[]> countryOptions() { return new HashMap<>(); }
     String catName(String k) { return k; } String langName(String k) { return k; } String srcName(String k) { return k; }
     void updateCount() {} String told = ""; void updateInfo() { told = grid.sel() == null ? "" : grid.sel().key(); }
-    void openCountries() {} void showBanner() {} View menu = new View(); { menu.vis = View.GONE; } final List<Integer> icons = new ArrayList<>(); boolean menuOpen() { return menu.vis == View.VISIBLE; } void openInNuvio(Ch c) {} int nexts; void nextStream() { nexts++; } Object lp(int... a) { return null; }
+    void openCountries() {} void showBanner() {} View menu = new View(); { menu.vis = View.GONE; } final List<Integer> icons = new ArrayList<>(); boolean menuOpen() { return menu.vis == View.VISIBLE; } void openInNuvio(Ch c) {} int nexts; void nextStream() { nexts++; } static final class Links { String bad; void failed(String ch, String url, long at) { bad = url; } } final Links LINKS = new Links(); Object lp(int... a) { return null; }
     void soften(Ch c) { soft = c; } Ch soft;
     static class Icon { static final int PLAY = 1, CHECK = 2, STAR = 3, STAR_LINE = 4, LIST = 5, SWAP = 6, GLOBE = 7, OUT = 8; static class Mark extends android.graphics.drawable.Drawable { final int type; Mark(Object c, int type, int color, int size) { this.type = type; } } }
     /** The drawing before a text: * a star, v a tick. */
@@ -250,7 +250,12 @@ public class GuideActivity extends Act {
             GuideActivity h = tf1(); h.playing.streams = how == 4 ? null : new JSONArray("c", "a", "b"); h.streamIdx = how == 1 || how == 2 ? 2 : 0; good = how == 2 ? null : "c";
             List<Ch> again = list(); Ch now = null; for (Ch c : again) if (c.key().equals(h.playing.key())) now = c;
             now.streams = how == 1 ? new JSONArray("a", "x") : how == 3 ? null : new JSONArray("a", "b", "c"); h.setChannels("us", again);
-            check(h.playing == now, "the new copy"); same(new String[] {"0 c c,a,b", "0 a a,x", "1 b a,b,c", "0  -", "0 c c,a,b"}[how], h.streamIdx + " " + urlAt(h.playing, h.streamIdx) + " " + (now.streams == null ? "-" : String.join(",", now.streams.l)), "the link that's on, " + how);
+            check(h.playing == now, "the new copy"); same(new String[] {"0 c c,a,b", "-1  a,x", "1 b a,b,c", "0  -", "0 c c,a,b"}[how], h.streamIdx + " " + urlAt(h.playing, h.streamIdx) + " " + (now.streams == null ? "-" : String.join(",", now.streams.l)), "the link that's on, " + how);
+            if (how == 1) { // once more, and it still isn't there
+                again = list(); for (Ch c : again) if (c.key().equals(h.playing.key())) { now = c; c.streams = new JSONArray("a", "x"); }
+                h.setChannels("us", again); check(h.playing == now && h.streamIdx == -1, "the list comes in twice: still none of these");
+            }
+            h.LINKS.bad = null; int went = h.nexts; h.failStream(); same(new String[] {"c", "", "b", "", "c"}[how] + " 1", h.LINKS.bad + " " + (h.nexts - went), "it fails: only the link that was on gets the blame, " + how);
             good = null;
         }
         // the channel you're on isn't in your filters any more (Codex's first review of 1.9.3): the search stays within them
@@ -389,7 +394,7 @@ public class GuideActivity extends Act {
         g.open(g.chipCat); same("✓  fav | 5", g.row("fav").says(), "the number is what you see"); g.closeDrop(); g.open(g.chipSrc); same("all | 6", g.row("all").says(), "the source menu counts them too"); g.row("all").requestFocus(); g.ok(); same("us:3 us:5 de:1 de:2 de:3 in:4", g.keys(), "all sources: also the one that doesn't work"); same("us:5", g.grid.sel().key(), "on the same channel");
         same("3 DE Germany", g.tagged(0) + " " + g.tagged(2) + " " + g.placed(2, "Germany"), "its number, or its country"); g.countries.clear(); same("DE", g.place(g.rows.get(2)), "letters while the names aren't in"); check(g.chipLang.vis == View.GONE && g.chipSrc.vis == View.VISIBLE, "no language to pick here");
         // up and down through all of them, round
-        g.focusGrid(); g.playing = g.rows.get(1); g.mode = PLAYER; StringBuilder way = new StringBuilder(); for (int i = 0; i < 6; i++) { g.key(KeyEvent.KEYCODE_DPAD_DOWN); way.append(g.playing.key()).append(' '); } same("de:1 de:2 de:3 in:4 us:3 us:5 ", way.toString(), "Down over the picture"); g.key(KeyEvent.KEYCODE_CHANNEL_UP); same("us:3", g.playing.key(), "and up"); g.mode = GRID;
+        g.focusGrid(); g.playing = g.rows.get(1); g.mode = PLAYER; StringBuilder way = new StringBuilder(); for (int i = 0; i < 6; i++) { g.key(KeyEvent.KEYCODE_DPAD_DOWN); way.append(g.playing.key()).append(' '); } same("de:1 de:2 de:3 in:4 us:3 us:5 ", way.toString(), "Down over the picture"); g.key(KeyEvent.KEYCODE_CHANNEL_DOWN); same("us:3", g.playing.key(), "CH- is the one before (after 1.10.1: it was the other way round)"); g.key(KeyEvent.KEYCODE_CHANNEL_UP); same("us:5", g.playing.key(), "and CH+ the next, as Down"); g.key(KeyEvent.KEYCODE_DPAD_UP); same("us:3", g.playing.key(), "Up is back"); g.mode = GRID;
         // taken off again, also one from elsewhere
         Edit.kept = null; g.grid.focus(g.rows.get(2)); g.openMenu(g.grid.sel()); same("DE 1", ((TextView) g.menu.kids.get(0)).text, "hold OK on Germany's"); same("Remove", focused.kids.isEmpty() ? ((TextView) focused).text : "", "Remove"); same("[3, 1, 8, 5]", g.icons.toString(), "a star, a play button, the way out and a list before them"); check(!g.menuSays().contains("Language"), "no language to pick"); g.ok(); same("us:3 us:5 de:2 de:3 in:4", g.keys(), "gone from the list"); same("de:2 de:2", g.on2() + " " + g.told, "you're on the one that took its place, and the text above is about that one"); check(!Edit.kept.contains("de:1") && Edit.kept.contains("de:2") && Edit.kept.contains("my:1"), "and from what's saved, only that one");
         g.grid.focus(g.rows.get(4)); g.openMenu(g.grid.sel()); g.ok(); same("us:3 us:5 de:2 de:3 on de:3", g.keys() + " on " + g.on2(), "the last one: on the one before"); g.favs.add("in:4"); g.applyGroup();

@@ -1,5 +1,9 @@
 package com.vesper.home;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 /**
  * How bright a backdrop is where Home puts its text, and how much extra shade that text needs (1.6.0). The shade
  * Home always draws is enough for most art; only bright parts (a white sky behind the title, snow behind the clock)
@@ -157,6 +161,37 @@ final class Tone {
         return px;
     }
 
+    // ------------------------------------------------------------------ the shade in the film's own dark (v1.10.2)
+
+    /**
+     * The colour of a picture's darker part where the shade lies, on the left and along the bottom, a little calmer: {red, green,
+     * blue}, not yet as dark as the shade ({@link #asDark}). Without its very darkest, which is black in every film. Null without
+     * a picture.
+     */
+    static float[] ownDark(int[] argb, int w, int h) {
+        if (argb == null || w <= 0 || h <= 0 || argb.length < w * h) return null;
+        List<Integer> px = new ArrayList<>();
+        for (int i = 0; i < w * h; i++) if (i % w < w * 0.6f || i / w > h * 0.55f) px.add(argb[i]);
+        Collections.sort(px, (a, b) -> Float.compare(light(a), light(b)));
+        px = px.subList(px.size() / 10, Math.max(px.size() / 10 + 1, px.size() / 2));
+        float[] c = {1, 1, 1}; // so that black stays grey
+        for (int p : px) for (int k = 0; k < 3; k++) c[k] += (p >> 16 - 8 * k & 255) / (float) px.size();
+        float grey = 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2];
+        for (int k = 0; k < 3; k++) c[k] = grey + (c[k] - grey) * 0.78f;
+        return c;
+    }
+
+    private static float light(int p) { return 0.2126f * (p >> 16 & 255) + 0.7152f * (p >> 8 & 255) + 0.0722f * (p & 255); }
+
+    /** {@link #ownDark}, exactly as dark as the theme's own shade {@code bg}, so the words read as well; {@code bg} without one. */
+    static int asDark(float[] own, int bg) {
+        if (own == null) return bg;
+        float k = light(bg) / Math.max(1f, 0.2126f * own[0] + 0.7152f * own[1] + 0.0722f * own[2]);
+        int c = 0xFF;
+        for (float v : own) c = c << 8 | Math.round(Math.max(0f, Math.min(60f, v * k)));
+        return c;
+    }
+
     // ------------------------------------------------------------------ Ambient's text on a light picture (1.9.0)
 
     /*
@@ -171,7 +206,7 @@ final class Tone {
      * (3.5% to either side, 1.2% up or down since 1.9.2), for the text's shift each minute, and for Large.
      */
     static final float[] AMBIENT_LEFT = {0f, 0.76f, 0.56f, 1f}, AMBIENT_LOGO = {0f, 0.70f, 0.46f, 1f},
-            AMBIENT_TOP = {0f, 0f, 0.56f, 0.30f}, AMBIENT_RIGHT = {0.58f, 0.56f, 1f, 1f};
+            AMBIENT_TOP = {0f, 0f, 0.56f, 0.30f}, AMBIENT_RIGHT = {0.58f, 0.56f, 1f, 1f}, AMBIENT_CLOCK_LEFT = {0f, 0.56f, 0.42f, 1f};
     /** The song over Ambient's clock (1.9.0) is at most this much of the screen's width, so it stays in the clock's corner. */
     static final float AMBIENT_SONG_W = 0.30f;
     /** The fade at its strongest (a white corner): this much black in the corner itself. One number, to judge on a TV. */
@@ -184,10 +219,11 @@ final class Tone {
         return ramp(AMBIENT_FROM, AMBIENT_FULL, luma);
     }
 
-    /** The corners' needs, bottom-left, bottom-right and top-left, from the pixels of the sampled copy of the picture as shown. */
+    /** The corners' needs, bottom-left, bottom-right and top-left, and the bottom-left with the clock there ({@link Calm}), from the pixels of the sampled copy of the picture as shown. */
     static float[] ambient(int[] argb, int w, int h) {
         return new float[] {ambientNeed(Math.max(luma(argb, w, h, AMBIENT_LEFT), luma(argb, w, h, AMBIENT_LOGO))),
-                ambientNeed(luma(argb, w, h, AMBIENT_RIGHT)), ambientNeed(luma(argb, w, h, AMBIENT_TOP))};
+                ambientNeed(luma(argb, w, h, AMBIENT_RIGHT)), ambientNeed(luma(argb, w, h, AMBIENT_TOP)),
+                ambientNeed(luma(argb, w, h, AMBIENT_CLOCK_LEFT))};
     }
 
     /** The part of a {@code w} x {@code h} picture that a {@code sw} x {@code sh} screen shows (centre crop): left, top, right, bottom. */
@@ -227,29 +263,37 @@ final class Tone {
         return px;
     }
 
-    // ------------------------------------------------------------------ a film's page: its own picture (after 1.10)
+    // ------------------------------------------------------------------ a film's page: its words on the picture itself (v1.10.2)
 
-    /** How strongly the picture shows on the right of the page. */
-    static final float FILM_ART = 0.88f;
-    /** The shade is baked once, this small, and stretched over the page. */
-    static final int FILM_PX_W = 120, FILM_PX_H = 68, FILM_RGB = 0x0A0D14;
+    /** The page's shade at the left, {@code u} from 0 to 1 of the width: strong at the edge, gone right of the words. */
+    static float filmSide(float u) { return 0.88f * (1f - ramp(0f, 0.68f, u)); }
 
-    /**
-     * The shade over it, 0 to 1, at {@code u} (0 the page's left, 1 its right) and {@code v} (0 its top, 1 its bottom):
-     * dark behind the text on the left and behind the rows at the bottom, almost gone at the right.
-     */
-    static float filmShade(float u, float v) {
-        float side = 0.92f - 0.88f * ramp(0.42f, 0.95f, u), low = 0.94f * ramp(0.50f, 0.68f, v);
-        return 1f - (1f - side) * (1f - low);
+    /** A soft shadow where the words stand, low on the left: gone over the faces above them and beside them. */
+    static float filmWords(float u, float v) {
+        return 0.72f * (1f - ramp(0.28f, 1.02f, (float) Math.hypot((u - 0.17f) / 0.60f, (v - 0.79f) / 0.435f)));
     }
 
-    /** The baked shade, top row first. */
-    static int[] filmPixels(int w, int h) {
-        int[] px = new int[w * h];
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) px[y * w + x] = Math.round(255f * filmShade((x + 0.5f) / w, (y + 0.5f) / h)) << 24 | FILM_RGB;
+    /** The whole of it, with a little at the top and more at the bottom ({@code v} from 0 to 1 down the screen). */
+    static float filmShade(float u, float v) {
+        float side = filmSide(u), edge = Math.max(0.12f * (1f - ramp(0f, 0.22f, v)), 0.82f * ramp(0.62f, 1f, v));
+        return 1f - (1f - side) * (1f - edge) * (1f - filmWords(u, v));
+    }
+
+    /** What a light picture gets on top of that, as much as {@link #film} says: even behind all of the words, then softly nothing. */
+    static float filmMore(float u) { return 0.72f * (1f - ramp(0.42f, 0.80f, u)); }
+
+    /** Under the cast and the films like this, from the middle down; also behind a person, whose words are everywhere. */
+    static float filmLow(float v) { return 0.10f + 0.08f * ramp(0f, 0.34f, v) + 0.66f * ramp(0.34f, 0.58f, v) + 0.12f * ramp(0.58f, 1f, v); }
+
+    /** How much more shade the words on this picture need, 0 to 1: what the lightest part behind them asks for; at Large ({@code size} 1.17) they're wider. */
+    static float film(int[] argb, int w, int h, float size) {
+        float most = 0f, part = 0.52f * Math.max(1f, size) / 6;
+        for (int i = 0; i < 6; i++) { // where the words are with the cast up, and where they are without: each on its own, so the one never hides what's light in the other
+            float end = part * (i + 1);
+            most = Math.max(most, luma(argb, w, h, new float[] {part * i, 0.05f, end, 0.72f}) * (1f - filmSide(end)));
+            most = Math.max(most, luma(argb, w, h, new float[] {part * i, 0.44f, end, 0.90f}) * (1f - filmSide(end)) * (1f - filmWords(end, 0.56f)));
         }
-        return px;
+        return ramp(0.32f, 0.70f, most);
     }
 
     // ------------------------------------------------------------------ the TV guide: soft colours behind it (after 1.10)

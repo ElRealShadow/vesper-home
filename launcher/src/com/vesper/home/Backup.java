@@ -35,8 +35,8 @@ final class Backup {
     ));
 
     private static final Set<String> TRANSIENT_KEYS = new HashSet<>(Arrays.asList(
-            "upd_latest", "upd_apk_url", "upd_apk_sha", "upd_checked_at", Updater.K_OFFERED,
-            "wx_code", "wx_day", "wx_temp", "wx_at", "wx_lat", "wx_lon", "wx_name", Weather.P_CC,
+            "upd_latest", "upd_apk_url", "upd_apk_sha", "upd_checked_at", Updater.K_OFFERED, Updater.K_WISH,
+            "wx_code", "wx_day", "wx_temp", Weather.P_TEMP_AT, "wx_at", "wx_lat", "wx_lon", "wx_name", Weather.P_CC,
             "pl_count", "pl_at", "pl_fp", "pl_guide_at", "pl_guide_fp", "pl_guide_n",
             "pl_err", "pl_guide_err", "pl_guide_try",
             U.P_PROFILE_REV, U.P_ICON_REV, U.P_WX_REV, U.P_CW_SEEN, Addons.P_REV,
@@ -125,7 +125,7 @@ final class Backup {
                 case "ambient_art": case "ambient_clock": case "ambient_cover": case "apps_first": case "art_colours":
                 case "auto_upd_check": case "bright_svc": case "cinema_dock": case "clock_24h": case "clock_date":
                 case "evening": case "fy_on": case "games_today": case "guide_home_v1": case "hero_fill":
-                case "hdmi_button": case "home_in_front": case "home_no_keys": case "intro_on": case "list_shelves": case "live_home": case "one_shelf": case "profile_wake": case "quiet_netflix": case "see_all_first": case "recently_opened": case "services_shelf":
+                case "hdmi_button": case "home_in_front": case "home_no_keys": case "intro_on": case "list_shelves": case "live_home": case "minimal_mode": case "one_shelf": case "profile_wake": case "quiet_netflix": case "see_all_first": case "recently_opened": case "services_shelf":
                 case "spot_mix_fy": case "temp_f": case "v41_artframe": case "v4_ambient_off":
                 case "weather": case "whole_cards": case "wl_fy": case "wx_day": case "wx_manual": return "b";
                 case "addons_rev": case "ambient_min": case "ambient_rest": case "atmosphere": case "bedtime": case "dock_shape": case "edge": case "ui_size":
@@ -135,7 +135,7 @@ final class Backup {
                 case "sun_rise_min": case "sun_set_min": case "wp_rev": case "wx_code":
                 case "wx_rev": case "wx_temp": return "i";
                 case "night_dim_until": case "pl_at": case "pl_guide_at": case "pl_guide_try": case "self_update_at":
-                case "sleep_at": case "sleep_boot": case "sleep_end": case "sleep_skip": case "sleep_up": case "upd_checked_at":
+                case "sleep_at": case "sleep_boot": case "sleep_end": case "sleep_skip": case "sleep_up": case "upd_checked_at": case "upd_wish": case "wx_temp_at":
                 case "wx_lat": case "wx_loc_at": case "wx_lon": return "l";
                 case "addon_shelf_side": case "addon_shelf_v1": case "addons_v1": case "cw_hidden_v1":
                 case "cw_owners_v1": case "cw_shared_v1": case "opened_v1": case OtherPicture.P: case "apps_order": case "dock_order": case "fy_cache_v1": case "fy_hidden_v1":
@@ -347,11 +347,15 @@ final class Backup {
         int count;
         synchronized (Profiles.class) { // see exportJson
             validate(c, root, shared); // all of it, before anything on the TV is cleared
+            if (c.getFilesDir().getUsableSpace() < room(rawJson.length())) throw new IllegalArgumentException(Tr.s(R.string.tv_full)); // and so is this
             count = restoreLocked(c, root, shared);
         }
         Streaming.clearMemCache(); // outside the lock, as in Profiles.switchTo
         return count > 1 ? Tr.n(R.plurals.bk_restored_profiles, count) : Tr.s(R.string.bk_restored);
     }
+
+    /** What has to be free on the TV to write a backup of so many characters down, next to what's there still. */
+    static long room(int chars) { return 4L * 1024 * 1024 + 2L * chars; }
 
     /** The backup is damaged: in the TV's language at the moment it's said. */
     private static String damaged() {
@@ -609,11 +613,9 @@ final class Backup {
         Map<String, ?> prevAll = home.getAll();
         NuvioConnect.clear(c); // first (1.10): a TV that goes off halfway must not send these lists to the accounts of the people before
 
-        // Clear old inactive profile stores first.
-        for (Profiles.Profile old : Profiles.list(c)) {
-            Profiles.profilePrefs(c, old.id).edit().clear().commit();
-            AvatarArt.clearPhoto(c, old.id);
-        }
+        // What the people before had goes last: a TV that goes off halfway still has it, or has the backup's.
+        java.util.List<Profiles.Profile> before = new java.util.ArrayList<>(Profiles.list(c));
+        boolean kept = true;
 
         // Restore shared prefs (keeping existing secrets if backup doesn't include them).
         SharedPreferences.Editor hed = home.edit();
@@ -633,6 +635,7 @@ final class Backup {
         applyTypedObject(shared, hed);
 
         // Restore per-profile stores
+        java.util.Map<SharedPreferences, Map<String, ?>> had = new java.util.LinkedHashMap<>(); // to put back when the TV turns out to be full
         JSONObject profStores = root.optJSONObject("profileStores");
         if (profStores != null) {
             for (Iterator<String> it = profStores.keys(); it.hasNext(); ) {
@@ -640,11 +643,46 @@ final class Backup {
                 if (!Profiles.Model.isValidId(pid)) continue;
                 JSONObject po = profStores.optJSONObject(pid);
                 if (po == null) continue;
-                SharedPreferences.Editor ped = Profiles.profilePrefs(c, pid).edit();
+                SharedPreferences store = Profiles.profilePrefs(c, pid);
+                had.put(store, store.getAll());
+                SharedPreferences.Editor ped = store.edit();
                 ped.clear();
                 applyTypedObject(po, ped);
-                ped.commit();
+                kept &= ped.commit();
+                if (!kept) break;
             }
+        }
+
+        // Apply restored active profile's personal store into "home" and bump revision counters.
+        hed.putInt(U.P_PROFILE_REV, ((prevAll.get(U.P_PROFILE_REV) instanceof Integer) ? (Integer) prevAll.get(U.P_PROFILE_REV) : 0) + 1);
+        hed.putInt(U.P_ICON_REV, ((prevAll.get(U.P_ICON_REV) instanceof Integer) ? (Integer) prevAll.get(U.P_ICON_REV) : 0) + 1);
+        // The add-on list may be another one now: its counter (never in a backup) goes up too, so a TV guide left
+        // open on a removed add-on's channels lets them go.
+        hed.putInt(Addons.P_REV, Policy.nextRevision(prevAll.get(Addons.P_REV)));
+        if (kept) {
+            had.put(home, prevAll);
+            kept &= Folders.restore(c, hed, shared.has(Folders.P_FILE));
+        }
+        // The restored active profile's own store wins for its personal keys, as on a profile switch: a key its
+        // store doesn't have goes back to its default. Only when the backup has that store.
+        String activeId = Profiles.activeId(c);
+        if (kept && profStores != null && profStores.optJSONObject(activeId) != null) {
+            SharedPreferences.Editor aed = home.edit();
+            Profiles.writePersonal(Profiles.profilePrefs(c, activeId), aed);
+            aed.putInt(U.P_PROFILE_REV, home.getInt(U.P_PROFILE_REV, 0) + 1);
+            kept &= aed.commit();
+        }
+        for (Profiles.Profile old : before) {
+            if (!kept) break;
+            if (profStores != null && profStores.optJSONObject(old.id) != null) continue;
+            SharedPreferences store = Profiles.profilePrefs(c, old.id);
+            had.put(store, store.getAll());
+            kept &= store.edit().clear().commit();
+        }
+        if (!kept) { // and nothing of anybody goes: what was there comes back, also what Android had only noted
+            for (Map.Entry<SharedPreferences, Map<String, ?>> e : had.entrySet()) putBack(e.getKey(), e.getValue());
+            restores++;
+            throw new IllegalArgumentException(Tr.s(R.string.tv_full));
         }
 
         // Restore avatar PNGs
@@ -662,29 +700,31 @@ final class Backup {
                 }
             }
         }
-
-        // Apply restored active profile's personal store into "home" and bump revision counters.
-        hed.putInt(U.P_PROFILE_REV, ((prevAll.get(U.P_PROFILE_REV) instanceof Integer) ? (Integer) prevAll.get(U.P_PROFILE_REV) : 0) + 1);
-        hed.putInt(U.P_ICON_REV, ((prevAll.get(U.P_ICON_REV) instanceof Integer) ? (Integer) prevAll.get(U.P_ICON_REV) : 0) + 1);
-        // The add-on list may be another one now: its counter (never in a backup) goes up too, so a TV guide left
-        // open on a removed add-on's channels lets them go.
-        hed.putInt(Addons.P_REV, Policy.nextRevision(prevAll.get(Addons.P_REV)));
-        Folders.restore(c, hed, shared.has(Folders.P_FILE));
+        for (Profiles.Profile old : before) {
+            if (avatars == null || avatars.optString(old.id, "").isEmpty()) AvatarArt.clearPhoto(c, old.id);
+        }
         Playlist.restored();
         LastLists.clear(c); // and everyone's last list (1.10): the people in the backup can be others
-
-        // The restored active profile's own store wins for its personal keys, as on a profile switch: a key its
-        // store doesn't have goes back to its default. Only when the backup has that store.
-        String activeId = Profiles.activeId(c);
-        if (profStores != null && profStores.optJSONObject(activeId) != null) {
-            SharedPreferences.Editor aed = home.edit();
-            Profiles.writePersonal(Profiles.profilePrefs(c, activeId), aed);
-            aed.putInt(U.P_PROFILE_REV, home.getInt(U.P_PROFILE_REV, 0) + 1);
-            aed.commit();
-        }
         restores++;
         Sleep.arm(c); // a Bedtime from the backup counts from now, not from the next time Home opens
         return Profiles.list(c).size();
+    }
+
+    /** All of a store as it was. */
+    @SuppressWarnings("unchecked")
+    static void putBack(SharedPreferences store, Map<String, ?> was) {
+        SharedPreferences.Editor e = store.edit().clear();
+        for (Map.Entry<String, ?> one : was.entrySet()) {
+            String k = one.getKey();
+            Object v = one.getValue();
+            if (v instanceof String) e.putString(k, (String) v);
+            else if (v instanceof Boolean) e.putBoolean(k, (Boolean) v);
+            else if (v instanceof Integer) e.putInt(k, (Integer) v);
+            else if (v instanceof Long) e.putLong(k, (Long) v);
+            else if (v instanceof Float) e.putFloat(k, (Float) v);
+            else if (v instanceof Set) e.putStringSet(k, (Set<String>) v);
+        }
+        e.commit();
     }
 
     private static void putTypedValue(JSONObject dst, String key, Object val) throws Exception {

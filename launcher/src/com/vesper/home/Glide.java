@@ -13,7 +13,7 @@ final class Glide {
     static final float ZOOM = 1.04f;
     /** The ring's glide to the next card; a few cards further takes a little longer, never more than the max. */
     static final int GLIDE_MS = 140, GLIDE_STEP_MS = 20, GLIDE_MAX_MS = 200;
-    /** Key presses closer together than this are a run (or a held key): the ring keeps up instead of gliding. */
+    /** Key presses closer together than this are a run (or a held key): from row to row the ring then keeps up instead of gliding. */
     static final int QUICK_MS = 180;
 
     /**
@@ -37,6 +37,21 @@ final class Glide {
         if (t >= 1f) return 1f;
         float u = 1f - t;
         return 1f - u * u;
+    }
+
+    /** How hard a row is pulled to its place: from standing still it's there in about a quarter of a second. */
+    static final float ROW_PULL = 26f;
+
+    /**
+     * A row on its way to {@code goal}, {@code s} seconds further. {@code row}: where it is (px) and how fast it goes (px a
+     * second). The next press only moves the goal, so quick presses are one movement: it keeps its speed, and slows down
+     * by itself. True once it's there.
+     */
+    static boolean pull(float[] row, float goal, float s) {
+        float off = row[0] - goal, push = (row[1] + ROW_PULL * off) * s, left = (float) Math.exp(-ROW_PULL * s);
+        row[0] = goal + (off + push) * left;
+        row[1] = (row[1] - ROW_PULL * push) * left;
+        return Math.abs(row[0] - goal) < 0.5f && Math.abs(row[1]) < 30f;
     }
 
     /**

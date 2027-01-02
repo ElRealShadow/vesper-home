@@ -88,8 +88,11 @@ final class FilmPictures {
     /** Whether there's nothing more to ask about this normal picture: TMDB answered, or can't be asked. */
     static boolean known(Nuvio.Item it, String normal) {
         String key = key(it, normal);
-        return key == null || CLEAN.containsKey(key) || number(it) == null && it.tmdbPath() == null;
+        return key == null || CLEAN.containsKey(key) || !known(it);
     }
+
+    /** Whether TMDB can be asked about this title: by its number there, or by IMDb's. */
+    static boolean known(Nuvio.Item it) { return it.tmdbPath() != null || number(it) != null; }
 
     /**
      * TMDB's list of a title's backdrops came, with its logos: whether its normal picture has text or is a soft one, and
@@ -149,7 +152,7 @@ final class FilmPictures {
     }
 
     /** One at a time and behind everything else: on a slow line these small pictures would hold up Details and Search. */
-    static final java.util.concurrent.ExecutorService ROOM = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+    static final java.util.concurrent.ExecutorService ROOM = Lanes.of(1, r -> {
         Thread t = new Thread(r, "vesper-room");
         t.setDaemon(true);
         t.setPriority(Thread.MIN_PRIORITY);
@@ -357,7 +360,7 @@ final class FilmPictures {
             if (bm != null) mine.done(bm);
             else get(app, Img.sized(picture, size), reqW, owner, target, last);
         };
-        if (again || looking || it == null || it.tmdbPath() == null || !alternateTurn(times(it)) || android.text.TextUtils.isEmpty(Streaming.tmdbKey(app))) {
+        if (again || looking || number(it) == null || !alternateTurn(times(it)) || android.text.TextUtils.isEmpty(Streaming.tmdbKey(app))) {
             get(app, normal, reqW, owner, target, first);
             return;
         }

@@ -107,7 +107,7 @@ final class Glass {
         work.getPixels(px, 0, BW, 0, 0, BW, BH);
         final int[] p = px, t = tmp;
         final int[] clear = Finish.kind == Finish.CRYSTAL ? px.clone() : null;
-        U.BLUR.execute(() -> {
+        U.go(U.BLUR, () -> {
             if (clear != null) {
                 boxBlur(clear, t, BW, BH, 1);
                 boxBlur(clear, t, BW, BH, 1);
@@ -131,7 +131,7 @@ final class Glass {
                 Finish.newCopy();
                 invalidateAll();
             });
-        });
+        }, () -> inFlight = false);
     }
 
     static void register(View v) {

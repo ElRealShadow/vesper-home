@@ -1,4 +1,4 @@
-"""Runs the VPN mark's question (Vpn.java, as it is in the app) against a pretend Android (1.9.2, GitHub #20).
+"""Runs the VPN mark's question (Vpn.java, as it is in the app) against a pretend Android (1.9.2, GitHub #20), and Online.java.
 
 Android's list of networks and its news about them are small stand-ins: a VPN that comes and goes, one that changes
 servers, and one that is only for other apps, which Android tells Vesper nothing about. The clock moves by hand.
@@ -43,7 +43,8 @@ public class Context {
 public class Network { }""",
 "android/net/NetworkCapabilities.java": """package android.net;
 public class NetworkCapabilities {
-    public static final int TRANSPORT_WIFI = 1, TRANSPORT_ETHERNET = 3, TRANSPORT_VPN = 4, NET_CAPABILITY_NOT_VPN = 15;
+    public static final int TRANSPORT_WIFI = 1, TRANSPORT_ETHERNET = 3, TRANSPORT_VPN = 4, NET_CAPABILITY_NOT_VPN = 15, NET_CAPABILITY_VALIDATED = 16;
+    public boolean works; public boolean hasCapability(int c) { return c == NET_CAPABILITY_VALIDATED && works; }
     public final java.util.Set<Integer> transports = new java.util.HashSet<>();
     public boolean hasTransport(int t) { return transports.contains(t); }
 }""",
@@ -61,7 +62,15 @@ public class NetworkRequest {
 "android/net/ConnectivityManager.java": """package android.net;
 import java.util.*;
 public class ConnectivityManager {
-    public static class NetworkCallback { public void onAvailable(Network n) {} public void onLost(Network n) {} }
+    public static class NetworkCallback { public void onAvailable(Network n) {} public void onLost(Network n) {} public void onCapabilitiesChanged(Network n, NetworkCapabilities c) {} }
+    public Network active; public final Set<NetworkCallback> own = new LinkedHashSet<>();
+    public Network getActiveNetwork() { return active; }
+    public void registerDefaultNetworkCallback(NetworkCallback cb, android.os.Handler h) { if (full) throw new RuntimeException("too many requests"); own.add(cb); if (active != null) { cb.onAvailable(active); cb.onCapabilitiesChanged(active, networks.get(active)); } }
+    /** The network Vesper itself uses. */
+    public void use(Network n) { active = n; for (NetworkCallback cb : new ArrayList<>(own)) { cb.onAvailable(n); cb.onCapabilitiesChanged(n, networks.get(n)); } }
+    public void works(boolean w) { networks.get(active).works = w; signal(); }
+    public void signal() { for (NetworkCallback cb : new ArrayList<>(own)) cb.onCapabilitiesChanged(active, networks.get(active)); }
+    public void drop() { Network n = active; active = null; for (NetworkCallback cb : new ArrayList<>(own)) cb.onLost(n); }
     public final Map<Network, NetworkCapabilities> networks = new LinkedHashMap<>();
     public final Set<Network> otherApps = new HashSet<>();
     public final Map<NetworkCallback, NetworkRequest> watching = new LinkedHashMap<>();
@@ -78,7 +87,7 @@ public class ConnectivityManager {
         watching.put(cb, r);
         for (Network n : networks.keySet()) if (fits(n, r)) cb.onAvailable(n);
     }
-    public void unregisterNetworkCallback(NetworkCallback cb) { if (watching.remove(cb) == null) throw new IllegalArgumentException("not registered"); }
+    public void unregisterNetworkCallback(NetworkCallback cb) { if (!own.remove(cb) && watching.remove(cb) == null) throw new IllegalArgumentException("not registered"); }
     public Network up(boolean others, int... transports) {
         Network n = new Network();
         NetworkCapabilities c = new NetworkCapabilities();
@@ -187,6 +196,28 @@ public class Probe {
         cm.broken = true;
         v.look();
         said("-", "no answer at all: no mark");
+
+        // what Vesper itself asks: through the VPN, or past it
+        cm.broken = false; cm.networks.clear(); cm.active = null;
+        truth(!Vpn.ours(c), "no network: not through a VPN");
+        Network wifi = cm.up(false, WIFI), tunnel = cm.up(true, VPN, WIFI);
+        cm.active = wifi; truth(!Vpn.ours(c), "a VPN for other apps: Vesper's own go past it");
+        cm.active = tunnel; truth(Vpn.ours(c), "Vesper's own go through it");
+
+        // the internet comes later than the TV (Online.java)
+        final int[] back = {0}; cm.active = null; cm.networks.clear();
+        Online o = new Online(c, () -> back[0]++);
+        o.start(); o.start(); truth(cm.own.size() == 1, "listened to once"); U.MAIN.run(5000); truth(back[0] == 0, "nothing yet");
+        wifi = cm.up(false, WIFI); cm.use(wifi); U.MAIN.run(300); truth(back[0] == 0, "not before it has an address");
+        cm.works(true); U.MAIN.run(5000); truth(back[0] == 1, "there, and working a moment later: one word");
+        for (int i = 0; i < 20; i++) { cm.signal(); U.MAIN.run(700); } truth(back[0] == 1, "the signal goes up and down: no news");
+        cm.drop(); U.MAIN.run(9000); cm.use(wifi); U.MAIN.run(9000); truth(back[0] == 2, "gone and back");
+        cm.networks.get(wifi).works = false; cm.drop(); cm.use(wifi); U.MAIN.run(20000); truth(back[0] == 3, "the router is there"); cm.works(true); U.MAIN.run(2000); truth(back[0] == 4, "and later its internet: once more");
+        cm.drop(); cm.use(wifi); cm.drop(); U.MAIN.run(5000); truth(back[0] == 4, "gone again at once: nothing");
+        cm.use(wifi); U.MAIN.run(100); o.stop(); U.MAIN.run(9000); truth(back[0] == 4 && cm.own.isEmpty() && U.MAIN.waiting() == 0, "Home went away: nothing waits");
+        o.start(); U.MAIN.run(9000); truth(back[0] == 4, "Home again with the internet there: no news"); o.stop(); o.stop();
+        cm.full = true; o.start(); o.stop(); truth(back[0] == 4, "Android refuses: as before"); cm.full = false;
+        truth(Online.times == 4, "and counted, for what was still being asked then");
         System.out.println("PASS: a VPN's mark, " + checks + " checks on a pretend Android");
     }
 }""",
@@ -202,7 +233,7 @@ def run():
             f = work / "src" / name
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_text(text, encoding="utf-8")
-        (work / "src/com/vesper/home/Vpn.java").write_text((src / "Vpn.java").read_text(encoding="utf-8"), encoding="utf-8")
+        for name in ("Vpn.java", "Online.java"): (work / "src/com/vesper/home" / name).write_text((src / name).read_text(encoding="utf-8"), encoding="utf-8")
         files = [str(p) for p in (work / "src").rglob("*.java")]
         subprocess.run([tool("javac"), "-nowarn", "-encoding", "UTF-8", "-d", str(work / "out"), *files], check=True)
         done = subprocess.run([tool("java"), "-cp", str(work / "out"), "com.vesper.home.Probe"])

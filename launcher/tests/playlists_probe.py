@@ -186,6 +186,7 @@ class Tr {
     static String s(int id, Object... a) { return "t" + id + (a.length == 0 ? "" : Arrays.toString(a)); }
     static String t(int id) { return "t" + id; } static String en(int id) { return "t" + id; } static String n(int id, int n) { return n + "x"; } static String lowerFirst(String s) { return s; }
 }
+class Lanes { static java.util.concurrent.ExecutorService of(int n) { return java.util.concurrent.Executors.newFixedThreadPool(n); } static java.util.concurrent.ExecutorService of(int n, java.util.concurrent.ThreadFactory t) { return java.util.concurrent.Executors.newFixedThreadPool(n, t); } }
 class U {
     static final SharedPreferences HOME = new SharedPreferences(); static SharedPreferences prefs(Context c) { return HOME; }
     static class Main { final Queue<Runnable> q = new ConcurrentLinkedQueue<>(); void post(Runnable r) { q.add(r); } void run() { for (Runnable r; (r = q.poll()) != null; ) r.run(); } } static final Main MAIN = new Main();
@@ -245,7 +246,7 @@ class HomeActivity { static boolean liveNowGone(Context c, GuideActivity.LiveNow
     } }
 class GuideActivity extends Context {
 //FIELDS
-    final List<Ch> all = new ArrayList<>(); String country = Playlist.CC; int loadToken, sets; boolean addonsReady; List<Addons.TvList> tvLists = new ArrayList<>(); final Map<String, String[]> countries = new LinkedHashMap<>(); String pendingCh; boolean pendingWatch, softPending;
+    final List<Ch> all = new ArrayList<>(); String country = Playlist.CC; int loadToken, sets, missed; void missed(int token) { missed++; } boolean addonsReady; List<Addons.TvList> tvLists = new ArrayList<>(); final Map<String, String[]> countries = new LinkedHashMap<>(); String pendingCh; boolean pendingWatch, softPending;
     static class Line { String text = ""; void setText(String t) { text = t; } } final Line iTitle = new Line(), iMeta = new Line();
     class Grid { void invalidate() { drawn = plBusy.toString(); } } final Grid grid = new Grid(); String drawn = "", told = ""; static String plain(String s) { return s; } void updateCount() {} void updateChips() {} void updateInfo() { told = plBusy.toString(); }
     void setChannels(String cc, List<Ch> l) { sets++; all.clear(); all.addAll(l); }
@@ -294,6 +295,8 @@ public class PlaylistsProbe {
         for (int i = 0; i < id_titles.length; i += 2) { long t = from; for (String s : id_titles[i + 1].split(",")) { b.append("<programme start=\"" + at(t) + "\" stop=\"" + at(t + 3600_000) + "\" channel=\"" + id_titles[i] + "\"><title>" + s + "</title></programme>"); t += 3600_000; } }
         return b.append("</tv>").toString();
     }
+    /** It failed so many ms ago. */
+    static void failed(Playlist p, String field, long ago) throws Exception { java.lang.reflect.Field f = Playlist.class.getDeclaredField(field); f.setAccessible(true); f.setLong(p, System.currentTimeMillis() - ago); }
     static void old(Playlist p, String what) { String k = (p.n == 1 ? "pl_" : "pl" + p.n + "_") + what; P.edit().putLong(k, P.getLong(k, 0) - 2 * DAY).commit(); }
     static String files() { String[] l = TV.dir.list(); Arrays.sort(l); return Arrays.toString(l); }
     static Set<String> set(String... s) { return new TreeSet<>(Arrays.asList(s)); }
@@ -423,6 +426,21 @@ public class PlaylistsProbe {
         // a backup is put back while a playlist rests because it couldn't be reached, and its guide too: they're tried at once
         fresh(); CODE.put(p1, 500); A.saveUnchecked(TV, one); g = new GuideActivity(); g.dir = TV.dir; g.open(); CODE.clear(); SITE.put(p1, m3u("/own1.xml", "One", "one.tv", "News")); g.open(); same("", g.shows(), "it rests");
         Backup.restore(P, new JSONObject().put("pl_url", one)); g.open(); same("1 playlist:One", g.shows(), "put back: its channels"); SITE.put("/own1.xml", xml("one.tv", "Back")); g.open(); same("1 playlist:One", g.shows(), "the guide rests"); Backup.restore(P, new JSONObject().put("pl_url", one)); g.open(); same("1 playlist:One [Back]", g.shows(), "put back: the guide too");
+        // nothing saved and it fails: again after a minute, not after half an hour; with a list to look at it rests longer. The clock was ahead: not at all
+        fresh(); CODE.put(p1, 500); A.saveUnchecked(TV, one); g = new GuideActivity(); g.dir = TV.dir; g.open(); same("[" + p1 + "]", asked(), "asked"); check(g.missed > 0, "and the guide knows it missed that"); check(Playlist.resting(), "it rests"); g.open(); same("[]", asked(), "not again at once");
+        failed(A, "chFailAt", 61_000); failed(A, "guideFailAt", 0); g.missed = 0; g.open(); check(g.missed > 0, "also while its guide rests"); same("[" + p1 + "]", asked(), "the list"); failed(A, "guideFailAt", DAY);
+        failed(A, "chFailAt", 61_000); CODE.clear(); SITE.put(p1, m3u("/own1.xml", "One", "one.tv", "News")); g.open(); same("1 playlist:One", g.shows(), "a minute later"); check(Playlist.resting(), "its guide failed"); failed(A, "guideFailAt", 1_790_000); asked(); g.open(); same("[]", asked(), "a guide: half an hour"); failed(A, "guideFailAt", 1_800_000); SITE.put("/own1.xml", xml("one.tv", "On")); g.open(); same("1 playlist:One [On]", g.shows(), "then again"); check(!Playlist.resting(), "all well");
+        // and what doesn't get better by itself (it ended, or the link is wrong) isn't asked for every minute, nor does the guide load again for it
+        fresh(); CODE.put(p1, 403); A.saveUnchecked(TV, one); g = new GuideActivity(); g.dir = TV.dir; g.open(); same("[" + p1 + "]", asked(), "asked once"); same(0, g.missed, "nothing to come back for"); failed(A, "chFailAt", 61_000); g.open(); same("[]", asked(), "a minute later: no"); same(0, g.missed, "still nothing"); failed(A, "chFailAt", 1_800_000); g.open(); same("[" + p1 + "]", asked(), "half an hour later");
+        fresh(); CODE.put(p1, 403); A.saveUnchecked(TV, one); String why = ""; for (int i = 0; i < 2; i++) { String w = ""; try { A.channels(TV, true); } catch (Playlist.Failure f) { w = f.getMessage(); } check(!w.isEmpty() && (i == 0 || w.equals(why)), "it says why, also while it rests: " + w); why = w; } same("[" + p1 + "]", asked(), "asked once");
+        // a full TV: what came in can't be saved, but it's there when you open Live TV again
+        fresh(); check(new File(TV.dir, "playlist_channels.m3u").mkdir(), "nothing can be saved"); SITE.put(p1, m3u(null, "One", "", "A")); A.saveUnchecked(TV, one); g = new GuideActivity(); g.dir = TV.dir; g.open(); same("1 playlist:One", g.shows(), "its channels"); g = new GuideActivity(); g.dir = TV.dir; g.open(); same("1 playlist:One", g.shows(), "and again"); same("[" + p1 + "]", asked(), "downloaded once"); A.saveUnchecked(TV, two); CODE.put(p2, 500); g = new GuideActivity(); g.dir = TV.dir; g.open(); same("", g.shows(), "never another link's");
+        fresh(); CODE.clear(); SITE.put(p1, m3u("/own1.xml", "One", "one.tv", "News")); SITE.put("/own1.xml", xml("one.tv", "On")); A.saveUnchecked(TV, one); g = new GuideActivity(); g.dir = TV.dir; g.open(); asked();
+        old(A, "at"); CODE.put(p1, 500); g.open(); asked(); failed(A, "chFailAt", 61_000); g.open(); same("[]", asked(), "with a saved list: not every minute"); check(g.shows().startsWith("1 playlist:One"), "that one shows"); failed(A, "chFailAt", -DAY); CODE.clear(); g.open(); same("[" + p1 + "]", asked(), "failed tomorrow, says the clock: asked now");
+        P.edit().putLong("pl_at", System.currentTimeMillis() + 300 * DAY).putLong("pl_guide_at", System.currentTimeMillis() + 300 * DAY).commit(); check(A.listDue(TV), "a list from next year isn't new"); g.open(); same("[" + p1 + ", /own1.xml]", asked(), "both again"); check(!A.due(TV), "and then they are");
+        // a guide download that was cut short by the plug: once is no reason to wait, twice is
+        java.lang.reflect.Field began = Playlist.class.getDeclaredField("STARTED"); began.setAccessible(true); long earlier = began.getLong(null) - 60_000; old(A, "guide_at"); P.edit().putLong("pl_guide_try", -earlier).commit(); g.open(); same("[/own1.xml]", asked(), "once"); check(!P.getAll().containsKey("pl_guide_try"), "it ended well");
+        old(A, "guide_at"); P.edit().putLong("pl_guide_try", earlier).commit(); g.open(); same("[]", asked(), "twice: it rests"); P.edit().remove("pl_guide_try").commit();
         // and while the old one's download runs: that one failing says nothing about the new one
         fresh(); SITE.put(p2, m3u(null, "Two", "", "A")); A.saveUnchecked(TV, one); CODE.put(p1, 500); HOLD.put(p1, new CountDownLatch(1)); g = new GuideActivity(); g.dir = TV.dir; g.start(); while (ASKED.isEmpty()) Thread.sleep(5); Backup.restore(P, new JSONObject().put("pl_url", two)); HOLD.remove(p1).countDown(); settle(); g.open(); same("1 playlist:Two", g.shows(), "the backup's playlist");
         // Settings: Reload now, and the playlist is replaced or removed before it's done: nothing is said under the new one

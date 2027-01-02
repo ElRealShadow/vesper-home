@@ -333,7 +333,7 @@ final class ForYou {
      * account mostly IMDb's: that one is looked up for as many as are needed. Those without an answer ({@code unsure}) only fill
      * what's left. Off the main thread.
      */
-    static List<Nuvio.Item> unseen(Context c, List<Nuvio.Item> from, Set<String> seen, int most, List<Nuvio.Item> unsure) {
+    static List<Nuvio.Item> unseen(Context c, List<Nuvio.Item> from, Set<String> seen, int most, List<Nuvio.Item> unsure, Streaming.Look look) {
         if (seen.isEmpty()) return from;
         List<Nuvio.Item> out = new ArrayList<>(), some = new ArrayList<>();
         for (int i = 0; i < from.size() && out.size() < most; ) {
@@ -342,7 +342,7 @@ final class ForYou {
                 Nuvio.Item it = from.get(i);
                 if (!seen.contains(kind(it) + "tmdb:" + it.tmdbId)) some.add(it);
             }
-            String[] imdb = Streaming.imdbNumbers(c, some);
+            String[] imdb = Streaming.imdbNumbers(c, some, look);
             int silent = 0;
             for (int n = 0; n < imdb.length; n++) {
                 if (imdb[n] == null) { unsure.add(some.get(n)); silent++; }
@@ -495,14 +495,24 @@ final class ForYou {
         Set<String> excludeTitles = new HashSet<>();
 
         if (watchlist != null) {
-            int wlCount = 0;
+            int wlCount = 0, asked = 0;
             for (Nuvio.Item it : watchlist) {
-                String ik = itemKey(it);
+                String ik = itemKey(it), kind = HomeActivity.mediaType(it);
+                long id = it.tmdbId;
+                if (ik.isEmpty() && asked < 6 && wlCount < 6 && seeds.size() < 8 && Addons.imdbOf(it.imdbId) != null) { // saved with only an IMDb number (1.10.2)
+                    String path = Streaming.certainPath(c, k, it);
+                    asked = path == null ? 6 : asked + 1; // no answer: one wait, not six
+                    if (!TextUtils.isEmpty(path)) {
+                        id = Long.parseLong(path.substring(path.indexOf('/') + 1));
+                        kind = path.startsWith("tv/") ? "series" : "movie";
+                        ik = kind + ":" + id;
+                    }
+                }
                 if (!ik.isEmpty()) excludeKeys.add(ik);
                 if (!TextUtils.isEmpty(it.title)) excludeTitles.add(it.title.trim().toLowerCase(Locale.ROOT));
                 if (!TextUtils.isEmpty(it.origTitle)) excludeTitles.add(it.origTitle.trim().toLowerCase(Locale.ROOT));
-                if (wlCount < 6 && it.tmdbId > 0 && seeds.size() < 8 && seedKeys.add(ik)) {
-                    seeds.add(new Seed(HomeActivity.mediaType(it), it.tmdbId, it.title, true, it.kids));
+                if (wlCount < 6 && id > 0 && seeds.size() < 8 && seedKeys.add(ik)) {
+                    seeds.add(new Seed(kind, id, it.title, true, it.kids));
                     wlCount++;
                 }
             }
@@ -620,7 +630,7 @@ final class ForYou {
                 all.add(it);
             }
             List<Nuvio.Item> unsure = new ArrayList<>();
-            all = unseen(c, all, seen, MAX_ITEMS, unsure);
+            all = unseen(c, all, seen, MAX_ITEMS, unsure, new Streaming.Look(true));
             if (!unsure.isEmpty()) out.sig += "?"; // made again the next time, or a film you've seen could stay all day
             if (all.size() >= MIN_ITEMS) out.items.addAll(all);
         }

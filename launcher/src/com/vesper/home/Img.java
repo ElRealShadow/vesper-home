@@ -234,7 +234,7 @@ final class Img {
             } catch (InterruptedException e) {
                 return;
             }
-            decode(j);
+            try { decode(j); } catch (Throwable t) { Lanes.note(t); } // the next picture still comes
             j = null;
         }
     }
@@ -274,7 +274,7 @@ final class Img {
             } catch (InterruptedException e) {
                 return;
             }
-            download(j);
+            try { download(j); } catch (Throwable t) { Lanes.note(t); }
             j = null;
         }
     }
@@ -501,12 +501,22 @@ final class Img {
         }
     }
 
+    /** When {@code key}'s copy on this TV was saved; 0: there's none. */
+    static long savedAt(Context c, String key) {
+        try {
+            File f = file(c, key);
+            return f.isFile() && f.length() > 0 ? f.lastModified() : 0;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
     /**
      * TMDB's answers (Streaming), into the same store as the pictures: written to a .part file first, then put in
      * place, so neither a reader nor the trim meets half an answer (1.9.0).
      */
     static void save(Context c, File out, byte[] data) throws Exception {
-        File tmp = File.createTempFile("json_", ".part", out.getParentFile());
+        File tmp = part(c, "json_", out);
         activeParts.add(tmp.getName());
         try {
             try (OutputStream os = new FileOutputStream(tmp)) {
@@ -515,6 +525,7 @@ final class Img {
             publish(tmp, out);
         } catch (Throwable t) {
             tmp.delete();
+            trimSoon(c); // a full TV: the next one finds room
             throw t;
         } finally {
             activeParts.remove(tmp.getName());
@@ -535,7 +546,32 @@ final class Img {
     private static void fetch(Context c, String uri, File out) throws Exception { fetch(c, uri, out, Long.MAX_VALUE); }
 
     private static void fetch(Context c, String uri, File out, long most) throws Exception {
-        File tmp = File.createTempFile("img_", ".part", out.getParentFile());
+        try {
+            fetchOnce(c, uri, out, most);
+        } catch (java.io.IOException e) {
+            if (!Disk.full(e)) throw e;
+            tidy(c, true); // now, not in a minute: this picture is wanted now
+            fetchOnce(c, uri, out, most);
+        }
+    }
+
+    /** A file to write into first; on a full TV even that can be too much. */
+    private static File part(Context c, String name, File out) throws java.io.IOException {
+        try {
+            return File.createTempFile(name, ".part", out.getParentFile());
+        } catch (java.io.IOException e) {
+            trimSoon(c);
+            throw e;
+        }
+    }
+
+    private static final java.util.Set<String> GONE = new java.util.HashSet<>();
+
+    /** Its site answered that this picture isn't there: something else than no answer. Until Vesper starts again. */
+    static boolean gone(String uri) { synchronized (GONE) { return GONE.contains(uri); } }
+
+    private static void fetchOnce(Context c, String uri, File out, long most) throws Exception {
+        File tmp = part(c, "img_", out);
         activeParts.add(tmp.getName());
         InputStream in = null;
         HttpURLConnection con = null;
@@ -568,6 +604,7 @@ final class Img {
                         hop--; // another question, not a redirect
                         continue;
                     }
+                    if (Sizes.notThere(code)) synchronized (GONE) { if (GONE.size() < 500) GONE.add(uri); }
                     if (code != 200) throw new Exception("HTTP " + code);
                     if (without) Sizes.missing(uri, System.currentTimeMillis()); // it's the size that isn't there, not the picture
                     break;
@@ -590,6 +627,7 @@ final class Img {
             publish(tmp, out);
         } catch (Throwable t) {
             tmp.delete();
+            trimSoon(c); // a full TV: the next one finds room
             throw t;
         } finally {
             activeParts.remove(tmp.getName());
@@ -616,39 +654,57 @@ final class Img {
         } catch (Exception ignored) {}
     }
 
-    static void trim(Context c) {
-        U.IMG.execute(() -> {
-            synchronized (DISK_LOCK) {
-                File dir = new File(c.getCacheDir(), "img");
-                File[] fs = dir.listFiles();
-                if (fs == null) return;
-                used(c);
-                int n = fs.length;
-                String[] names = new String[n];
-                long[] sizes = new long[n], modified = new long[n];
-                boolean[] active = new boolean[n];
-                for (int i = 0; i < n; i++) {
-                    names[i] = fs[i].getName();
-                    sizes[i] = fs[i].length();
-                    modified[i] = fs[i].lastModified();
-                    active[i] = activeParts.contains(names[i]);
-                }
-                boolean[] gone = Disk.plan(names, sizes, modified, active, System.currentTimeMillis(), Disk.MAX);
-                for (int i = 0; i < n; i++) {
-                    if (gone[i] && !activeParts.contains(names[i]) && fs[i].lastModified() == modified[i]) fs[i].delete();
-                }
+    static void trim(Context c) { U.IMG.execute(() -> tidy(c, false)); }
+
+    /** {@code full}: the TV is, so half of them goes, the oldest first, also below what Vesper keeps otherwise. */
+    private static void tidy(Context c, boolean full) {
+        synchronized (DISK_LOCK) {
+            File dir = new File(c.getCacheDir(), "img");
+            File[] fs = dir.listFiles();
+            if (fs == null) return;
+            used(c);
+            int n = fs.length;
+            String[] names = new String[n];
+            long[] sizes = new long[n], modified = new long[n];
+            boolean[] active = new boolean[n];
+            long own = 0;
+            for (int i = 0; i < n; i++) {
+                names[i] = fs[i].getName();
+                own += sizes[i] = fs[i].length();
+                modified[i] = fs[i].lastModified();
+                active[i] = activeParts.contains(names[i]);
             }
-        });
+            long room = Disk.room(own, dir.getUsableSpace());
+            boolean[] gone = Disk.plan(names, sizes, modified, active, System.currentTimeMillis(), full ? Math.min(room, own / 2) : room);
+            for (int i = 0; i < n; i++) {
+                if (gone[i] && !activeParts.contains(names[i]) && fs[i].lastModified() == modified[i]) fs[i].delete();
+            }
+        }
     }
 
     /** The picture cache on the TV's storage (1.9.0). Plain Java, for the host checks. */
     static final class Disk {
-        /** Its room: past it, the oldest files go first. Pictures and TMDB's answers. */
+        /** Its room: past it, the oldest files go first. Pictures and TMDB's answers. See {@link #room}. */
         static final long MAX = 256L * 1024 * 1024;
+        /** What the TV keeps free for everything else, and what pictures get even then. */
+        static final long SPARE = 200L * 1024 * 1024, LEAST = 48L * 1024 * 1024;
+
+        /** Its room on this TV: less when there's hardly any left. {@code own}: what it holds, {@code free}: what's free next to that. */
+        static long room(long own, long free) { return Math.max(LEAST, Math.min(MAX, own + free - SPARE)); }
+
         /** Files not renewed for this long go anyway; a half-done download nobody's writing, once it's this old. */
         static final long AGE_MS = 14L * 24 * 3600 * 1000, PART_AGE_MS = 5L * 60 * 1000;
 
         private Disk() {}
+
+        /** Whether it went wrong because the TV's storage is full. */
+        static boolean full(Throwable t) {
+            for (int i = 0; t != null && i < 5; i++, t = t.getCause()) {
+                String s = String.valueOf(t.getMessage());
+                if (s.contains("ENOSPC") || s.contains("No space left")) return true;
+            }
+            return false;
+        }
 
         /** A picture that's used counts from today again, at most once a day (1.10.1): two weeks is for what nobody looks at any more. */
         static final long RENEW_MS = 24L * 3600 * 1000;

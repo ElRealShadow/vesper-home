@@ -124,7 +124,7 @@ public class MediaMetadata {
 }""",
 "android/media/session/PlaybackState.java": """package android.media.session;
 public class PlaybackState {
-    public static final long ACTION_PAUSE = 2, ACTION_PLAY = 4, ACTION_SKIP_TO_NEXT = 32, ACTION_PLAY_PAUSE = 512;
+    public static final long ACTION_PAUSE = 2, ACTION_PLAY = 4, ACTION_SKIP_TO_NEXT = 32, ACTION_SKIP_TO_PREVIOUS = 16, ACTION_PLAY_PAUSE = 512;
     final int s; long at, can;
     public PlaybackState(int s) { this.s = s; }
     public PlaybackState(int s, long at, long can) { this.s = s; this.at = at; this.can = can; }
@@ -159,7 +159,7 @@ public class MediaController {
     public long at, can;
     public final List<String> told = new ArrayList<>();
     public PlaybackState getPlaybackState() { stateAsked++; return new PlaybackState(state, at, can); }
-    public class TransportControls { public void play() { told.add("play"); } public void pause() { told.add("pause"); } public void skipToNext() { told.add("next"); } }
+    public class TransportControls { public void play() { told.add("play"); } public void pause() { told.add("pause"); } public void skipToNext() { told.add("next"); } public void skipToPrevious() { told.add("previous"); } }
     public TransportControls getTransportControls() { return new TransportControls(); }
     public String getPackageName() { return pkg; }
     public PlaybackInfo getPlaybackInfo() { kindAsked++; PlaybackInfo i = new PlaybackInfo(); i.a = new android.media.AudioAttributes(); i.a.type = kind; return i; }
@@ -474,10 +474,18 @@ public class Probe {
             pairs.clear();
             music.can = 2;
             play(music);
+            music.told.clear();
+            truth(!np.skip(1) && !np.skip(-1) && music.told.isEmpty(), "Left and Right under the cover: its app can't be told");
             truth(np.canPause() && !np.canNext() && (!home || pairs.size() == 1), "it can't go to the next one any more: Home hears of it");
             music.can = 4 | 32;
             played(music);
             truth(!np.canPause() && np.canNext(), "it can only be told to play: nothing to pause");
+            truth(np.skip(1) && !np.skip(-1) && "[next]".equals(music.told.toString()), "Right under the cover: the next song; this one can't go back");
+            music.can = 16;
+            played(music);
+            truth(np.skip(-1) && !np.skip(1) && "[next, previous]".equals(music.told.toString()), "Left: the song before");
+            music.told.clear();
+            music.told.add("next"); // as before these
             music.can = 2 | 4 | 32;
             played(music);
             np.pauseOrPlay();

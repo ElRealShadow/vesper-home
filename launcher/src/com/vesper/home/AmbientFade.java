@@ -11,13 +11,13 @@ import android.widget.FrameLayout;
  * The soft dark fades behind Ambient's text, one towards each corner that has any (1.9.0: the two along the bottom;
  * 1.9.2: the top left too, where the film's name is every other picture): none on a dark picture,
  * as much as a light one needs there (Tone.ambient). Home's Ambient and the TV's screensaver both use it, over the pictures and their
- * 32% shade, under the text. Each picture is measured off the main thread; its fade comes with it.
+ * light shade, under the text. Each picture is measured off the main thread; its fade comes with it.
  */
 final class AmbientFade {
-    static final float[] NONE = {0f, 0f, 0f};
     private final View left, right, top;
-    /** The film's name is at the top left, so its fade is there and not at the bottom left. */
-    private boolean nameOnTop;
+    /** Where the clock and the name are ({@link Calm}), and whether there is a name. */
+    private int place;
+    private boolean name;
 
     /** The fades, added to {@code into} at {@code index} (under what comes after them), hidden. */
     AmbientFade(Context c, FrameLayout into, int index, int screenW, int screenH) {
@@ -43,9 +43,9 @@ final class AmbientFade {
         return v;
     }
 
-    /** On a picture worker, never the main thread: what each corner needs, from the picture as a {@code sw} x {@code sh} screen shows it. */
-    static float[] measure(Bitmap bm, int sw, int sh) {
-        if (bm == null) return NONE;
+    /** On a picture worker, never the main thread: what each corner needs and where it's calm, from the picture as a {@code sw} x {@code sh} screen shows it. */
+    static Calm measure(Bitmap bm, int sw, int sh) {
+        if (bm == null) return Calm.NONE;
         try {
             int[] r = Tone.shown(bm.getWidth(), bm.getHeight(), sw, sh);
             int cw = r[2] - r[0], ch = r[3] - r[1];
@@ -61,23 +61,28 @@ final class AmbientFade {
             int[] px = new int[Tone.SAMPLE_W * Tone.SAMPLE_H];
             small.getPixels(px, 0, Tone.SAMPLE_W, 0, 0, Tone.SAMPLE_W, Tone.SAMPLE_H);
             if (small != bm) small.recycle();
-            return Tone.ambient(px, Tone.SAMPLE_W, Tone.SAMPLE_H);
+            return new Calm(Tone.ambient(px, Tone.SAMPLE_W, Tone.SAMPLE_H), Calm.busy(bm, sw, sh));
         } catch (Throwable t) {
-            return NONE; // a picture let go meanwhile: no extra fade
+            return Calm.NONE; // a picture let go meanwhile: no extra fade, and everything in its own corner
         }
     }
 
-    /** To {@code need} (from {@link #measure}) in {@code ms}, the picture's own fade; 0 at once. */
-    void show(float[] need, int ms) {
-        to(left, nameOnTop ? 0f : need[0] * Tone.AMBIENT_FADE_MAX, ms);
-        to(right, need[1] * Tone.AMBIENT_FADE_MAX, ms);
-        to(top, nameOnTop ? need[2] * Tone.AMBIENT_FADE_MAX : 0f, ms);
+    /** To what {@code look} (from {@link #measure}) needs in {@code ms}, the picture's own fade; 0 at once. */
+    void show(Calm look, int ms) {
+        float[] need = look.need;
+        boolean clockLeft = Calm.clockLeft(place), high = Calm.nameOnTop(place);
+        to(left, (clockLeft ? need[3] : high ? 0f : need[0]) * Tone.AMBIENT_FADE_MAX, ms);
+        to(right, clockLeft ? 0f : need[1] * Tone.AMBIENT_FADE_MAX, ms);
+        to(top, name && high ? need[2] * Tone.AMBIENT_FADE_MAX : 0f, ms);
     }
 
-    /** Where the name of the picture that comes next is ({@link AmbientTitle#show}): told before its {@link #show}. */
-    void nameOnTop(boolean top) { nameOnTop = top; }
+    /** Where the clock and the name are on the picture that comes next: told before its {@link #show}. */
+    void stands(int place, boolean name) {
+        this.place = place;
+        this.name = name;
+    }
 
-    void hide(int ms) { show(NONE, ms); }
+    void hide(int ms) { show(Calm.NONE, ms); }
 
     private static void to(View v, float alpha, int ms) {
         v.animate().cancel();

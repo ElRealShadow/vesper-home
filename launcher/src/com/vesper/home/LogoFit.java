@@ -4,6 +4,9 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.BitmapRegionDecoder;
+import android.graphics.Canvas;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.Paint;
 import android.graphics.Rect;
 
 import java.io.File;
@@ -70,6 +73,30 @@ final class LogoFit {
     private static int cleared;
 
     private LogoFit() {}
+
+    private static final java.util.Set<String> unfit = new java.util.HashSet<>();
+    /** So many of a title's logos are tried at most. */
+    static final int TRIES = 3;
+
+    /** This logo turned out not to be there, or too dark to read ({@link #name}), until Vesper starts again. */
+    static boolean unfit(String link) { synchronized (unfit) { return link != null && unfit.contains(Sizes.name(link)); } }
+
+    /** Nothing to show for a title's name: no logo, or an {@link #unfit} one. */
+    static boolean none(String link) { return link == null || link.isEmpty() || unfit(link); }
+
+    /** This logo can't be had, and another one can be asked for: an {@link #unfit} one, or another site's that gave no answer. TMDB's own without an answer: then neither has the next one. */
+    static boolean other(String link) { return unfit(link) || link != null && Sizes.size(link) == null; }
+
+    /** A logo for a title that has {@link #none}: {@code then} gets its link on the main thread, or null. A black one, or one a list names that isn't there, isn't the end of it (1.10.2). */
+    static void ask(Context c, Nuvio.Item it, java.util.function.Consumer<String> then) {
+        final Context app = c.getApplicationContext();
+        U.IO.execute(() -> {
+            String l = null;
+            try { l = Streaming.tmdbLogo(app, it); } catch (Throwable ignored) {} // none: its name in letters
+            final String found = l;
+            U.MAIN.post(() -> then.accept(found));
+        });
+    }
 
     private static String key(String uri, int tileW, int tileH) { return uri + "@" + tileW + "x" + tileH; }
 
@@ -138,11 +165,13 @@ final class LogoFit {
         return out;
     }
 
-    static Fit measure(Bitmap b) {
+    static Fit measure(Bitmap b) { return measure(pixels(b), b.getWidth(), b.getHeight()); }
+
+    private static int[] pixels(Bitmap b) {
         int w = b.getWidth(), h = b.getHeight();
         int[] px = new int[w * h];
         b.getPixels(px, 0, w, 0, 0, w, h);
-        return measure(px, w, h);
+        return px;
     }
 
     /** {@code px} is ARGB, row by row. */
@@ -225,8 +254,13 @@ final class LogoFit {
         final String url = Sizes.name(link);
         final String key = url + "@" + boxW + "x" + boxH + fills;
         final Context app = c.getApplicationContext();
+        if (unfit(link)) { cb.done(null); return; }
         Img.load(c, url, boxW, prio, owner, target, bm -> {
-            if (bm == null || GuideActivity.darkLogo(bm)) { cb.done(null); return; }
+            if (bm == null || GuideActivity.darkLogo(bm) && !coloured(bm)) {
+                if (bm != null || Img.gone(url)) synchronized (unfit) { unfit.add(url); }
+                cb.done(null);
+                return;
+            }
             Bitmap made;
             final int turn;
             synchronized (names) { made = names.get(key); turn = cleared; }
@@ -268,11 +302,89 @@ final class LogoFit {
         try {
             int w = bm.getWidth(), h = bm.getHeight();
             int file = fileWidth(app, url);
-            int[] p = placed(measure(bm), w, h, file / (float) w, asBefore(url, w, file), boxW, boxH, fills);
-            return cut(app, url, bm, new Fit(p[0], p[1], p[2], p[3], 0, false), p[4], p[5]);
+            Fit f = measure(bm);
+            int[] p = placed(f, w, h, file / (float) w, asBefore(url, w, file), boxW, boxH, fills);
+            Bitmap b = cut(app, url, bm, new Fit(p[0], p[1], p[2], p[3], 0, false), p[4], p[5]);
+            float[] k = f.picture || f.bg != 0 ? null : lighter(pixels(bm), w, f, LIGHTER);
+            return k == null ? b : lit(b, k);
         } catch (Throwable t) {
             return bm; // it can't be read or there's no room for a copy: whole, as it came
         }
+    }
+
+    /** How much lighter a film's name that's hard to read gets: 0 leaves it, 1 is its colour at its brightest, softened. One number, to judge on a TV. */
+    static final float LIGHTER = 0.25f;
+    /** Below this light (linear, 0 to 1) ink is hard to read on Vesper's shade: less than 3 to 1. */
+    static final double READS = 0.12;
+
+    /**
+     * What each colour of a name that's hard to read is multiplied by, and what's added (0 to 255); null for one that can be
+     * read: a third of its ink can, or it's a filled block with its letters in it.
+     */
+    static float[] lighter(int[] px, int picW, Fit f, float share) {
+        int ink = 0, reads = 0, dark = 0;
+        double r = 0, g = 0, b = 0;
+        for (int y = f.y; y < f.y + f.h; y++) for (int x = f.x; x < f.x + f.w; x++) {
+            int p = px[y * picW + x];
+            if (alpha(p) < 140) continue;
+            ink++;
+            if (light(p) >= READS) { reads++; continue; }
+            dark++;
+            r += (p >> 16) & 0xFF;
+            g += (p >> 8) & 0xFF;
+            b += p & 0xFF;
+        }
+        if (share <= 0 || dark == 0 || reads * 3 >= ink || ink > PICTURE_SHARE * f.w * f.h) return null;
+        return gain(r / dark, g / dark, b / dark, share);
+    }
+
+    private static float[] gain(double r, double g, double b, float share) {
+        double up = 255 / Math.max(1, Math.max(r, Math.max(g, b))), white = 0.3;
+        return new float[] {(float) (1 - share + share * up * (1 - white)), (float) (share * 255 * white)};
+    }
+
+    /** From here on a name's strongest colour is a colour, not black (0 to 255). */
+    static final int COLOUR = 100;
+    /** The least light (linear, 0 to 1) such a name needs once it's {@link #lighter}: that of the deep red one drawn for Kristof on 31 December. */
+    static final double SEEN = 0.08;
+
+    /**
+     * A name that's dark by its brightness, but a colour you can read once it's {@link #lighter} (GitHub #35): a dark red one,
+     * as red counts for little there. Blue counts for even less: a deep one stays hard to read, so like black it's the name in white.
+     */
+    static boolean coloured(int r, int g, int b) {
+        if (Math.max(r, Math.max(g, b)) < COLOUR) return false;
+        float[] k = gain(r, g, b, LIGHTER);
+        return 0.2126 * linear(lit(r, k)) + 0.7152 * linear(lit(g, k)) + 0.0722 * linear(lit(b, k)) >= SEEN;
+    }
+
+    private static int lit(int c, float[] k) { return Math.min(255, Math.round(c * k[0] + k[1])); }
+
+    /** The same of a picture, by the average of its ink in as many points as {@link GuideActivity#darkLogo} looks at. A filled block isn't made {@link #lighter} (looked at a little wider here, in fewer points): that one needs letters in it you can read. */
+    private static boolean coloured(Bitmap bm) {
+        int w = bm.getWidth() - 1, h = bm.getHeight() - 1, r = 0, g = 0, b = 0, n = 0, reads = 0;
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 24; x++) {
+            int p = bm.getPixel(x * w / 23, y * h / 15);
+            if (alpha(p) < 140) continue;
+            r += (p >> 16) & 0xFF;
+            g += (p >> 8) & 0xFF;
+            b += p & 0xFF;
+            n++;
+            if (light(p) >= READS) reads++;
+        }
+        return n > 0 && (GuideActivity.block(bm, PICTURE_SHARE - 0.05f) ? reads * 20 >= n : coloured(r / n, g / n, b / n));
+    }
+
+    private static double light(int p) { return 0.2126 * linear((p >> 16) & 0xFF) + 0.7152 * linear((p >> 8) & 0xFF) + 0.0722 * linear(p & 0xFF); }
+
+    private static double linear(int c) { return c <= 10 ? c / 255.0 / 12.92 : Math.pow((c / 255.0 + 0.055) / 1.055, 2.4); }
+
+    private static Bitmap lit(Bitmap b, float[] k) {
+        Bitmap out = Bitmap.createBitmap(b.getWidth(), b.getHeight(), Bitmap.Config.ARGB_8888);
+        Paint p = new Paint();
+        p.setColorFilter(new ColorMatrixColorFilter(new float[] {k[0], 0, 0, 0, k[1], 0, k[0], 0, 0, k[1], 0, 0, k[0], 0, k[1], 0, 0, 0, 1, 0}));
+        new Canvas(out).drawBitmap(b, 0, 0, p);
+        return out;
     }
 
     private static int fileWidth(Context app, String url) {

@@ -68,7 +68,7 @@ public class HomeButtonService extends AccessibilityService {
     private long tvOffAt, lastAskAt;    // elapsedRealtime: HDMI went away / we last asked who's watching
     private boolean screenRxOn, hdmiRxOn;
     /** Context.RECEIVER_NOT_EXPORTED (API 33); Vesper compiles against an older SDK. */
-    private static final int RECEIVER_NOT_EXPORTED_FLAG = 0x4;
+    static final int RECEIVER_NOT_EXPORTED_FLAG = 0x4;
     /** Android's (hidden) HDMI hotplug broadcast, sticky, extra "state": the TV on the other end on or off. */
     private static final String ACTION_HDMI_PLUGGED = "android.intent.action.HDMI_PLUGGED";
     private final BroadcastReceiver screenRx = new BroadcastReceiver() {
@@ -81,6 +81,7 @@ public class HomeButtonService extends AccessibilityService {
                 Events.note(HomeButtonService.this, Events.What.ASLEEP);
                 appAtSleep = lastApp;
                 if (volumeHold != null) volumeHold.stop(); // no volume steps in the dark (1.9.0)
+                if (lastMinute != null) lastMinute.away(0);
             } else if (Intent.ACTION_SCREEN_ON.equals(a)) {
                 Events.note(HomeButtonService.this, Events.What.AWAKE);
                 main.removeCallbacks(wakeAsk);
@@ -121,8 +122,43 @@ public class HomeButtonService extends AccessibilityService {
         lastAskAt = SystemClock.elapsedRealtime();
         openVesper(HomeActivity.EXTRA_WAKE_PICKER, null);
     };
+    /** The sleep timer's last minute, while it's on screen. */
+    private LastMinute lastMinute;
+
+    /**
+     * The TV goes off at {@code at}, in a minute: says so in the corner. False: it can't, so the TV's short message comes. On
+     * Home with its buttons that one comes too: the corner has buttons, and the moon beside the clock has the time.
+     */
+    static boolean lastMinute(long at) {
+        HomeButtonService s = live;
+        if (s == null || homeUp && !HomeActivity.ambientUp) return false;
+        try {
+            if (s.lastMinute != null) s.lastMinute.away(0);
+            final LastMinute[] it = new LastMinute[1];
+            it[0] = s.lastMinute = new LastMinute(s, at - System.currentTimeMillis(), () -> {
+                if (s.lastMinute != it[0]) return; // a newer one is up
+                s.lastMinute = null;
+                s.askForKeys();
+            });
+            s.askForKeys();
+            return true;
+        } catch (Throwable t) {
+            android.util.Log.w(TAG, "last minute: " + t);
+            s.lastMinute = null;
+            return false;
+        }
+    }
+
+    /** Home's buttons are there: the corner is theirs. */
+    static void clearCorner() {
+        HomeButtonService s = live;
+        if (s != null && s.lastMinute != null) s.lastMinute.away(0);
+    }
+
     private boolean homeWaitingSecond;  // waiting briefly after a single Home press for a second press
     private boolean homeIsSecond;       // the Home press going on is the second of two quick presses
+    private long homeAt = -1;           // Vesper was opened at once for the last press, let go then; -1: it wasn't
+    private String homeFrom;            // over this app, for a second press right after
     private boolean homeHeld;           // ... and has been held long enough to open All apps
     private final Runnable pendingHome = () -> {
         homeWaitingSecond = false;
@@ -152,8 +188,18 @@ public class HomeButtonService extends AccessibilityService {
      */
     static boolean sayOff(Context c) {
         int left = c.getSharedPreferences(STATE, Context.MODE_PRIVATE).getInt(K_SAY_OFF, 0);
-        return left > 0 && sayOff(left, SettingsActivity.serviceOn(c), SettingsActivity.isHome(c));
+        return left > 0 && sayOff(left, SettingsActivity.serviceOn(c) && !stopped(), SettingsActivity.isHome(c));
     }
+
+    /** How long after Home comes up it surely runs, also while a TV is still starting. */
+    static final long START_MS = 60_000;
+    /** It wasn't running when Home had been up that long. */
+    private static boolean missing;
+
+    static void lookedAt(Context c) { missing = live == null && SettingsActivity.serviceOn(c); }
+
+    /** On in the TV's settings, and still not running: Android stops one that failed too often, and then says it's on. */
+    static boolean stopped() { return missing && live == null; }
 
     /** It was there to read: one time less. */
     static void saidOff(Context c) { saysOff(c, c.getSharedPreferences(STATE, Context.MODE_PRIVATE).getInt(K_SAY_OFF, 0) - 1); }
@@ -169,8 +215,8 @@ public class HomeButtonService extends AccessibilityService {
     }
 
     /** Where Home notes whether it is on screen (its own small file, so Home's settings listener never sees it). */
-    private static final String STATE = "home_state", K_IN_FRONT = "home_in_front";
-    private static volatile boolean homeUp; // the same, while Vesper runs
+    static final String STATE = "home_state", K_IN_FRONT = "home_in_front";
+    static volatile boolean homeUp; // the same, while Vesper runs
     private final FireHome fireHome = new FireHome();
 
     /** How soon after an update this service must be back for it to count as "the update just stopped Home". */
@@ -181,6 +227,7 @@ public class HomeButtonService extends AccessibilityService {
         homeUp = inFront;
         if (inFront || live == null) Events.note(c, inFront ? Events.What.IN_FRONT : Events.What.LEFT); // else the app that comes tells
         if (inFront) FireHome.vesperUp(SystemClock.uptimeMillis());
+        if (inFront && !HomeActivity.ambientUp) clearCorner();
         c.getSharedPreferences(STATE, Context.MODE_PRIVATE).edit().putBoolean(K_IN_FRONT, inFront).apply();
     }
 
@@ -215,6 +262,9 @@ public class HomeButtonService extends AccessibilityService {
 
     /** Whether {@link #turnOff} can work here: Android 9 and later let the service do it. */
     static boolean canTurnOff() { return live != null && Build.VERSION.SDK_INT >= 28; }
+
+    /** Android runs it now: a press of Home comes here. */
+    static boolean runs() { return live != null; }
 
     /** Puts the device to sleep (Android calls it locking the screen), and the TV with it. Only when you asked for it. */
     static boolean turnOff() {
@@ -350,6 +400,7 @@ public class HomeButtonService extends AccessibilityService {
         main.removeCallbacks(recentsNeverCame);
         main.removeCallbacks(wakeAsk);
         if (volumeHold != null) volumeHold.stop();
+        if (lastMinute != null) lastMinute.away(0);
         if (screenRxOn || hdmiRxOn) {
             // One receiver for both registrations: unregistering it removes both.
             screenRxOn = false;
@@ -362,6 +413,10 @@ public class HomeButtonService extends AccessibilityService {
     @Override public boolean onKeyEvent(KeyEvent e) {
         watchVolume(e); // never takes the key: every event below still goes where it went before
         fireHome.button(e.getKeyCode(), SystemClock.uptimeMillis()); // nor does this
+        if (lastMinute != null) {
+            if (lastMinute.key(e)) return true;
+            if (leaveKeys()) return false; // asked for only for that OK: every other button stays the TV's
+        }
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_HOME:
                 if (homeInSaver(e)) return false;
@@ -403,7 +458,7 @@ public class HomeButtonService extends AccessibilityService {
         try {
             android.accessibilityservice.AccessibilityServiceInfo info = getServiceInfo();
             if (info == null) return;
-            boolean leave = U.prefs(this).getBoolean(U.P_NO_KEYS, false);
+            boolean leave = leaveKeys() && lastMinute == null; // for that one minute they're asked for: OK gives more time
             int flags = keyFlags(info.flags, leave);
             if (flags == info.flags) return; // each change makes Android drop the presses going on: only when needed
             info.flags = flags;
@@ -412,12 +467,16 @@ public class HomeButtonService extends AccessibilityService {
             main.removeCallbacks(onHomeHeld);
             main.removeCallbacks(pendingHome);
             homeWaitingSecond = homeIsSecond = homeHeld = false;
+            homeAt = -1;
             if (volumeHold != null) volumeHold.stop();
             android.util.Log.i(TAG, "fix for holding Volume: " + (leave ? "on, every button is the TV's" : "off"));
         } catch (Throwable t) { // the service goes on as it was
             android.util.Log.w(TAG, "fix for holding Volume: " + t);
         }
     }
+
+    /** "Fix for holding Volume" is on. */
+    private boolean leaveKeys() { return U.prefs(this).getBoolean(U.P_NO_KEYS, false); }
 
     private VolumeHold volumeHold;
 
@@ -473,6 +532,7 @@ public class HomeButtonService extends AccessibilityService {
     private final android.content.SharedPreferences.OnSharedPreferenceChangeListener remapChanged = (p, key) -> {
         if (key == null || Remap.P_MAP.equals(key) || U.P_PROFILE_REV.equals(key)) loadRemap();
         if (key == null || U.P_NO_KEYS.equals(key)) askForKeys();
+        if ((key == null || Sleep.P_AT.equals(key)) && lastMinute != null) lastMinute.timerChanged();
     };
 
     private void loadRemap() {
@@ -603,6 +663,9 @@ public class HomeButtonService extends AccessibilityService {
 
     /**
      * One press: Vesper. Two quick presses: recent apps (the TV's own screen without flashing Vesper first). Hold: All apps.
+     *
+     * <p>Where the recent apps are Vesper's own list, over Home, the first press doesn't wait for a second one (after 1.10.1):
+     * Home is right either way. The second counts by the times Android gives the buttons: Home coming up holds this up for a moment.
      */
     private void onHomeKey(KeyEvent e) {
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
@@ -611,7 +674,8 @@ public class HomeButtonService extends AccessibilityService {
             main.removeCallbacks(pendingHome);
             main.removeCallbacks(onHomeHeld);
             homeHeld = false;
-            if (homeWaitingSecond) {
+            if (homeAt >= 0 && e.getEventTime() - homeAt > DOUBLE_PRESS_MS) homeAt = -1;
+            if (homeWaitingSecond || homeAt >= 0) {
                 homeWaitingSecond = false;
                 homeIsSecond = true;
             } else {
@@ -625,16 +689,29 @@ public class HomeButtonService extends AccessibilityService {
         if (e.isCanceled() || homeHeld) {
             homeWaitingSecond = false;
             homeIsSecond = false;
+            homeAt = -1;
         } else if (homeIsSecond) {
             homeIsSecond = false;
             homeWaitingSecond = false; // a third quick press starts over
             Events.note(this, Events.What.HOME_TWICE);
-            openRecents();
+            if (homeAt >= 0) openVesper(HomeActivity.EXTRA_RECENT, homeFrom);
+            else openRecents();
+            homeAt = -1;
+        } else if (atOnce(homeUp, HomeActivity.ready(), hasRecents(this))) {
+            homeAt = e.getEventTime();
+            homeFrom = lastApp;
+            pendingHome.run();
         } else {
             homeWaitingSecond = true;
             main.postDelayed(pendingHome, DOUBLE_PRESS_MS);
         }
     }
+
+    /**
+     * Whether Home opens at the first press: over another app, with Home still there (building it anew takes so long that
+     * Android would keep a second press for itself), and not where two presses open the TV's own screen: Vesper would flash by.
+     */
+    static boolean atOnce(boolean homeInFront, boolean homeReady, boolean tvsRecents) { return !homeInFront && homeReady && !tvsRecents; }
 
     private boolean screenOn() {
         try {

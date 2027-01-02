@@ -17,6 +17,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -29,8 +30,9 @@ import java.util.List;
  * front, also on a TV where Vesper isn't the home screen. It shows what Home's Ambient shows: your own wallpapers
  * when Home uses those, otherwise the spotlight's titles (from what Home already saved, with the TMDB key you
  * have), a new one every minute, with the clock and the title's name. With "Art-Frame backdrop rotation" off it's
- * a clock that travels over black. Any button ends it, as with the TV's own; when it started over Vesper's Home, OK
- * also opens the title on screen there (1.7.1).
+ * a clock that travels over black. Started over Vesper's Home, it goes on with the picture that's up there. Left and
+ * Right turn the pictures, any other button ends it, as with the TV's own; over Home, OK also opens the title on
+ * screen there (1.7.1).
  *
  * It follows the two Ambient switches in Home & ambient. Which screensaver the TV uses is Android's setting:
  * Settings, Home & ambient, TV screensaver hands it to Vesper and back.
@@ -40,7 +42,7 @@ import java.util.List;
  */
 public class AmbientDream extends DreamService {
     private static final String TAG = "VesperAmbient";
-    private static final int FADE_MS = 2500;
+    private static final int FADE_MS = 2500, STEP_MS = 700; // a minute's own turn, and the one you asked for: as in Home's Ambient
 
     private final Object owner = new Object(), slot = new Object();
     private final Ambient.Deck<String> photos = new Ambient.Deck<>(new java.util.Random());
@@ -65,6 +67,8 @@ public class AmbientDream extends DreamService {
     private long startedAt;
     /** The evening look fading in or out (1.9.0), and where it's going. */
     private ValueAnimator toneAnim;
+    /** Where the clock and the name are ({@link Calm}). */
+    private int place = Calm.LOW;
     /** The soft fades behind the text on a light picture (1.9.0), and which picture's measure may still land. */
     private AmbientFade fade;
     /** Read on the picture worker too: a measure no longer needed is skipped there. */
@@ -75,13 +79,44 @@ public class AmbientDream extends DreamService {
      */
     private volatile int artTurn;
     private float toneTo = -1f;
+    /** Home, when this starts over it: what it shows goes on here. */
+    static final class From {
+        final HeroWall wall;
+        final HomeActivity.Seen film;
+        final String photo;
+        final boolean cover;
+        final int place;
+        final Bitmap look;
+
+        /** {@code film}, {@code photo}: what the picture is of, null for neither; {@code cover}: the album cover is over it; {@code place}: where its Ambient had the clock and the name, -1 for no Ambient; {@code look}: the whole screen. */
+        From(HeroWall wall, HomeActivity.Seen film, String photo, boolean cover, int place, Bitmap look) {
+            this.wall = wall;
+            this.film = film;
+            this.photo = photo;
+            this.cover = cover;
+            this.place = place;
+            this.look = look;
+        }
+    }
+
+    private From from;
+    /** Home as it looked, over everything: it fades, so its buttons go and the picture stays. */
+    private ImageView before;
+    /** What was up, for Left; which way you asked for (0: the minute's own turn); and that press, till it's let go. */
+    private final Ambient.Trail<HomeActivity.Seen> seenFilms = new Ambient.Trail<>();
+    private final Ambient.Trail<String> seenPhotos = new Ambient.Trail<>();
+    private int turnBy;
+    private final Held side = new Held();
+    /** Your wallpaper that's up. */
+    private String shownPhoto;
+
     /** The title OK asked for, for Home to open once it's back in front. */
     static final Ambient.Pick<Nuvio.Item> PICK = new Ambient.Pick<>();
 
     @Override public void onAttachedToWindow() {
         super.onAttachedToWindow();
         try {
-            setInteractive(false); // any button ends it
+            setInteractive(false); // any button ends it, but Left and Right when there's something to turn to
             setFullscreen(true);
             setScreenBright(true);
             build();
@@ -92,6 +127,8 @@ public class AmbientDream extends DreamService {
             clockBox = null;
             credit = null;
             cover = null;
+            from = null;
+            before = null;
             try {
                 View black = new View(this);
                 black.setBackgroundColor(Color.BLACK);
@@ -120,14 +157,21 @@ public class AmbientDream extends DreamService {
             wall.setDriftMs(24000);
             wall.setDriftOff(Motion.reduced(this));
             art.addView(wall, U.flp(U.MATCH, U.MATCH, Gravity.CENTER));
-            View shade = new View(this);
-            shade.setBackgroundColor(0x52000000); // Home's Ambient: 32% black, so the clock reads on any picture
+            Shade shade = new Shade(this); // as in Home's Ambient (v1.10.2; it was an even veil over the whole picture)
+            shade.set(V.BG, null);
+            shade.setAlpha(Ambient.SHADE);
             art.addView(shade, U.flp(U.MATCH, U.MATCH, Gravity.CENTER));
             // With the picture, never on black: dark in a corner only where a light picture needs it (1.9.0)
             fade = new AmbientFade(this, art, art.getChildCount(), U.W, U.H);
             r.addView(art, U.flp(U.MATCH, U.MATCH, Gravity.CENTER));
 
             credit = new AmbientTitle(this, r, edge, owner);
+            from = HomeActivity.handOver(SystemClock.uptimeMillis());
+            if (from != null) { // before the first frame: no black in between
+                wall.goOn(from.wall);
+                art.setAlpha(1f);
+                artShown = true;
+            }
         }
         if (prefs.getBoolean(U.P_AMBIENT_COVER, false)) cover = new AmbientCover(this, r, up -> guarded(() -> coverTurned(up)));
         if (prefs.getBoolean(U.P_AMBIENT_CLOCK, true)) {
@@ -150,6 +194,11 @@ public class AmbientDream extends DreamService {
                 if (rt - l != or - ol || b - t != ob - ot) guarded(() -> placeClock(false));
             });
         }
+        if (from != null && from.look != null) {
+            before = V.image(this, ImageView.ScaleType.FIT_XY);
+            before.setImageBitmap(from.look);
+            r.addView(before, U.flp(U.MATCH, U.MATCH, Gravity.CENTER));
+        }
         setContentView(r);
         root = r;
     }
@@ -159,15 +208,38 @@ public class AmbientDream extends DreamService {
         guarded(this::start);
     }
 
-    /** Any button ends the screensaver (Android does that); OK over Vesper's Home leaves word which title to open. */
+    /**
+     * Left and Right turn the pictures, or the songs under an album cover, as in Home's Ambient. Every other button ends the
+     * screensaver (Android does that); OK over Vesper's Home leaves word which title to open.
+     */
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        final boolean[] ours = {false};
         guarded(() -> {
-            if (dreaming && shown != null && (cover == null || !cover.seen()) && Ambient.opens(e.getAction(), e.getKeyCode(), e.getRepeatCount())
+            if (!dreaming) return;
+            int press = Ambient.press(e.getAction(), e.getKeyCode(), e.getRepeatCount());
+            if (side.rest(e.getAction(), e.getKeyCode(), e.getRepeatCount())) {
+                ours[0] = true;
+            } else if (press == Ambient.TURNS) {
+                ours[0] = turn(e.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
+                if (ours[0]) side.take(e.getKeyCode());
+            } else if (press == Ambient.OPENS && shown != null && (cover == null || !cover.seen())
                     && Ambient.overHome(HomeActivity.inFront, HomeActivity.leftFrontAt, startedAt)) {
                 PICK.offer(shown, SystemClock.uptimeMillis());
             }
         });
-        return super.dispatchKeyEvent(e);
+        return ours[0] || super.dispatchKeyEvent(e);
+    }
+
+    /** Left ({@code by} -1): the picture, or the song, before; Right (1): the next one. False: there's none to turn to. */
+    private boolean turn(int by) {
+        if (rest != null) return false;
+        if (coverUp()) return cover.skip(by);
+        if (wall == null || (source == Ambient.TITLES ? titles.size() : source == Ambient.PHOTOS ? photos.size() : 0) < 2) return false;
+        turnBy = by;
+        nextArt();
+        U.MAIN.removeCallbacks(minute); // from here on it's a minute again
+        U.MAIN.postDelayed(minute, Ambient.ART_MS);
+        return true;
     }
 
     private void start() {
@@ -189,8 +261,11 @@ public class AmbientDream extends DreamService {
         }
         U.MAIN.removeCallbacks(minute);
         U.MAIN.postDelayed(minute, Ambient.ART_MS);
+        final From home = from;
+        from = null; // Home's own from here on
         Rest.WATCH.begin(this, SystemClock.elapsedRealtime());
         if (Rest.WATCH.resting()) { // Home's Ambient was: it stays dark
+            beforeGone();
             rest(0);
             return;
         }
@@ -198,6 +273,7 @@ public class AmbientDream extends DreamService {
         if (wall == null) return; // the clock alone
         followEvening(true); // after sunset the pictures are dimmer and warmer, as on Home, from the first one (1.9.0)
         wall.resume();
+        if (home != null) goOn(home);
         final Context app = getApplicationContext();
         final boolean photosMode = Wallpapers.MODE_PHOTOS.equals(prefs.getString(Wallpapers.P_MODE, Wallpapers.MODE_TITLES));
         // a list of your own (Settings › Titles from) needs no TMDB key
@@ -225,9 +301,67 @@ public class AmbientDream extends DreamService {
                 source = found;
                 photos.set(foundIds);
                 titles.set(list);
-                nextArt();
+                if (!artShown) nextArt(); // else Home's picture has its minute first
             }));
         });
+    }
+
+    /** How long Home's buttons take to go: as when Home's own Ambient comes. */
+    private static final int GO_MS = 900;
+    /** Home showed an album cover: so long its look waits for the same one here. */
+    private static final int COVER_MS = 1500;
+
+    /** Home's look waits this long at most for the clock and the name to know their place. */
+    private static final int LOOK_MS = 500;
+
+    /** Home's picture is up already: its name and the soft fades come, and Home's look goes. */
+    private void goOn(From home) {
+        shown = home.film == null ? null : home.film.it;
+        shownPhoto = home.photo;
+        seenFilms.add(home.film, 1);
+        seenPhotos.add(home.photo, 1);
+        if (home.place >= 0) place = home.place; // under Home's look already
+        placeClock(false);
+        final int wait = home.cover && cover != null ? COVER_MS : 0;
+        U.MAIN.postDelayed(beforeGoes, Math.max(wait, LOOK_MS));
+        final Bitmap up = wall.current();
+        final int seq = ++fadeSeq;
+        U.ART.execute(() -> {
+            if (seq != fadeSeq) return;
+            final Calm need = AmbientFade.measure(up, U.W, U.H);
+            U.MAIN.post(() -> guarded(() -> {
+                if (!dreaming || seq != fadeSeq || fade == null) return;
+                stand(shown, need, GO_MS, home.place);
+                placeClock(before == null || before.getAlpha() < 1f); // under Home's look nobody sees it move
+                fade.show(need, GO_MS);
+                if (before == null || wait > 0) return;
+                U.MAIN.removeCallbacks(beforeGoes);
+                beforeGoes.run();
+            }));
+        });
+    }
+
+    /** The name comes up and the clock goes where this picture is calm; {@code known}: where that is, when Home knew already. */
+    private void stand(Nuvio.Item item, Calm look, int fadeMs, int known) {
+        boolean name = !AmbientTitle.line(item).isEmpty();
+        place = known >= 0 ? known : look.place(clockBox != null, name, name && credit.turn() ? Calm.HIGH : Calm.LOW);
+        credit.show(item, fadeMs, Calm.nameOnTop(place));
+        fade.stands(place, name);
+    }
+
+    private final Runnable beforeGoes = () -> guarded(() -> {
+        if (before != null) before.animate().alpha(0f).setDuration(GO_MS).withEndAction(this::beforeGone).start();
+    });
+
+    /** Its memory goes with it. */
+    private void beforeGone() {
+        U.MAIN.removeCallbacks(beforeGoes);
+        if (before == null) return;
+        ImageView was = before;
+        before = null;
+        was.animate().cancel();
+        was.setImageBitmap(null);
+        was.setVisibility(View.GONE);
     }
 
     /** Every minute: the clock moves on and the next picture comes. */
@@ -287,6 +421,10 @@ public class AmbientDream extends DreamService {
     /** The album cover came up or went (1.9.4): the pictures behind it stand still, and the clock keeps clear of it. */
     private void coverTurned(boolean up) {
         if (!dreaming || rest != null) return;
+        if (up && before != null) {
+            U.MAIN.removeCallbacks(beforeGoes);
+            beforeGoes.run();
+        }
         placeClock(true);
         if (wall == null) return;
         if (up) wall.pause();
@@ -298,8 +436,12 @@ public class AmbientDream extends DreamService {
 
     private void nextArt() {
         if (!dreaming || rest != null || wall == null || source == Ambient.NONE || coverUp()) return;
-        final Nuvio.Item item = source == Ambient.TITLES ? titles.next() : null;
-        final String id = source == Ambient.PHOTOS ? photos.next() : null;
+        final int by = turnBy < 0 ? -1 : 1, fadeMs = turnBy == 0 ? FADE_MS : STEP_MS;
+        turnBy = 0;
+        final HomeActivity.Seen was = source == Ambient.TITLES ? seenFilms.go(by) : null;
+        final String wasId = source == Ambient.PHOTOS ? seenPhotos.go(by) : null;
+        final Nuvio.Item item = was != null ? was.it : source == Ambient.TITLES ? nextTitle() : null;
+        final String id = wasId != null ? wasId : source == Ambient.PHOTOS ? nextPhoto() : null;
         final String uri = item != null ? SpotSource.picture(item) : id != null ? Wallpapers.uri(this, id) : null;
         if (uri == null) return;
         final int t = token;
@@ -314,20 +456,36 @@ public class AmbientDream extends DreamService {
                 }
                 return;
             }
-            showArt(bm, item, turn);
+            final HomeActivity.Seen now = item == null ? null : new HomeActivity.Seen(item, pictures.came());
+            showArt(bm, item, turn, fadeMs, () -> {
+                shownPhoto = id;
+                if (was != null || wasId != null) return;
+                pictures.shown(item); // really on the wall: next time round it may take its other picture
+                seenFilms.add(now, by);
+                seenPhotos.add(id, by);
+            });
         });
-        if (item != null) pictures.load(getApplicationContext(), item, uri, Sizes.wall(wallW), wallW, owner, slot, done);
+        if (item != null) pictures.load(getApplicationContext(), item, uri, Sizes.wall(wallW), wallW, owner, slot, was == null ? null : was.picture, done);
         else Img.load(getApplicationContext(), uri, wallW, Img.Lane.HERO, owner, slot, done);
     }
 
+    /** The next film; not the one Home left here. */
+    private Nuvio.Item nextTitle() {
+        Nuvio.Item it = titles.next();
+        return it != null && shown != null && HomeActivity.trendKey(it).equals(HomeActivity.trendKey(shown)) && titles.size() > 1 ? titles.next() : it;
+    }
+
+    private String nextPhoto() {
+        String id = photos.next();
+        return id != null && id.equals(shownPhoto) && photos.size() > 1 ? photos.next() : id;
+    }
+
     /**
-     * Home's evening look on the screensaver's pictures (1.9.0): from half an hour after sunset until sunrise, when the
-     * Evening switch is on (V.eveningNow, as Home). A first time at once; later a slow fade, or at once with Reduced
-     * motion. Only the pictures: the clock, the name and the credit stay as they are.
+     * Home's evening look on the screensaver's pictures (1.9.0), as far as the evening is ({@link V#eveningNow}). Only the pictures: the clock, the name and the credit stay as they are.
      */
     private void followEvening(boolean first) {
         if (wall == null) return;
-        float target = V.eveningNow(this) ? 1f : 0f;
+        float target = V.eveningNow(this);
         if (toneAnim != null && toneAnim.isRunning() && toneTo == target) return; // on its way there already
         int fade = Ambient.toneFade(wall.tone(), target, Motion.reduced(this), first);
         if (fade < 0) return;
@@ -347,44 +505,44 @@ public class AmbientDream extends DreamService {
 
     /**
      * A picture for the wall: measured first, then it and its corners' fade come together (1.9.0); dropped if a newer
-     * picture or turn ({@code turn}) came meanwhile, or the screensaver ended.
+     * picture or turn ({@code turn}) came meanwhile, or the screensaver ended. {@code up}: run once it's really up.
      */
-    private void showArt(final Bitmap bm, final Nuvio.Item item, final int turn) {
+    private void showArt(final Bitmap bm, final Nuvio.Item item, final int turn, final int fadeMs, final Runnable up) {
         final int seq = ++fadeSeq;
-        if (fade == null) { putArt(bm, item, AmbientFade.NONE); return; }
+        if (fade == null) { putArt(bm, item, Calm.NONE, fadeMs); up.run(); return; }
         U.ART.execute(() -> {
             if (seq != fadeSeq || turn != artTurn) return; // a newer one came: not measured
-            final float[] need = AmbientFade.measure(bm, U.W, U.H);
+            final Calm need = AmbientFade.measure(bm, U.W, U.H);
             U.MAIN.post(() -> guarded(() -> {
-                if (dreaming && seq == fadeSeq && turn == artTurn && wall != null) putArt(bm, item, need);
+                if (!dreaming || seq != fadeSeq || turn != artTurn || wall == null) return;
+                putArt(bm, item, need, fadeMs);
+                up.run();
             }));
         });
     }
 
-    private void putArt(Bitmap bm, Nuvio.Item item, float[] need) {
+    private void putArt(Bitmap bm, Nuvio.Item item, Calm need, int fadeMs) {
         shown = item;
-        pictures.shown(item); // really on the wall: next time round it may take its other picture
-        boolean top = credit != null && credit.show(item, 600);
-        if (fade != null) fade.nameOnTop(top);
+        if (credit != null && fade != null) stand(item, need, 600, -1);
         if (!artShown) {
             artShown = true;
             wall.show(bm, 1); // in place at once; the whole picture layer fades in from black
             art.animate().alpha(1f).setDuration(FADE_MS).start();
-            placeClock(true); // from travelling over black to its corner
             if (fade != null) fade.show(need, 0); // fades in with the whole layer
         } else {
-            wall.show(bm, FADE_MS);
-            if (fade != null) fade.show(need, FADE_MS);
+            wall.show(bm, fadeMs);
+            if (fade != null) fade.show(need, fadeMs);
         }
+        placeClock(true); // from travelling over black to its corner, or to this picture's calm side
     }
 
-    /** Over a picture: its corner, nudged each minute. Alone on black: one of six places across the screen. */
+    /** Over a picture: its corner, or the other one below ({@link Calm}), nudged each minute. Alone on black: one of six places across the screen. */
     private void placeClock(boolean animate) {
         if (clockBox == null || root == null || clockBox.getWidth() == 0) return;
         int w = root.getWidth() > 0 ? root.getWidth() : U.W, h = root.getHeight() > 0 ? root.getHeight() : U.H;
         float padX = V.px(edge), padY = V.dp(38);
         float roomX = Math.max(0f, w - 2 * padX - clockBox.getWidth()), roomY = Math.max(0f, h - 2 * padY - clockBox.getHeight());
-        final boolean alone = !artShown && !coverUp();
+        final boolean alone = !artShown && !coverUp(), left = !alone && !coverUp() && Calm.clockLeft(place);
         final float x, y;
         if (alone) {
             float[] at = Ambient.roam(step);
@@ -392,18 +550,21 @@ public class AmbientDream extends DreamService {
             y = padY + at[1] * roomY;
         } else {
             float[] n = Ambient.nudge(step);
-            x = padX + roomX + V.dpf(n[0]);
+            x = padX + (left ? 0 : roomX) + V.dpf(n[0]);
             y = padY + roomY + V.dpf(n[1]);
         }
         clockBox.animate().cancel();
+        final int side = left ? Gravity.START : Gravity.END; // the date under the time, on the edge it stands on
         if (!animate) {
+            clockBox.setGravity(side);
             clockBox.setTranslationX(x);
             clockBox.setTranslationY(y);
             clockBox.setAlpha(0.80f);
         } else if (alone || Math.abs(clockBox.getTranslationX() - x) > V.dp(40) || Math.abs(clockBox.getTranslationY() - y) > V.dp(40)) {
             // far away: out, over, in
-            clockBox.animate().alpha(0f).setDuration(700).withEndAction(() -> {
+            clockBox.animate().alpha(0f).setDuration(alone ? 700 : 300).withEndAction(() -> { // over a picture, before a name comes up in that corner
                 if (!dreaming) return;
+                clockBox.setGravity(side);
                 clockBox.setTranslationX(x);
                 clockBox.setTranslationY(y);
                 clockBox.animate().alpha(0.80f).setDuration(700).start();
@@ -435,9 +596,27 @@ public class AmbientDream extends DreamService {
     @Override public void onDetachedFromWindow() {
         guarded(() -> {
             stop();
-            if (wall != null) wall.release();
+            letGo();
         });
         super.onDetachedFromWindow();
+    }
+
+    /**
+     * Android itself keeps a screensaver that has ended, and its window, in memory (its DreamActivityCallbacks; seen on
+     * Android 11 and 14, 1 January 2027). So nothing of ours stays on it: no pictures, no views.
+     */
+    private void letGo() {
+        if (wall != null) wall.release();
+        if (art != null) art.removeAllViews();
+        if (root != null) root.removeAllViews();
+        root = art = null;
+        wall = null;
+        clockBox = null;
+        clock = date = null;
+        credit = null;
+        cover = null;
+        fade = null;
+        shown = null;
     }
 
     private void stop() {
@@ -447,6 +626,8 @@ public class AmbientDream extends DreamService {
         token++;
         fadeSeq++; // a measure still on its way is dropped
         artTurn++;
+        from = null;
+        beforeGone();
         pictures.stop(); // a film's picture still on its way, or standing by, is dropped
         U.MAIN.removeCallbacks(minute);
         U.MAIN.removeCallbacks(retry);

@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Sleep timer: at the chosen time the Shield goes to sleep (and the TV turns off with it over
- * HDMI-CEC). A minute before, a short notice appears over whatever is playing. Turn off in Home's quick menu
+ * HDMI-CEC). A minute before, a line in the corner says so over whatever is playing ({@link LastMinute}). Turn off in Home's quick menu
  * does the same at once.
  *
  * Bedtime (1.8.0, GitHub #8) is the same every night: an hour before, the timer is set by itself, so Home shows it and
@@ -125,6 +125,12 @@ final class Sleep {
 
     /** A timer for a time of the day, once. */
     static void startAt(Context c, long at) { set(c, 1, at, Tr.s(R.string.hm_sleep_until, END)); }
+
+    /** {@code minutes} more on the timer that runs: Bedtime's stays Bedtime's. */
+    static void more(Context c, int minutes) {
+        int mode = mode(c);
+        set(c, mode != 0 ? mode : minutes, Math.max(System.currentTimeMillis(), at(c)) + minutes * 60_000L, Tr.s(R.string.hm_sleep_until, END));
+    }
 
     /** The {@code n} half hours after {@code now} on this TV's clock; not one that's only minutes away. */
     static long[] halfHours(long now, int n, TimeZone tz) {
@@ -234,6 +240,20 @@ final class Sleep {
     /** By the Home button service, or by debugging; a Fire TV's debugging answers a computer, never the TV itself. */
     static boolean possible(boolean service, boolean debugging, boolean fireTv) {
         return service || debugging && !fireTv;
+    }
+
+    /**
+     * A timer is set: whether it can turn off this TV is said now, while you're there, not in the night. Android's own question
+     * about debugging comes now too.
+     */
+    static void check(Context context) {
+        final Context c = context.getApplicationContext();
+        if (HomeButtonService.canTurnOff()) return;
+        final boolean may = possible(c);
+        U.ADB.execute(() -> {
+            if (may && AdbLocal.exec(c, "true") != null || HomeButtonService.canTurnOff()) return;
+            U.MAIN.post(() -> Toast.makeText(c, Tr.s(R.string.sl_cant), Toast.LENGTH_LONG).show());
+        });
     }
 
     /**

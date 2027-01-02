@@ -221,6 +221,17 @@ final class SearchSheet {
             @Override public void beforeTextChanged(CharSequence s, int st, int c, int a1) {}
             @Override public void onTextChanged(CharSequence s, int st, int b, int c) {}
             @Override public void afterTextChanged(Editable s) {
+                String typed = s == null ? "" : s.toString(), own = before ? added(last, typed) : typed;
+                before = false;
+                if (!own.equals(typed)) { // comes back here with only that
+                    int made = android.view.inputmethod.BaseInputConnection.getComposingSpanStart(s);
+                    if (made < 0 || made >= last.length()) s.delete(0, last.length()); // what the keyboard is still making of it stays
+                    else { // it goes on with the old word: it has to start anew
+                        put(own);
+                        input.setSelection(own.length());
+                    }
+                    return;
+                }
                 clearBtn.setVisibility(s != null && s.length() > 0 ? View.VISIBLE : View.GONE);
                 codeAway(); // the first letter, from your phone too
                 U.MAIN.removeCallbacks(runSearch);
@@ -252,6 +263,7 @@ final class SearchSheet {
             if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;
             int ch = ev.getUnicodeChar();
             if (!typed(ch)) return false;
+            if (before) input.setText(""); // what you looked for last time: a new search, not more of that one
             input.requestFocus();
             input.append(new String(Character.toChars(ch)));
             input.setSelection(input.length());
@@ -259,7 +271,15 @@ final class SearchSheet {
         };
         voiceBtn.setOnKeyListener(barKeys);
         phoneBtn.setOnKeyListener(barKeys);
-        input.setOnKeyListener(downToResults);
+        // Past the end of the text (1.10.2): on to the cross, or Close; before its start: Phone. Left to Android it stayed in the field.
+        input.setOnKeyListener((v, code, ev) -> {
+            if (downToResults.onKey(v, code, ev)) return true;
+            if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;
+            int at = input.getSelectionEnd();
+            if (at != input.getSelectionStart()) return false;
+            if (code == KeyEvent.KEYCODE_DPAD_RIGHT && at == input.length()) return (clearBtn.getVisibility() == View.VISIBLE ? clearBtn : closeBtn).requestFocus();
+            return code == KeyEvent.KEYCODE_DPAD_LEFT && at <= 0 && phoneBtn.requestFocus();
+        });
         clearBtn.setOnKeyListener(barKeys);
         closeBtn.setOnKeyListener(barKeys);
         content.addView(bar, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
@@ -461,8 +481,25 @@ final class SearchSheet {
 
     boolean isOpen() { return open; }
 
+    /** The words in the field are of the time before: Search was opened anew, and nothing typed yet. */
+    private boolean before;
+    private String last = "";
+
+    /** What you typed in the field with last time's words still in it: letters behind those are a new search, anything else changes them. */
+    static String added(String last, String now) {
+        return !last.isEmpty() && now.length() > last.length() && now.startsWith(last) ? now.substring(last.length()) : now;
+    }
+
+    /** Words from elsewhere (your voice, your phone, an earlier search): as they are. */
+    private void put(String words) {
+        before = false;
+        input.setText(words);
+    }
+
     void show() {
         showOverlay();
+        last = input.getText().toString();
+        before = !last.isEmpty();
         final String q = input.getText().toString().trim();
         if (q.length() < 2) renderRecent();
         // closed before TMDB answered (its answer was dropped), or typed just before Back: the titles are asked again
@@ -519,6 +556,7 @@ final class SearchSheet {
         final PhoneSetup p = new PhoneSetup(new PhoneSearch(new PhoneSearch.Tv() {
             @Override public void typed(String text) { U.MAIN.post(() -> { if (session == phoneSession) phoneTyped(text); }); }
             @Override public List<Nuvio.Item> search(String text) { return Streaming.searchMulti(app, text).titles; }
+            @Override public Nuvio.Item linked(String link) { return Streaming.linked(app, link); }
             @Override public byte[] poster(Nuvio.Item it) { return Img.bytes(app, posterOf(it)); }
             @Override public void open(Nuvio.Item it, String text) { U.MAIN.post(() -> { if (session == phoneSession) phoneOpen(it, text); }); }
             @Override public void asked() {
@@ -529,6 +567,11 @@ final class SearchSheet {
             @Override public boolean hasKey() { return !Streaming.tmdbKey(app).isEmpty(); }
         }));
         phone = p;
+        p.moved = () -> {
+            if (phone != p) return;
+            phoneStop();
+            phoneStart();
+        };
         final int px = V.dp(PHONE_CODE);
         U.IO.execute(() -> {
             Bitmap code = null;
@@ -578,7 +621,7 @@ final class SearchSheet {
             hideKeyboard();
             voiceBtn.requestFocus();
         }
-        input.setText(text);
+        put(text);
         input.setSelection(input.length());
     }
 
@@ -600,6 +643,7 @@ final class SearchSheet {
         if (bl != null) cardArt.setImageBitmap(bl);
         if (!open) {
             open = true;
+            U.MAIN.removeCallbacks(under);
             Streaming.dropOpening(); // you went on to Search (1.9.2)
             blockedSiblings.clear();
             savedFocusability.clear();
@@ -655,7 +699,7 @@ final class SearchSheet {
     void setVoiceQuery(String q) {
         if (TextUtils.isEmpty(q)) return;
         if (!open) show();
-        input.setText(q);
+        put(q);
         input.setSelection(q.length());
         U.MAIN.removeCallbacks(runSearch);
         performSearch();
@@ -726,7 +770,7 @@ final class SearchSheet {
                         ArrayList<String> matches = partial == null ? null : partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                         if (matches != null && !matches.isEmpty() && !TextUtils.isEmpty(matches.get(0))) {
                             String p = matches.get(0);
-                            input.setText(p);
+                            put(p);
                             input.setSelection(p.length());
                         }
                     }
@@ -807,6 +851,16 @@ final class SearchSheet {
     }
 
     /** Dismisses SearchSheet. When handing off to DetailsSheet/app (notifyDismiss=false), removes synchronously so focus never races. */
+    /** Gone from under that page, unless you're back already. */
+    private final Runnable under = this::away;
+    private void away() { if (!open && overlay.getParent() == host) host.removeView(overlay); }
+
+    /** The Home button while it's still under that page: that goes, and this isn't left over Home. */
+    void gone() {
+        U.MAIN.removeCallbacks(under);
+        away();
+    }
+
     void dismiss(boolean notifyDismiss) {
         if (!open) return;
         stopVoiceListening();
@@ -824,8 +878,8 @@ final class SearchSheet {
         savedFocusability.clear();
         overlay.animate().cancel();
         card.animate().cancel();
-        if (!notifyDismiss) {
-            if (overlay.getParent() == host) host.removeView(overlay);
+        if (!notifyDismiss) { // the page of what you picked comes over it, and then it goes: Home isn't seen in between
+            U.MAIN.postDelayed(under, Motion.reduced(act) ? 0 : FilmPage.OVER_MS * 3 / 4);
             return;
         }
         Motion.close(overlay, card, 170, () -> {
@@ -865,6 +919,7 @@ final class SearchSheet {
         }
         recentSec.setVisibility(View.GONE);
         shownQuery = q;
+        askedAt = Online.times;
 
         // 1. Instant local app matches
         boolean anyApps = fillAppMatches(q);
@@ -952,7 +1007,7 @@ final class SearchSheet {
         if (any || others) {
             emptyHint.setVisibility(View.GONE);
         } else {
-            emptyHint.setText(tmdbShown ? Tr.s(R.string.sr_no_matches, shownQuery) : Tr.s(R.string.sr_searching_for, shownQuery));
+            emptyHint.setText(tmdbShown ? nothing(shownQuery) : Tr.s(R.string.sr_searching_for, shownQuery));
             emptyHint.setVisibility(View.VISIBLE);
         }
         if (!inApps) return;
@@ -965,11 +1020,29 @@ final class SearchSheet {
         to.requestFocus();
     }
 
+    /** TMDB said nothing on what's on screen now, not even that there's nothing. */
+    private boolean noAnswer;
+    /** {@link Online#times} when it was asked. */
+    private int askedAt;
+
+    private String nothing(String q) { return noAnswer ? Tr.s(R.string.sk_down, "TMDB") : Tr.s(R.string.sr_no_matches, q); }
+
+    /** The internet is back: what's typed is looked for again if there was no answer. */
+    void backOnline() {
+        if (open && noAnswer && shownQuery != null) performSearch();
+    }
+
     private void renderTmdbResults(String q, Streaming.SearchResults res, boolean hadApps, final int token) {
+        if (res.noAnswer && askedAt != Online.times) { // the internet came back while this was still waiting for nothing
+            Streaming.SILENCE.heard();
+            performSearch();
+            return;
+        }
         tmdbShown = true;
+        noAnswer = res.noAnswer;
         boolean any = hadApps || !res.titles.isEmpty() || !res.people.isEmpty();
         if (!any) {
-            emptyHint.setText(Tr.s(R.string.sr_no_matches, q));
+            emptyHint.setText(nothing(q));
             emptyHint.setVisibility(View.VISIBLE);
             return;
         }
@@ -1137,7 +1210,7 @@ final class SearchSheet {
         for (int i = 0; i < list.size(); i++) {
             final String term = list.get(i);
             LinearLayout chip = pill(Icon.SEARCH, term, v -> {
-                input.setText(term);
+                put(term);
                 input.setSelection(term.length());
                 U.MAIN.removeCallbacks(runSearch);
                 performSearch();

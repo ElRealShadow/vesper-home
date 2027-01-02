@@ -65,6 +65,7 @@ public class GuideActivity extends Activity {
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         if (U.isNetflixButton(e)) return true;
         pressedAt = SystemClock.elapsedRealtime();
+        if (e.getKeyCode() == KeyEvent.KEYCODE_BACK && e.getRepeatCount() > 0) return true; // one press is one step back, however long it's held (1.10.2)
         return super.dispatchKeyEvent(e);
     }
     static final String P_SRC = "guide_src", P_FAV = "guide_fav", P_LAST = "guide_last", P_CAT = "guide_cat", P_LANG = "guide_lang", P_CC = "guide_cc", P_SRC_F = "guide_srcf";
@@ -263,9 +264,15 @@ public class GuideActivity extends Activity {
         if (!TextUtils.isEmpty(s)) return s;
         try {
             s = Http.get(RAW + kind + "/" + cc + ".json");
-            if (!TextUtils.isEmpty(s)) { write(listFile(c, kind, cc), s); return s; }
+            if (whole(s)) { write(listFile(c, kind, cc), s); return s; }
         } catch (Throwable ignored) {}
         return freshList(c, kind, cc, Long.MAX_VALUE);
+    }
+
+    /** Whether that's a list, not a page that says to sign in or half of one: those never take a saved list's place. */
+    static boolean whole(String s) {
+        String t = s == null ? "" : s.trim();
+        return t.startsWith("[") && t.endsWith("]") || t.startsWith("{") && t.endsWith("}");
     }
 
     /** Its saved copy, when that's younger than {@code freshMs}; else null. */
@@ -280,7 +287,8 @@ public class GuideActivity extends Activity {
 
     private static boolean fresh(Context c, String kind, String cc, long freshMs) {
         File f = listFile(c, kind, cc);
-        return f.exists() && System.currentTimeMillis() - f.lastModified() < freshMs;
+        long age = System.currentTimeMillis() - f.lastModified();
+        return f.exists() && age < freshMs && (age >= 0 || freshMs == Long.MAX_VALUE); // from the future: the clock was wrong
     }
 
     private static File listFile(Context c, String kind, String cc) { return new File(c.getCacheDir(), "guide_" + kind + "_" + cc + ".json"); }
@@ -361,23 +369,40 @@ public class GuideActivity extends Activity {
         boolean dark = false;
         try {
             if (b.hasAlpha() && b.getWidth() >= 4 && b.getHeight() >= 4) {
-                int w = b.getWidth() - 1, h = b.getHeight() - 1, clear = 0, total = 0, n = 0;
+                int w = b.getWidth() - 1, h = b.getHeight() - 1, clear = 0, total = 0, n = 0, bright = 0;
                 long lum = 0;
                 for (int y = 0; y < 16; y++)
                     for (int x = 0; x < 24; x++, total++) {
                         int px = b.getPixel(x * w / 23, y * h / 15), a = px >>> 24;
                         if (a <= 24) { clear++; continue; }
                         if (a < 140) continue;
-                        lum += (((px >> 16) & 255) * 299 + ((px >> 8) & 255) * 587 + (px & 255) * 114) / 1000;
+                        int l = (((px >> 16) & 255) * 299 + ((px >> 8) & 255) * 587 + (px & 255) * 114) / 1000;
+                        lum += l;
+                        if (l > 150) bright++;
                         n++;
                     }
-                dark = clear >= total * 0.25f && n > 0 && lum / n < 72;
+                dark = clear >= total * 0.25f && n > 0 && lum / n < 72
+                        && !(bright * 20 >= n && block(b)); // letters in a dark badge: they'd go with it in one white block (1.10.2)
             }
         } catch (RuntimeException ignored) {
             // a hardware bitmap can't be read: draw it as it is
         }
         synchronized (DARK_LOGOS) { DARK_LOGOS.put(b, dark); }
         return dark;
+    }
+
+    /** A filled badge, also one with empty room around it: its ink fills nearly all of its own box. Letters never do. */
+    static boolean block(Bitmap b) { return block(b, 0.85f); }
+
+    static boolean block(Bitmap b, float share) {
+        int w = b.getWidth() - 1, h = b.getHeight() - 1, n = 0, x0 = 48, x1 = -1, y0 = 32, y1 = -1;
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 48; x++) {
+                if ((b.getPixel(x * w / 47, y * h / 31) >>> 24) < 140) continue;
+                n++;
+                x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+            }
+        return n > 0 && n >= share * (x1 - x0 + 1) * (y1 - y0 + 1);
     }
 
     /** Sets a logo on an image view, as a white silhouette when it is dark on a see-through background. */
@@ -513,7 +538,7 @@ public class GuideActivity extends Activity {
     private final Runnable previewTask = this::previewFocused;
     private final Runnable infoTask = this::loadFullForFocus;
     private final Runnable hideBanner = () -> Motion.fade(banner, 0f, 250);
-    private final Runnable tick = new Runnable() { public void run() { clock.setText(fmt(System.currentTimeMillis() / 1000)); grid.invalidate(); updateInfo(); keepFresh(); U.MAIN.postDelayed(this, nextTick(System.currentTimeMillis())); } };
+    private final Runnable tick = new Runnable() { public void run() { zone(); clock.setText(fmt(System.currentTimeMillis() / 1000)); grid.invalidate(); updateInfo(); keepFresh(); U.MAIN.postDelayed(this, nextTick(System.currentTimeMillis())); } };
     /** On the minute itself, and halfway: the clock and the time on the line turn over together. */
     static long nextTick(long now) { return Math.min(30000, 60000 - now % 60000); }
 
@@ -684,10 +709,39 @@ public class GuideActivity extends Activity {
     }
 
     private boolean stopped;
-    private long loadedAt;
+    private long loadedAt; // by the clock that never jumps
+    /** The last load didn't get what it asked for: again as soon as the internet is back, and every few minutes until then. */
+    private boolean loadMissed;
+    /** How many before it didn't either. */
+    private int misses;
+    static final long MISSED_MS = 2 * 60_000L, EMPTY_MS = 65_000L;
+
+    /**
+     * Whether the list is loaded again by itself: after an hour, sooner when it missed something, and soonest with nothing on screen.
+     * {@code missed}: so many times in a row. Each time it waits longer, for a service that's down all evening. Plain Java.
+     */
+    static boolean loadDue(long loadedAt, long now, int missed, boolean empty, long still) {
+        if (loadedAt <= 0) return false;
+        long ago = now - loadedAt;
+        int times = 1 << Math.max(0, Math.min(missed - 1, 5));
+        if (missed > 0 && empty) return ago >= Math.min(5 * 60_000L, EMPTY_MS * times);
+        return still >= 60_000L && ago >= (missed > 0 ? Math.min(60 * 60_000L, MISSED_MS * times) : 60 * 60_000L);
+    }
+
+    /** What load {@code token} asked for didn't come. */
+    private void missed(int token) { U.MAIN.post(() -> { if (token == loadToken) loadMissed = true; }); }
     private static final long STALE_GUIDE_MS = 15 * 60_000L;
 
-    @Override protected void onStart() { super.onStart(); stopped = false; }
+    @Override protected void onStart() {
+        super.onStart();
+        stopped = false;
+        zone();
+    }
+
+    /** The times in the TV's own time zone: you can travel with a projector, and a TV can find out where it is with the guide open. */
+    private void zone() {
+        for (SimpleDateFormat t : new SimpleDateFormat[] {HM24, HM12, DAY}) t.setTimeZone(java.util.TimeZone.getDefault());
+    }
     @Override
     protected void onResume() {
         super.onResume();
@@ -721,7 +775,11 @@ public class GuideActivity extends Activity {
             applyGroup();
             relisted(on == null ? null : on.key());
         }
-        if (loadedAt > 0 && System.currentTimeMillis() - loadedAt > STALE_GUIDE_MS) loadAgain();
+        if (loadedAt > 0 && (loadMissed || SystemClock.elapsedRealtime() - loadedAt > STALE_GUIDE_MS)) {
+            misses = 0;
+            loadMissed = false;
+            loadAgain();
+        }
         schedulePreview(600);
     }
 
@@ -733,10 +791,13 @@ public class GuideActivity extends Activity {
 
     /** With the clock: a guide left open all evening is fetched again too, once an hour (1.10.1), and never while you're busy in it. */
     private void keepFresh() {
-        long now = System.currentTimeMillis();
-        if (loadedAt <= 0 || now - loadedAt < 60 * 60_000L || SystemClock.elapsedRealtime() - pressedAt < 60_000L || paused || glassMenu.isOpen() || dropOpen() || !find.isEmpty() || coverKind == COVER_ERROR) return; // (a channel that doesn't work would be tried again)
+        long now = SystemClock.elapsedRealtime();
+        if (!loadDue(loadedAt, now, loadMissed ? misses + 1 : 0, all.isEmpty(), now - pressedAt) || busy()) return;
         loadAgain();
     }
+
+    /** You're in the middle of something (or it's a channel that doesn't work, which would be tried again): not under your hands. */
+    private boolean busy() { return paused || glassMenu.isOpen() || dropOpen() || !find.isEmpty() || coverKind == COVER_ERROR; }
 
     @Override
     protected void onDestroy() {
@@ -1054,7 +1115,10 @@ public class GuideActivity extends Activity {
         final int token = ++loadToken;
         favToken++; // the favourites that were on their way belong to the load before
         ownIn = false;
-        loadedAt = System.currentTimeMillis();
+        loadedAt = SystemClock.elapsedRealtime();
+        misses = loadMissed ? misses + 1 : 0;
+        loadMissed = false;
+        grid.failed.clear(); // a logo that didn't come before may now
         plParts.clear();
         plBusy.clear();
         if (Playlist.CC.equals(cc)) {
@@ -1086,10 +1150,12 @@ public class GuideActivity extends Activity {
         try {
             final String c2 = Http.get(RAW + "c/" + cc + ".json");
             final String n2 = Http.get(RAW + "now/" + cc + ".json");
+            if (!whole(c2) || !whole(n2)) throw new java.io.IOException(); // the saved ones stay
             write(fc, c2); write(fn, n2);
             U.MAIN.post(() -> { if (token == loadToken) apply(cc, c2, n2); });
         } catch (Exception e) {
             Log.w(TAG, "load failed", e);
+            missed(token);
             U.MAIN.post(() -> {
                 if (token != loadToken || !all.isEmpty()) return;
                 iTitle.setText(Tr.s(R.string.gd_load_failed));
@@ -1192,6 +1258,7 @@ public class GuideActivity extends Activity {
                     });
                 } catch (Playlist.Failure f) {
                     final String why = f.getMessage(); // never contains the link
+                    if (f.soon) missed(token); // what stays wrong isn't asked for every few minutes
                     U.MAIN.post(() -> {
                         if (token != loadToken) return;
                         plBusy.remove(p.cc);
@@ -1208,6 +1275,7 @@ public class GuideActivity extends Activity {
                 boolean same = guideShown.containsKey(p.cc) && guideShown.get(p.cc) == p.guideAt(app) && !p.due(app); // its guide is on screen
                 PlaylistParser.Result r = same ? null : p.cached(app); // null: it failed, too, or the TV's storage is full
                 final Map<String, List<PlaylistParser.Prog>> g = r == null ? null : plGuide(app, p, r, true);
+                if (!same && p.due(app)) missed(token); // it still wants something: the TV was offline
                 U.MAIN.post(() -> {
                     if (token != loadToken) return;
                     plBusy.remove(p.cc);
@@ -1383,6 +1451,7 @@ public class GuideActivity extends Activity {
             failed = Tr.s(R.string.gd_addon_unreadable); // starts small: a capital is added where it's shown
         }
         final String why = failed;
+        missed(token);
         U.MAIN.post(() -> {
             if (token != loadToken || !all.isEmpty()) return;
             iTitle.setText(Tr.s(R.string.gd_addon_failed_title, t.label));
@@ -1511,7 +1580,7 @@ public class GuideActivity extends Activity {
     }
 
     /** Add-on schedules load one at a time, so a quick scroll doesn't flood the add-on (or the shared pool). */
-    private static final java.util.concurrent.ExecutorService SCHEDULES = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+    private static final java.util.concurrent.ExecutorService SCHEDULES = Lanes.of(1, r -> {
         Thread th = new Thread(r, "vesper-addon-epg");
         th.setDaemon(true);
         return th;
@@ -1776,7 +1845,7 @@ public class GuideActivity extends Activity {
         if (c != playing && c.streams != null) {
             String on = urlAt(playing, streamIdx);
             c.streams = tryOrder(c);
-            streamIdx = 0;
+            streamIdx = on.isEmpty() && streamIdx >= 0 ? 0 : -1; // -1: it isn't among them any more; when it fails, none of these gets the blame
             for (int i = 0; i < c.streams.length(); i++) if (urlAt(c, i).equals(on)) { streamIdx = i; break; }
         }
         playing = c;
@@ -2421,6 +2490,7 @@ public class GuideActivity extends Activity {
     private String playingQuality;
 
     private void play(Ch c, int idx) {
+        idx = Math.max(0, idx); // the one that's on isn't in the list any more (playingIs): the first
         dropZap();
         dropWaits();
         if (needsLinks(c)) { tuneAddon(c); return; }
@@ -2645,6 +2715,14 @@ public class GuideActivity extends Activity {
     private final Runnable playsTask = again::plays;
     private final Runnable reopenTask = () -> { if (playing != null && !stopped) reopen(); };
     private final Runnable netTask = () -> { if (coverKind == COVER_ERROR && !quiet) tryAgain(); };
+    /** The internet came (back) while the guide is there: the TV started before its Wi-Fi, say. What didn't come is asked for again. */
+    private final Runnable backTask = () -> {
+        if (!loadMissed && !all.isEmpty() && !Playlist.resting()) return;
+        Playlist.again();
+        misses = 0;
+        loadMissed = busy(); // then with the clock, once you're done
+        if (!loadMissed) loadAgain();
+    };
     private android.net.ConnectivityManager.NetworkCallback net;
 
     /** Buffering since its picture or sound: after {@link Again#FREEZE_MS} it's frozen. */
@@ -2727,16 +2805,36 @@ public class GuideActivity extends Activity {
         android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
         try {
             if (on && net == null) {
+                final boolean none = cm.getActiveNetwork() == null;
                 android.net.ConnectivityManager.NetworkCallback cb = new android.net.ConnectivityManager.NetworkCallback() {
+                    /** Whether the internet works; null: how it was when this started isn't told yet, and that's no news. */
+                    private Boolean works = none ? false : null;
+
                     @Override public void onAvailable(android.net.Network n) {
                         U.MAIN.removeCallbacks(netTask);
                         U.MAIN.postDelayed(netTask, 1500); // it has an address by then
+                        if (Boolean.FALSE.equals(works)) back();
+                    }
+
+                    /** The Wi-Fi can be there a while before the internet behind it. */
+                    @Override public void onCapabilitiesChanged(android.net.Network n, android.net.NetworkCapabilities nc) {
+                        boolean now = nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+                        if (now && Boolean.FALSE.equals(works)) back();
+                        works = now;
+                    }
+
+                    @Override public void onLost(android.net.Network n) { works = false; }
+
+                    private void back() {
+                        U.MAIN.removeCallbacks(backTask);
+                        U.MAIN.postDelayed(backTask, 1500);
                     }
                 };
                 cm.registerDefaultNetworkCallback(cb, U.MAIN);
                 net = cb;
             } else if (!on && net != null) {
                 U.MAIN.removeCallbacks(netTask);
+                U.MAIN.removeCallbacks(backTask);
                 android.net.ConnectivityManager.NetworkCallback cb = net;
                 net = null;
                 cm.unregisterNetworkCallback(cb);
@@ -2905,6 +3003,7 @@ public class GuideActivity extends Activity {
         }
 
         void worked(String channel, String url) {
+            if (url.isEmpty()) return; // it isn't in the list any more
             Seen s = seen(channel);
             String k = linkKey(url);
             s.good = k;
@@ -2912,6 +3011,7 @@ public class GuideActivity extends Activity {
         }
 
         void failed(String channel, String url, long now) {
+            if (url.isEmpty()) return;
             Seen s = seen(channel);
             String k = linkKey(url);
             if (k.equals(s.good)) s.good = null;
@@ -3152,7 +3252,7 @@ public class GuideActivity extends Activity {
             return;
         }
         if (!scheduleWanted.isEmpty()) scheduleWanted = new ArrayList<>(); // another list now: skip what's queued
-        if (c.full || !c.guide || c.loadingFull) return; // once at a time: moving on and back doesn't ask twice
+        if (c.full || !c.guide || c.loadingFull || System.currentTimeMillis() - c.aoFailAt < SCHEDULE_RETRY_MS) return; // once at a time: moving on and back doesn't ask twice
         c.loadingFull = true;
         final String url = RAW + "g/" + c.cc + "/" + enc(c.id) + ".json";
         U.IO.execute(() -> {
@@ -3165,7 +3265,7 @@ public class GuideActivity extends Activity {
                     grid.invalidate();
                     if (grid.sel() == c) updateInfo();
                 });
-            } catch (Exception e) { U.MAIN.post(() -> { c.loadingFull = false; c.full = true; }); }
+            } catch (Exception e) { U.MAIN.post(() -> { c.loadingFull = false; c.aoFailAt = System.currentTimeMillis(); }); } // asked again after a minute
         });
     }
 
@@ -3271,8 +3371,9 @@ public class GuideActivity extends Activity {
         boolean center = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER;
         if (mode == PLAYER) {
             switch (code) {
-                case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_CHANNEL_UP: zap(-1, e); return true;
-                case KeyEvent.KEYCODE_DPAD_DOWN: case KeyEvent.KEYCODE_CHANNEL_DOWN: zap(1, e); return true;
+                // up and down as in the list; CH+ is the next channel, as on any TV, so further down in it
+                case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_CHANNEL_DOWN: zap(-1, e); return true;
+                case KeyEvent.KEYCODE_DPAD_DOWN: case KeyEvent.KEYCODE_CHANNEL_UP: zap(1, e); return true;
                 case KeyEvent.KEYCODE_DPAD_LEFT: setMode(OVERLAY); onFocusChanged(); return true;
                 case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_INFO: showBanner(); return true;
                 case KeyEvent.KEYCODE_MENU: openMenu(playing); return true;
@@ -3518,7 +3619,8 @@ public class GuideActivity extends Activity {
                 float lx = padX + V.dpf(34);
                 Bitmap b = c.logo == null || failed.contains(c.logo) ? null : Img.cached(c.logo, V.dp(64));
                 if (b != null) {
-                    float bh = rowH - V.dpf(16), bw = Math.min(V.dpf(44), bh * b.getWidth() / Math.max(1f, b.getHeight()));
+                    float fit = Math.min(V.dpf(44) / Math.max(1f, b.getWidth()), (rowH - V.dpf(16)) / Math.max(1f, b.getHeight())); // a wide one gets lower, not stretched (1.10.2)
+                    float bw = b.getWidth() * fit, bh = b.getHeight() * fit;
                     float bx = lx + (V.dpf(44) - bw) / 2;
                     r.set(bx, y + (rowH - bh) / 2, bx + bw, y + (rowH + bh) / 2);
                     cv.drawBitmap(b, null, r, darkLogo(b) ? silhouette : null);

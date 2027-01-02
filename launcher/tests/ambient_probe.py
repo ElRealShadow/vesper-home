@@ -62,12 +62,12 @@ ANDROID = {
 HOME = """package com.vesper.home;
 import android.content.Context; import android.graphics.*; import android.view.View; import android.widget.*; import java.util.*;
 class U { static final int W = 1920, H = 1080, WRAP = -2, MATCH = -1; static final android.os.Later MAIN = android.os.Later.IT; static final java.util.concurrent.Executor ART = r -> MAIN.postDelayed(r, 40); static Object flp(int w, int h, int g) { return new LinearLayout.LayoutParams(w, h); } static LinearLayout col(Context c) { return new LinearLayout(c); } static int alpha(int c, float a) { return c; } }
-class V { static final int TEXT = -1; static final String SAME_DIGITS = "tnum"; static boolean eveningNow(Context c) { return false; } static int dp(float v) { return Math.round(v * 2); } static float dpf(float v) { return v * 2; } static int px(float v) { return Math.round(v * 2); } static int edge(Context c) { return 64; }
+class V { static final int TEXT = -1; static final String SAME_DIGITS = "tnum"; static float eveningNow(Context c) { return 0f; } static int dp(float v) { return Math.round(v * 2); } static float dpf(float v) { return v * 2; } static int px(float v) { return Math.round(v * 2); } static int edge(Context c) { return 64; }
     static ImageView image(Context c, ImageView.ScaleType t) { return new ImageView(c); } static void round(View v, float r) {} static TextView text(Context c, String s, float sp, int w, int col) { return new TextView(c); } }
 class HeroWall { static ColorFilter evening(float f) { return null; } }
 class Glass { static void boxBlur(int[] a, int[] b, int w, int h, int r) {} }
 class Sleep { static String clock(Context c, long ms) { return "23:24"; } }
-class NowPlaying { interface Tell { void song(String name, String who, Bitmap picture); } static NowPlaying it; final Tell t; boolean on; NowPlaying(Context c, Tell t) { this.t = t; it = this; } void covers(int n) {} void start() { on = true; } void stop() { on = false; } }
+class NowPlaying { interface Tell { void song(String name, String who, Bitmap picture); } static NowPlaying it; final Tell t; boolean on; NowPlaying(Context c, Tell t) { this.t = t; it = this; } void covers(int n) {} boolean canSkip; int skipped; boolean skip(int by) { if (canSkip) skipped += by; return canSkip; } void start() { on = true; } void stop() { on = false; } }
 class Ambient {
 //AMBIENT
 }

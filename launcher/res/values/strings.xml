@@ -151,10 +151,12 @@
     <string name="set_layout_dock_shape_help">How the apps in the dock look. Wide and Pill show an app\'s own wide picture</string>
     <string name="set_layout_dock_shape_words">apps app icon icons round circle square wide landscape banner pill rounded look</string>
     <string name="set_needs_layout_dock_on">Turn on Cinema Dock layout first</string>
-    <string name="set_needs_layout_one_shelf">Turn on One shelf at a time first</string>
     <string name="set_layout_apps_first">Apps row first</string>
     <string name="set_layout_apps_first_help">In Classic layout, put apps above streaming services</string>
     <string name="set_layout_apps_first_words">order classic services rows</string>
+    <string name="set_layout_minimal">Minimalist mode</string>
+    <string name="set_layout_minimal_help">In Classic layout: no names above the rows, and only the film\'s logo at the top</string>
+    <string name="set_layout_minimal_words">minimal minimalist clean simple calm quiet hide titles headings names rows logo spotlight artwork</string>
     <string name="set_needs_layout_dock">Turn off Cinema Dock layout first</string>
     <string name="set_layout_poster_labels">Poster labels</string>
     <string name="set_layout_poster_labels_help">Show title and year when a poster has focus</string>
@@ -460,6 +462,8 @@
     <string name="su_key">They come from TMDB, a free film site. Vesper needs a key from there, once.</string>
     <string name="su_key_scan">Scan the code and your phone shows how.</string>
     <string name="su_skip">Skip for now</string>
+    <string name="su_adding">Adding…</string>
+    <string name="su_lists_full">Vesper keeps up to %d add-ons: untick one first</string>
     <!-- Under a QR code -->
     <string name="su_scan">Scan this with your phone</string>
     <string name="su_wifi">On the same Wi-Fi as your TV</string>
@@ -633,6 +637,13 @@
     <string name="su_one_own">Everyone keeps their own list.</string>
     <string name="su_one_yes">Yes, share it</string>
     <string name="su_one_note">Better if Nuvio shows your Simkl or MDBList library</string>
+    <string name="su_lists">Your lists on Home?</string>
+    <string name="su_lists_text">They’re in your Nuvio already. They come beside your Watchlist.</string>
+    <plurals name="su_lists_add">
+        <item quantity="one">Add this one</item>
+        <item quantity="other">Add these %d</item>
+    </plurals>
+    <string name="su_lists_skip">Skip</string>
     <string name="su_home">Should Home open Vesper?</string>
     <string name="su_home_text">Without it, you open Vesper from your apps.</string>
     <string name="su_phone">Your phone shows how</string>
@@ -642,6 +653,12 @@
     <string name="su_switch">One more switch</string>
     <string name="su_switch_text">Switch on “Vesper Home button” on the next screen. Android warns you there; Vesper doesn’t read your screen.</string>
     <string name="su_done">That’s it</string>
+    <string name="su_press">Now press Home on your remote</string>
+    <string name="su_missed">That opened the TV’s own screen</string>
+    <string name="su_missed_yet">The Home button isn’t Vesper’s yet</string>
+    <string name="su_one_off">One switch is still off.</string>
+    <string name="su_show_switch">Show me the switch</string>
+    <string name="su_keeps">This TV keeps the Home button for itself. You can open Vesper from your apps.</string>
     <!-- After Film pictures, Continue watching or Home button: how it is now -->
     <string name="su_from_tmdb">From TMDB</string>
     <string name="su_check_key">Check your key</string>
@@ -975,9 +992,10 @@
     <string name="system_projector_help">Picture, keystone, 3D, sound</string>
     <!-- Uninstalling Vesper and putting Google's home screen back -->
     <string name="uninst_title">Uninstall Vesper safely?</string>
-    <string name="uninst_text">Re-enables Google\'s home screen and removes Vesper\'s Home-button service first (so your TV always keeps a working launcher), then opens Android\'s uninstall dialog.</string>
+    <string name="uninst_text">First puts Google\'s home screen back, and what Vesper changed on this TV back to normal. Then opens Android\'s uninstall dialog. Your TV always keeps a working home screen.</string>
     <string name="uninst_yes">Restore &amp; uninstall</string>
     <string name="uninst_restoring">Restoring Google TV home…</string>
+    <string name="uninst_stays">Couldn\'t be put back: %1$s</string>
     <string name="restore_no_google">This TV has no Google home screen for Vesper to put back. Choose another home app in Android\'s settings first, then uninstall Vesper from its apps.</string>
     <string name="restore_needs_adb">Turn on Network debugging (or run the uninstall-vesper script) first, so Google\'s home screen can be put back before Vesper is uninstalled.</string>
     <string name="restore_failed">Google\'s home screen didn\'t come back, so Vesper stays installed: your TV needs a working home screen. Try again, or run the uninstall-vesper script from a computer.</string>
@@ -1018,6 +1036,7 @@
     <!-- The Home button (Accessibility). "Vesper Home button" is the name Android lists -->
     <string name="a11y_title">Enable the Home button</string>
     <string name="a11y_text">In the next screen, find \"Vesper Home button\" and switch it on. Android shows a standard warning about full control — Vesper only acts on the Home key (and on buttons you give a job under Remote buttons) and never reads your screen.</string>
+    <string name="a11y_again">The TV stopped it, though it still says On. In the next screen, switch \"Vesper Home button\" off and on again.</string>
     <!-- Android 13 and newer; shown above a11y_text. Then the choice: with your phone, or Android's own page -->
     <string name="a11y_restricted">Android blocks this switch for apps installed outside a store. Your phone unlocks it, without a computer: scan the code and follow the steps.</string>
     <string name="a11y_phone">With your phone</string>
@@ -1296,6 +1315,7 @@
     <string name="hm_quick_bluetooth">Bluetooth</string>
     <string name="hm_quick_night_dim">Night dim</string>
     <string name="hm_last_opened">Last opened</string>
+    <string name="hm_hidden_apps">Hidden apps</string>
     <string name="hm_quick_recents">Recent apps</string>
     <!-- An app's menu on Home -->
     <string name="hm_app_move">Move left or right</string>
@@ -1485,7 +1505,8 @@
     <string name="st_opening_in">Opening in %s…</string>
     <string name="st_no_trailer_app">No app on this TV can play YouTube trailers</string>
     <!-- Open was pressed on a title, but the TV has no player app -->
-    <string name="st_no_player">To play this, first install Nuvio, Stremio or VesperTV (1.0.77 or newer)</string>
+    <string name="st_no_player">To play this, install a film app first, like Stremio (Play Store), Nuvio (nuvio.tv) or Jellyfin</string>
+    <string name="st_no_player_fire">To play this, install a film app first, like Stremio (stremio.com), Nuvio (nuvio.tv) or Jellyfin</string>
     <!-- Phone setup: the page on the phone, and what the TV says about it (PhoneSetup), 1.7.0 -->
     <!-- The phone page's name, in the browser tab -->
     <string name="ps_page_title">Vesper Home Setup</string>
@@ -1747,9 +1768,10 @@
     <string name="ps_expired_title">Setup link expired</string>
     <string name="ps_expired_text">This setup link is from an earlier session. Open %s on your TV and scan the new QR code.</string>
     <!-- The phone page that types into the TV's search -->
-    <string name="pt_sub">What you type here appears in Search on your TV. Tap a film or series to open it there.</string>
+    <string name="pt_sub">Type a name, or paste a link from IMDb or TMDB. Tap a film or series to open it on your TV.</string>
     <string name="pt_open">%s is open on your TV</string>
     <string name="pt_no_tv">Can\'t reach your TV. Open Search there and scan the new code.</string>
+    <string name="pt_no_link">Couldn\'t find a film or series with that link.</string>
     <string name="pt_no_key">Search finds only apps until your TV has a free TMDB key. Add it there under %s.</string>
     <string name="pt_closed">Search has closed</string>
     <string name="pt_closed_text">Open Search on your TV and scan the new code.</string>
@@ -1872,6 +1894,8 @@
     <string name="wl_removing">Removing…</string>
     <string name="wl_saved">Saved</string>
     <string name="wl_full">Not saved: your Watchlist is full. It has room for %d titles.</string>
+    <!-- Nothing was saved: a title, a backup or an update -->
+    <string name="tv_full">This TV’s storage is full, so that couldn’t be saved</string>
     <!-- Details buttons: Open starts the title in the player app; what a screen reader says for it; Watch Trailer plays it on YouTube -->
     <string name="ds_open">Open</string>
     <string name="ds_open_hold">Open (hold to choose app)</string>
@@ -1884,6 +1908,9 @@
     <!-- Small headings in capitals -->
     <string name="ds_top_cast">Top Cast</string>
     <string name="ds_more_like_this">More Like This</string>
+    <!-- The line at the bottom of a film's page, after an arrow down: what comes up -->
+    <string name="ds_down_films">Cast and films like this</string>
+    <string name="ds_down_series">Cast and series like this</string>
     <string name="ds_known_for">Known For</string>
     <!-- The heading of the full text when the title is unknown -->
     <string name="ds_synopsis">Synopsis</string>
@@ -1906,6 +1933,10 @@
     <string name="ds_filter_movies">Films (%d)</string>
     <string name="ds_filter_series">Series (%d)</string>
     <string name="ds_filter_directing">Directing (%d)</string>
+    <!-- What someone is known for, above their name on their page -->
+    <string name="ds_job_acting">Acting</string>
+    <string name="ds_job_directing">Directing</string>
+    <string name="ds_job_writing">Writing</string>
     <!-- Details: the date note on a title's line (Dates), 1.7.0 -->
     <!-- A short note on a title's line in Details. %s: a date as the TV writes it, like "14 Oct" or "Sat 12 Dec" (add a word like "on" if your language needs one) -->
     <string name="dt_home_since">At home since %s</string>
@@ -2025,11 +2056,13 @@
     <string name="wn_next">Next</string>
     <string name="wn_previous">← Previous</string>
     <string name="wn_back_closes">Back closes</string>
-    <!-- The steps of 1.10.1: a title within 32 characters and a line within about 140, so the card fits a TV. Their titles are Another picture, Nuvio collections and Rest, as on screen; the first line names the choice in a film’s hold-OK menu, the last the page in Settings. Ambient is only a label on the drawing -->
-    <string name="wn_ambient">Ambient</string>
-    <string name="wn_picture">Hold OK on a film and choose “Another picture”. Left and Right show the others, OK keeps one. It needs a TMDB key.</string>
-    <string name="wn_folders">Folders with twelve films or more and no background of their own show their posters. The first time takes a few seconds.</string>
-    <string name="wn_rest">Ambient can go dark after an hour or at night. Only a small clock stays. Turn it on in Settings › Home &amp; ambient.</string>
+    <!-- The steps of 1.10.2: a title within 32 characters and a line within about 140, so the card fits a TV. Their titles are A film’s page, Evening mode and TV screensaver; the line about Evening mode ends with the page in Settings, as on screen. In the first line “it” is the page, in the last the screensaver. Home and Sunset are only labels on the drawings -->
+    <string name="wn_page">A film’s page</string>
+    <string name="wn_page_line">It’s full screen now, over the film’s own picture. Down brings up the cast and films like this.</string>
+    <string name="wn_evening">From sunset the picture slowly gets warmer and a little darker. The switch is in Settings › Look &amp; feel.</string>
+    <string name="wn_saver">It’s clearer, and over Home it goes on with the film that was up. Left and Right show another, any other button ends it.</string>
+    <string name="wn_home">Home</string>
+    <string name="wn_sunset">Sunset</string>
     <!-- All apps (AllAppsActivity), 1.7.0 -->
     <!-- Under the All apps title: two hints, shown side by side -->
     <string name="aa_ok_open">OK to open</string>
@@ -2183,6 +2216,10 @@
     <!-- Sleep timer messages; sl_cant: Turn off or the timer can't work yet (at most two lines of about 50 letters) -->
     <string name="sl_one_minute">Sleep timer: going to sleep in 1 minute</string>
     <string name="sl_cant">To turn off the TV, switch on Vesper Home button (Android 9+) or Network debugging</string>
+    <!-- The sleep timer's last minute, one line in the corner over a film: "TV off in a minute | OK 15 more"; after OK: "15 more minutes" -->
+    <string name="sl_off_soon">TV off in a minute</string>
+    <string name="sl_more">%1$d more</string>
+    <string name="sl_more_added">%1$d more minutes</string>
     <!-- Weather location in Settings: Automatic finds the city by itself -->
     <string name="wx_automatic">Automatic</string>
     <string name="wx_no_location">Couldn\'t find location — set city</string>

@@ -34,7 +34,7 @@ public final class SharperChecks {
         String wall = src("HeroWall.java"), glass = src("Glass.java");
         String drift = cut(wall, "private final Runnable driftTick", "\n    };\n");
         truth(drift.contains("Glass.drifted();") && !drift.contains("markDirty"), "a picture that drifts on isn't a new one for the glass");
-        equal(4, count(wall, "Glass.markDirty();"), "a fade, a tone, letting go and drifting switched off still are");
+        equal(5, count(wall, " dirty();") + count(wall, "a -> dirty())"), "a fade, a tone, letting go and drifting switched off still are");
         String update = cut(glass, "    static void update() {", "\n    }\n");
         truth(ordered(update, "if (moved && Finish.kind == Finish.CRYSTAL) invalidateAll();", "moved = false;", "if (source == null || inFlight || (!dirty && blurred != null)) return;"),
                 "Crystal shows the picture itself in its edges: drawn again from the copy it has, before the look at whether there's a new one");
@@ -122,7 +122,7 @@ public final class SharperChecks {
         truth(service.contains("Img.sized(it.art(), HomeActivity.tmdbWallSize())"), "so does a service's page");
         truth(home.contains("Img.load(this, Sizes.name(it.logo), V.dp(V.still(440)), Img.Lane.AHEAD"), "the next film's name, ahead, by the address it's shown by");
         truth(cut(src("LogoFit.java"), "    static void name(Context c,", "\n    }\n").contains("final String url = Sizes.name(link);"), "every name on every page");
-        truth(src("Streaming.java").contains("\"https://image.tmdb.org/t/p/\" + Sizes.NAME + chosen"), "and a new one is kept in the large size");
+        truth(src("Streaming.java").contains("String link = \"https://image.tmdb.org/t/p/\" + Sizes.NAME + (isSvg ? "), "and a new one is kept in the large size");
     }
 
     private static List<String> without(List<String> all, String size) {
@@ -235,7 +235,8 @@ public final class SharperChecks {
         truth(ordered(cut(home, "    private void showFilmMenu(", "\n    }\n"), "if (TextUtils.isEmpty(Streaming.tmdbKey(this)) || wallpaperMode()) {", "glassMenu.show(it.title, opts, pick);", "all.add(at, Tr.s(R.string.op_another));"), "not without a key, nor with your own wallpapers");
         equal(5, count(home, "        showFilmMenu("), "the Spotlight, Watchlist, For you, add-on lists and Continue watching");
         truth(ordered(cut(home, "    private String heroArt(Nuvio.Item it) {", "\n    }\n"), "OtherPicture.of(this, it)", "backdropFallback.put(own, auto);", "return own;"), "Home: yours first, Vesper's when it can't be had");
-        truth(src("DetailsSheet.java").contains("film(new String[] {OtherPicture.of(act, it), FilmPictures.clean(it, art), TextUtils.isEmpty(art) ? null : art}, 0, token);"), "a film's page: the same");
+        String page = src("DetailsSheet.java");
+        truth(page.contains("return new String[] {OtherPicture.of(act, it), FilmPictures.clean(it, art), TextUtils.isEmpty(art) ? null : art};") && page.contains("        film(addresses(it), 0, token);") && page.contains("if (film != null) film(addresses(film), 0, loadToken);"), "a film's page: the same, and behind an actor");
         truth(ordered(cut(src("FilmPictures.java"), "              final Object owner, final Object target, final String again, final Img.Cb cb) {", "\n    }\n"), "if (again != null) {", "final String mine = OtherPicture.of(app, it);", "if (looking || known("), "Ambient and the screensaver: the same");
     }
 
@@ -319,7 +320,7 @@ public final class SharperChecks {
         truth(ordered(row, "() -> Motion.reduced(this)", "switchRow(title, subtitle, now,", "putBoolean(key, !now.get())"), "the switch says what happens, and one press changes that");
         String home = src("HomeActivity.java");
         truth(ordered(cut(home, "    @Override protected void onStart() {", "\n    }\n"), "started = true;", "applyReducedMotion();", "wall.resume();"), "changed on the TV while Vesper is open: seen when Home is back");
-        truth(ordered(cut(home, "    @Override protected void onCreate(Bundle b) {", "\n    }\n"), "V.startsLarge(U.prefs(this).getAll().isEmpty(), getResources().getConfiguration().fontScale)", "V.init(this);", "\"v4_ambient_off\""), "looked at before anything is saved or measured");
+        truth(ordered(cut(home, "    @Override protected void onCreate(Bundle b) {", "\n    }\n"), "final boolean first = U.prefs(this).getAll().isEmpty();", "V.startsLarge(first, getResources().getConfiguration().fontScale)", "V.init(this);", "\"v4_ambient_off\""), "looked at before anything is saved or measured");
         String loud = cut(src("U.java"), "    static boolean readAloud(Context c) {", "\n    }\n");
         truth(loud.contains("getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_SPOKEN)") && !loud.contains("FEEDBACK_ALL"), "only one that speaks");
         truth(file("launcher/res/xml/home_button_service.xml").contains("accessibilityFeedbackType=\"feedbackGeneric\""), "Vesper's own Home button says nothing");
@@ -447,7 +448,7 @@ public final class SharperChecks {
         String home = src("HomeActivity.java");
         truth(ordered(cut(home, "    private void setHeroNow(Object key,", "\n    }\n"), "if (wallpaperMode()) return;", "behindFolder++;", "if (isFolder(key)) folderBackdrop(key, art, token);", "else if (!TextUtils.isEmpty(art)) showBackdrop("), "not with your own wallpapers, and any other highlight ends it");
         for (String way : new String[] {"    @Override protected void onPause() {", "    private void enterAmbient() {", "    private void showCollections(Folders.Kept all) {"}) truth(cut(home, way, "\n    }\n").contains("behindFolder++;"), way.trim() + " no wall comes after it");
-        truth(ordered(cut(home, "    @Override protected void onResume() {", "\n    }\n"), "resumed = true;", "folderAgain();") && ordered(cut(home, "    private void exitAmbient(boolean animate) {", "\n    }\n"), "ambient = false;", "folderAgain();"), "back: it's made after all");
+        truth(ordered(cut(home, "    @Override protected void onResume() {", "\n    }\n"), "resumed = true;", "folderAgain();") && ordered(cut(home, "    private void exitAmbient(boolean animate) {", "\n    }\n"), "ambient = ambientUp = false;", "folderAgain();"), "back: it's made after all");
         truth(ordered(cut(home, "    private void showCollections(Folders.Kept all) {", "\n    }\n"), "now == collections", "if (isFolder(heroKey)) heroKey = null;", "fillWatchlist();"), "another file: the folder you're on is shown anew");
         truth(cut(home, "    private void postBackdrop(", "\n    }\n").contains("Collage.is(art) ? Collage.colour(art) : ArtColor.extract(bm)"), "the light has the folder's colour, whenever the picture comes back");
         truth(cut(home, "    private void leaveWallpapers() {", "\n    }\n").contains("isFolder(lastHero.key)) folderBackdrop("), "wallpapers off: the same");

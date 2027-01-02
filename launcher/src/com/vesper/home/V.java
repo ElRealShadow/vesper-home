@@ -137,14 +137,13 @@ final class V {
         return g;
     }
 
-    /** True from half an hour after local sunset until sunrise when Evening mode is enabled. */
-    static boolean eveningNow(Context c) {
+    /** How much of the evening it is ({@link Sun#evening}), for every picture on the screen; 0 with Evening mode off. */
+    static float eveningNow(Context c) {
         android.content.SharedPreferences p = U.prefs(c);
-        if (!p.getBoolean("evening", true)) return false;
+        if (!p.getBoolean("evening", true)) return 0f;
         java.util.Calendar cal = java.util.Calendar.getInstance();
         int m = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE);
-        int rise = p.getInt("sun_rise_min", 7 * 60 + 30), set = p.getInt("sun_set_min", 17 * 60 + 30);
-        return m >= set + 30 || m < rise;
+        return Sun.evening(m, Sun.today(p));
     }
 
     static void loadTheme(Context c) {
@@ -233,6 +232,39 @@ final class V {
         }
         fonts.put(weight, t);
         return t;
+    }
+
+    // ------------------------------------------------------------------ the book letter (1.10.2)
+
+    /** What assets/book.ttf has (first and last of each stretch); launcher/book_letter.py makes it. */
+    private static final String BOOK = " ~\u00a0\u0180\u01a0\u01a1\u01af\u01b0\u0218\u021b\u0384\u038a\u038c\u038c\u038e\u03a1\u03a3\u03ce\u0400\u045f\u0490\u0491\u1e00\u1ef9"
+            + "\u2010\u2022\u2025\u2026\u2030\u203a\u20ac\u20ac\u2116\u2116\u2122\u2122\u2212\u2212";
+    private static Typeface book;
+
+    /** Whether the book letter has every letter of this name: one it doesn't have would come in another letter, in the middle of it. */
+    static boolean inBook(CharSequence s) {
+        for (int i = 0; s != null && i < s.length(); i++) {
+            boolean there = false;
+            for (int k = 0; k < BOOK.length() && !there; k += 2) there = s.charAt(i) >= BOOK.charAt(k) && s.charAt(i) <= BOOK.charAt(k + 1);
+            if (!there) return false;
+        }
+        return true;
+    }
+
+    /**
+     * A big name: with {@code big} (a person, a film without a logo, a collection) in the book letter, else as everywhere,
+     * its letters {@code tight} together. Before it's measured.
+     */
+    static void name(TextView t, CharSequence s, boolean big, float tight) {
+        boolean own = big && inBook(s);
+        if (own && book == null) try {
+            book = Typeface.createFromAsset(t.getContext().getAssets(), "book.ttf");
+        } catch (Throwable e) {
+            own = false;
+        }
+        t.setTypeface(own ? book : font(t.getContext(), 800));
+        t.setLetterSpacing(own ? -0.01f : tight);
+        t.setText(s);
     }
 
     /** Every digit as wide as the next, for a clock: 11:11 takes the room of 20:00, so nothing next to it moves as the minutes change. */

@@ -56,7 +56,7 @@ public final class TenChecks {
             }
         }
         String details = cut(src("PhoneSetup.java"), "    private String tvDetails() {", "\n    }\n");
-        truth(details.endsWith("\"Last stop of Home\", CrashGuard.lastNote(app), \"Android says\", CrashGuard.byAndroid(app)) + Events.told(app);"), "under the TV's details, on the page to copy");
+        truth(details.endsWith("\"Last stop of Home\", CrashGuard.lastNote(app), \"Android says\", CrashGuard.byAndroid(app), \"Went wrong behind it\", Lanes.told()) + Events.told(app);"), "under the TV's details, on the page to copy");
         truth(!src("Backup.java").contains("Events") && !src("Backup.java").contains("\"events\""), "never in a backup");
         String helper = src("HomeButtonService.java");
         for (String w : new String[] {"HOME", "HOME_TWICE", "HOME_HELD", "ASLEEP", "AWAKE", "HDMI_ON", "SAVER", "TV_HOME", "OTHER_APP", "ASKED", "REFUSED", "HELPER_ON", "HELPER_OFF", "IN_FRONT", "LEFT"})
@@ -112,8 +112,8 @@ public final class TenChecks {
         // which ones may be called quiet at all: only what Home would show
         java.util.Set<String> none = new java.util.HashSet<>(), jelly = new java.util.HashSet<>(Arrays.asList("a.jelly"));
         truth(Nuvio.counts("a.jelly", "a.jelly", none, true, false) && Nuvio.counts("a.jelly", "", none, true, false) && Nuvio.counts("a.jelly", U.STREMIO, none, true, true), "another app, your player or not");
-        truth(!Nuvio.counts("a.jelly", "a.jelly", none, false, false) && !Nuvio.counts("a.jelly", "", none, false, false), "Fill in from other apps off: Home leaves it out itself, also as your player");
-        truth(Nuvio.counts(U.STREMIO, U.STREMIO, none, false, false) && !Nuvio.counts(U.STREMIO, "a.jelly", none, false, false), "but not Stremio as your player");
+        truth(!Nuvio.counts("a.jelly", "", none, false, false) && !Nuvio.counts("a.jelly", U.STREMIO, none, false, false) && !Nuvio.counts(U.STREMIO, "a.jelly", none, false, false), "Fill in from other apps off: Home leaves it out itself");
+        truth(Nuvio.counts("a.jelly", "a.jelly", none, false, false) && Nuvio.counts(U.STREMIO, U.STREMIO, none, false, false), "but not as your player");
         truth(!Nuvio.counts("a.jelly", "a.jelly", none, true, true) && !Nuvio.counts(U.STREMIO, U.STREMIO, none, true, true), "Simkl or MDBList took your player's place: it isn't quiet");
         truth(!Nuvio.counts("a.jelly", "a.jelly", jelly, true, false), "switched off in Apps that fill in");
 
@@ -121,7 +121,7 @@ public final class TenChecks {
         truth(nuvio.contains("if (it.pkg != null && !((it.episode == null || it.episode.isEmpty()) && HomeActivity.barelyStarted(it))) last.merge("), "a film Home leaves out isn't when you last watched there; an episode just started is on Home, so it is");
         truth(cut(settings, "    private String sourceChoice() {", "\n    }\n").contains("NuvioConnect.turn()") && count(settings, "what -> accountRead()") >= 1 && cut(settings, "    private void asked() {", "\n    }\n").contains("NuvioConnect.ONE.execute(() -> U.MAIN.post(this::accountRead));") && !settings.contains("what -> HomeActivity.accountChanged()")
                 && ordered(cut(settings, "    private void accountRead() {", "\n    }\n"), "HomeActivity.accountChanged();", "if (!isFinishing() && !isDestroyed()) updateConnectionStatus();"), "another account, and what's in it: the rows follow without leaving Settings");
-        truth(ordered(cut(nuvio, "    static List<Source> sources(Context c, Result r) {", "\n    }\n"), "mine.continueWatching.addAll(r.continueWatching);", "NuvioConnect.into(c, mine);", "NuvioConnect.source(c)", "U.isNuvioPkg(pkg) ? account == null && pkg.equals(r.from) : counts(pkg, player, off, fill, tracked);", "U.isInstalled("),
+        truth(ordered(cut(nuvio, "    static List<Source> sources(Context c, Result r) {", "\n    }\n"), "mine.continueWatching.addAll(r.continueWatching);", "NuvioConnect.into(c, mine);", "NuvioConnect.source(c)", "U.isNuvioPkg(pkg) ? pkg.equals(r.from) && (aside ? fill && mayFill(pkg, off) : account == null) : counts(pkg, player, off, fill, tracked);", "U.isInstalled("),
                 "what Settings already read stays as it was; an app that's switched off, not in use or gone isn't called quiet");
         truth(ordered(cut(settings, "    private void buildSources() {", "\n    }\n"), "SettingsIndex.HIDDEN_ITEMS", "buildSourceRows();"), "last on the page: nothing moves when they come");
         truth(ordered(cut(settings, "    private void showSources(List<Nuvio.Source> now) {", "\n    }\n"), "if (!\"player\".equals(topic)) return;", "if (here) focusRow(SettingsIndex.HIDDEN_ITEMS.title());", "list.removeView(v);", "buildSourceRows();", "v.requestFocus();"), "read again: the highlight stays on its row");
@@ -174,7 +174,7 @@ public final class TenChecks {
         truth(ordered(cut(home, "    @Override public boolean dispatchKeyEvent(KeyEvent e) {", "if (ambient) {"), "if (undoHide != null && e.getAction() == KeyEvent.ACTION_DOWN && goesOn(e.getKeyCode())) {", "undoOver.run();", "Say.hush(this);"),
                 "and the message goes with it");
         truth(HomeActivity.tooLate(1, 2, false) && !HomeActivity.tooLate(2, 2, false) && !HomeActivity.tooLate(3, 2, false) && !HomeActivity.tooLate(1, 2, true) && !HomeActivity.tooLate(1, 0, false), "a slow read from before Back doesn't hide it again; the only one that came is shown");
-        truth(ordered(cut(home, "    private void loadNuvio() {", "\n    }\n"), "final int no = ++cwAsked;", "if (quiet && same && from.equals(U.nuvioPkg(getApplicationContext()))) {", "cwIn = Math.max(cwIn, no)", "return;", "if (forRev != Profiles.revision(this)) return;", "if (tooLate(no, cwIn, sig.equals(nuvioSig))) return;", "cwIn = Math.max(cwIn, no);", "cwResult(from,"), "also when the later one found nothing new");
+        truth(ordered(cut(home, "    private void loadNuvio() {", "private void applyNuvioResult("), "final int no = ++cwAsked;", "if (quiet && same && shown == null && by.equals(goesBy(getApplicationContext()))) {", "cwIn = Math.max(cwIn, no)", "return;", "if (forRev != Profiles.revision(this)) return;", "if (tooLate(no, cwIn, sig.equals(nuvioSig))) return;", "cwIn = Math.max(cwIn, no);", "cwResult(by,"), "also when the later one found nothing new");
         truth(ordered(cut(home, "    private void applyNuvioResult(", "\n    }\n"), "final boolean here = cwWantAt == inputVersion, back = here && holds(r.continueWatching, cwWant);", "boolean onCw = back || f != null && f.getParent() == cwRow;", "String focusedKey = back ? cwWant :", "if (back || !here) cwWant = null;", "holdFocus(cwRow)", "if (onCw && (back || !cinemaDock || shelvesOpen)) {", "if (back) backToContinue();", "if (held != null || back) target.requestFocus();"), "the highlight goes back to it, also when it was the only one and the row went with it");
         truth(ordered(cut(home, "    private void backToContinue() {", "\n    }\n"), "if (!cinemaDock) return;", "if (!shelvesOpen) setShelvesOpen(true, true);", "if (shelvesOpen && allShelves) placeStack(cwRow);", "if (!shelvesOpen || allShelves || stage.open() == ShelfStage.CONTINUE) return;", "stage.to(ShelfStage.CONTINUE);", "showShelf(down, true);"), "and the row is on screen again, where another took its place or the dock did");
         List<Nuvio.Item> old = new ArrayList<>(), now = new ArrayList<>();
@@ -231,19 +231,19 @@ public final class TenChecks {
 
         String home = src("HomeActivity.java");
         String keys = cut(home, "            int press = Ambient.press(", "exitAmbient(true);");
-        truth(ordered(keys, "if (press == Ambient.TURNS && ambientTurns()) {", "ambientStep(e.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);", "return true;", "if (press != Ambient.EATEN) {"),
+        truth(ordered(keys, "if (press == Ambient.TURNS) {", "KEYCODE_DPAD_LEFT ? -1 : 1;", "if (coverUp() && ambientCover.skip(by)) return true;", "if (ambientTurns()) {", "ambientStep(by);", "return true;", "if (press != Ambient.EATEN) {"),
                 "with nothing to turn to, Left and Right bring Home back as before");
         truth(ordered(cut(home, "    private boolean ambientTurns() {", "\n    }\n"), "prefs.getBoolean(U.P_AMBIENT_ART, true)", "!coverUp()", "wallpaperMode() ? wallpapers.size() : trend.size()) > 1"), "pictures off, an album cover or a single picture: nothing to turn to");
         truth(ordered(cut(home, "    private void ambientStep(int by) {", "\n    }\n"), "ambientBy = by;", "U.MAIN.removeCallbacks(ambientArtTick);", "ambientArtTick.run();"), "a minute again from there");
         String tick = cut(home, "    private final Runnable ambientArtTick = new Runnable() {", "    private void stopAmbientArt() {");
         truth(ordered(tick, "fade = ambientBy == 0 ? AMBIENT_FADE_MS : AMBIENT_STEP_MS;", "ambientBy = 0;", "seenPhotos.go(by)", "if (was == null) seenPhotos.add(id, by);", "seenFilms.keep(s -> s.it == seenFrom || trend.contains(s.it));", "seenFilms.go(by);", "was == null ? null : was.picture, bm -> {", "final Seen now = new Seen(next, ambientPictures.came());", "if (was == null) {\n                        seenFilms.add(now, by);"),
                 "your own pictures and the films alike; noted once it's really up, and which of its pictures it was");
-        truth(home.contains("            seenFrom = wallTitle;\n            if (wallTitle != null) seenFilms.add("), "a title of Continue watching's too: it isn't one of the Spotlight's, and Left still comes back to it");
-        truth(home.contains("seenFilms.add(new Seen(wallTitle, wallArt != null ? wallArt : Img.sized(SpotSource.picture(wallTitle), tmdbWallSize())), 1);"), "the evening starts from the very picture on the wall");
+        truth(home.contains("            seenFrom = wallTitle;\n            seenFilms.add(onWall(), 1);"), "a title of Continue watching's too: it isn't one of the Spotlight's, and Left still comes back to it");
+        truth(home.contains("return wallTitle == null ? null : new Seen(wallTitle, wallArt != null ? wallArt : Img.sized(SpotSource.picture(wallTitle), tmdbWallSize()));"), "the evening starts from the very picture on the wall");
         truth(count(home, "if (bm != null) cameArt = url;") == 2 && ordered(cut(home, "    private void showBackdrop(", "\n    }\n"), "if (token != heroToken) return;", "if (bm != null) cameArt = url;", "done.accept(bm);") && ordered(cut(home, "    private void filmAgain(", "\n    }\n"), "if (token != heroToken) return;", "if (bm != null) cameArt = url;", "done.accept(bm);"), "also when that's what stood in for it (Codex)");
         truth(ordered(cut(home, "    private void putOnWall(", "\n    }\n"), "wall.show(picture, fadeMs);", "wallTitle = title;", "wallArt = title != null && title == lastArtTitle ? cameArt : null;"), "noted when it's put there: the next film's picture can still fail");
         String dream = cut(src("AmbientDream.java"), "public boolean dispatchKeyEvent(KeyEvent e) {", "\n    }\n");
-        truth(!dream.contains("TURNS") && !dream.contains("DPAD"), "the TV's own screensaver still ends on any button");
+        truth(count(dream, "Ambient.TURNS") == 1 && count(dream, "KEYCODE_") == 1, "in the TV's own screensaver these two turn as well (after 1.10.1), and nothing else does");
     }
 
     // ------------------------------------------------------------------ part 1: every film you save stays saved
@@ -319,8 +319,8 @@ public final class TenChecks {
     private static void switchedOffCard() throws Exception {
         String home = src("HomeActivity.java"), settings = src("SettingsActivity.java");
         truth(ordered(cut(home, "    @Override protected void onResume() {", "\n    }\n"), "offCounted = false;", "checkSetupCard();", "setOffCard(HomeButtonService.sayOff(this));", "offCardSeen();"), "asked each time Home is in front");
-        truth(ordered(cut(home, "    private void setHeroNow(", "\n    }\n"), "if (token != heroToken) return;", "displayedHeroKey = key;", "heroTitle.setText(title);", "offCardSeen();"), "one time less when its words are really there (Codex)");
-        truth(count(home, "offCardSeen();") == 2 && home.contains("if (!offCard || offCounted || !java.util.Objects.equals(heroKey, displayedHeroKey)) return;"), "and nowhere else, nor while it's fading in");
+        truth(ordered(cut(home, "    private void setHeroNow(", "\n    }\n"), "if (token != heroToken) return;", "displayedHeroKey = key;", "V.name(heroTitle, title,", "offCardSeen();"), "one time less when its words are really there (Codex)");
+        truth(count(home, "offCardSeen();") == 3 && home.contains("if (!offCard || offCounted || !java.util.Objects.equals(heroKey, displayedHeroKey)) return;"), "and nowhere else, nor while it's fading in");
         truth(ordered(home, "            if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;\n            if (offCard && !setupCard && (code == KeyEvent.KEYCODE_DPAD_RIGHT", "setOffCard(false);", "if (trend.isEmpty()) return false;", "showTrend(trendIdx + 1);"), "Left and Right put it away without films too");
         truth(ordered(cut(home, "    private void showTrendNow(int idx) {", "\n    }\n"), "Nuvio.Item it = trend.get(idx);", "if (offCard) {", "Tr.s(R.string.hm_off_title), null, Tr.s(R.string.hm_off_line), 0, null, heroArt(it));", "return;", "setHero(trendKey(it)"),
                 "instead of the film, over its picture");

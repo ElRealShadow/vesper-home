@@ -100,6 +100,11 @@ final class AmbientCover {
         return layer.getVisibility() == View.VISIBLE;
     }
 
+    /** Left (-1) and Right (1) while the cover is up: the song before, or the next one. False: its app can't be told. */
+    boolean skip(int by) {
+        return up && playing.skip(by);
+    }
+
     /** Ambient begins: listens to the music until {@link #stop}. */
     void start() {
         on = true;
@@ -251,7 +256,8 @@ final class AmbientCover {
 
     /** After sunset a little dimmer and warmer, as the pictures. */
     private void evening() {
-        ColorFilter f = V.eveningNow(context) ? HeroWall.evening(1f) : null;
+        float t = V.eveningNow(context);
+        ColorFilter f = t > 0f ? HeroWall.evening(t) : null;
         cover.setColorFilter(f);
         glow.setColorFilter(f);
     }

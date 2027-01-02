@@ -38,7 +38,7 @@ real = "\n".join([block(s) for s in [
     "    private void afterLayout(View bar, Runnable change)", "    private int titleWidth(float dp)", "    private int dateWidth()", "    private void fitDate(FrameLayout bar, View left, View right)", "    private void fitSong(FrameLayout bar, View left, View right)",
     "    static int songRoom(int barInner,", "    static int songWordsMax(int room,", "    static boolean songFits(int room,", "    private static int barTop()", "    private static int classicTop()",
     "    private boolean heroCompact()", "    private int heroLogoMax(boolean trend)", "    private void sizeHeroTitle(CharSequence title)", "    private void syncClassicStack()",
-    "    private static View headingOf(LinearLayout row)", "    private void liftTitle(FitHero box)",
+    "    private boolean midTitle()", "    static float[] evenGaps(int[] order,", "    private static View headingOf(LinearLayout row)", "    private void liftTitle(FitHero box)",
     "    private static void setAbove(View v, float dp)", "    private static void setSpace(View v, float dp)", "    private float heroScrimAlpha()", "    static final class HeroFit",
 ]] + [line(s) for s in [
     "    static final float DATE_GAP = ", "    static final float CAP_END = ", "    static final float SONG_INSET = ", "    private static final float[] TITLE_OVER_FOUR = ", "    private static final float TITLE_CLEAR = ", "    private static final float SPOT_H = ", "    private static int above(View v)", "    static final long BAR_WAIT_MS = ", "    private final List<Runnable> barAsks = ", "    private View barListens;", "    private long barWaits;", "    private boolean titleHigh;", "    private int titleRoom;",
@@ -52,6 +52,7 @@ PROBE = r'''package com.vesper.home;
 import java.util.*;
 
 class V { static float scale = 2, base = 2, rowText = 1; static int px(float v) { return Math.round(v * base); } static int dp(float v) { return Math.round(v * scale); } static float dpf(float v) { return v * scale; } static float still(float v) { return scale > base ? v * base / scale : v; } }
+class ShelfStage { static final int CONTINUE = 0, WATCHLIST = 1, SERVICES = 2, COLLECTIONS = 3; }
 class U {
     static final String P_CLOCK_DATE = "clock_date", P_APPS_FIRST = "apps_first"; static final int H = 1080;
     static class Main { final ArrayDeque<Runnable> q = new ArrayDeque<>(); void post(Runnable r) { q.add(r); } }
@@ -95,6 +96,8 @@ class Prefs { boolean date, appsFirst = true; boolean getBoolean(String k, boole
 class Home {
     static float EDGE = 64;
     boolean cinemaDock, classicFull, classicThree, allShelves, shelvesOpen, ambient; float shadeLevel = 1; Tone.Levels tone = Tone.NONE; int shades;
+    static boolean less; boolean minimal = less; // Minimalist mode (1.10.2, GitHub #34)
+    static final float CARD_PAD = 3; static class Stage { int[] order() { return new int[] {0, 1, 2, 3}; } } Stage stage = new Stage();
     int classicStack = -1; static class FitHero extends LinearLayout { int topLimit, tallest, spare; boolean middle; }
     Object displayedHeroKey = "trend:1";
     FrameLayout barView = new FrameLayout(); View barLeft = new LinearLayout(), barRight = new LinearLayout(), hero = new FitHero(), col = new LinearLayout();
@@ -166,15 +169,16 @@ public class Probe {
         boolean sung = wants && free - V.dp(20) >= V.dp(text ? 120 : 20); is(sung, h.songPart.vis == 0, "the song has what's left"); if (sung) songs++;
         if (sung && text && h.prefs.date) truth(dated, "the words never take the date's place");
         // what's in the title block
-        is(four ? V.dp(4) + "," + V.dp(5) + "," + V.dp(8) : three ? V.dp(5) + "," + V.dp(6) + "," + V.dp(10) : V.dp(8) + "," + V.dp(7) + "," + V.dp(12), h.heroLogo.lp.topMargin + "," + h.heroLineRow.lp.topMargin + "," + h.spotRow.lp.topMargin, "the gaps in it"); is(V.dp(four ? 52 : three ? 68 : 86), h.heroLogo.maxH, "its logo's height");
+        is((four ? V.dp(4) + "," + V.dp(5) + "," + V.dp(8) : three ? V.dp(5) + "," + V.dp(6) + "," + V.dp(10) : V.dp(8) + "," + V.dp(7) + "," + V.dp(12)).replaceAll(h.minimal ? "[0-9]+$" : "$", h.minimal ? "" + V.dp(13) : ""), h.heroLogo.lp.topMargin + "," + h.heroLineRow.lp.topMargin + "," + h.spotRow.lp.topMargin, "the gaps in it"); is(V.dp(h.minimal ? four ? 64 : three ? 76 : 86 : four ? 52 : three ? 68 : 86), h.heroLogo.maxH, "its logo's height: a bit larger in Minimalist mode");
         // the gaps between the rows, and how the title stands above them: the same for every film
         int[] gaps = four ? new int[] {11, 3, 4, 0, 1} : three ? new int[] {18, services ? 10 : 4, 4, 0, services ? 8 : 4} : services ? new int[] {18, 10, 8, 6, 8} : new int[] {18, 4, 8, 6, 4}; if (!h.prefs.appsFirst && !services) gaps[1] = 0;
+        if (h.minimal) { float[] u = Home.evenGaps(h.stage.order(), h.cwBlock.vis == 0, h.wlBlock.vis == 0, services, h.prefs.appsFirst, four ? 7 : 11); gaps = new int[] {four ? 11 : 18, (int) u[2], (int) u[0], (int) u[1], (int) u[3]}; }
         View[] of = {h.heroGap, h.classicMidGap, h.cwTail, h.wlTail, h.svcTail}; for (int i = 0; i < 5; i++) is(V.dp(gaps[i]), of[i].lp.height, "gap " + i);
-        is(!four, box.middle, "in the middle, unless there are four rows"); is(four ? h.svcName.vis == 0 ? 0 : V.dp(13) : V.dp(36) - V.dp(18), box.spare, "over four, the room of the name that's gone; else 36 dp to the row");
-        int tall = h.heroLabel.getLineHeight() + V.dp(four ? 4 : three ? 5 : 8) + V.dp(four ? 52 : three ? 68 : 92) + V.dp(four ? 5 : three ? 6 : 7) + h.heroLine.getLineHeight() + V.dp(four ? 8 : three ? 10 : 12) + V.dp(26); is(tall, box.tallest, "worked out for the tallest logo");
+        is(!four || h.minimal, box.middle, "in the middle, unless there are four rows with their names"); is(four && !h.minimal ? h.svcName.vis == 0 ? 0 : V.dp(13) : V.dp(36) - V.dp(gaps[0]), box.spare, "over four, the room of the name that's gone; else 36 dp to the row");
+        int tall = h.heroLabel.getLineHeight() + V.dp(four ? 4 : three ? 5 : 8) + (h.minimal ? V.dp(four ? 64 : three ? 76 : 86) + V.dp(13) : V.dp(four ? 52 : three ? 68 : 92) + V.dp(four ? 5 : three ? 6 : 7) + h.heroLine.getLineHeight() + V.dp(four ? 8 : three ? 10 : 12)) + V.dp(26); is(tall, box.tallest, "worked out for the tallest logo");
         float sp = h.heroTitle.sp(); int n = h.heroTitle.text.length();
         if (lists) {
-            is(1, h.heroTitle.lines, "its name: one line"); float want = 19; for (float s : four ? new float[] {22, 28, 36} : new float[] {22, 28, 36, 42}) if (n * s * V.scale * 0.55f <= h.heroTitle.maxW) want = s; is(want, Math.round(sp * 10) / 10f, "as large as fits");
+            is(1, h.heroTitle.lines, "its name: one line"); float want = 19; for (float s : four && !h.minimal ? new float[] {22, 28, 36} : new float[] {22, 28, 36, 42}) if (n * s * V.scale * 0.55f <= h.heroTitle.maxW) want = s; is(want, Math.round(sp * 10) / 10f, "as large as fits");
         } else { is(2, h.heroTitle.lines, "its name: two lines"); is(n > 30 ? 32f : n > 22 ? 36f : 42f, Math.round(sp * 10) / 10f, "at the size of before"); is(V.dp(560), h.heroTitle.maxW, "as wide as before"); }
     }
 
@@ -197,6 +201,8 @@ public class Probe {
                 h.sleep = 0; h.buttons = V.dp(64); h.settle(); h.sleep = sleep; h.settle(); h.buttons = buttons; h.settle(); is(full, state(h), "the sleep timer and the buttons back");
                 h.prefs.date = !h.prefs.date; h.refitDate(); h.settle(); h.prefs.date = !h.prefs.date; h.refitDate(); h.settle(); is(full, state(h), "the date off and on");
                 h.clock += V.dp(1); h.settle(); look(h, 4); h.clock -= V.dp(1); h.settle(); is(full, state(h), "another minute");
+                // Minimalist mode: the same rules, with its own sizes and gaps
+                Home.less = true; Home m = make(false, edge, 4, clock, sleep, buttons, date, words, look, titles[t], shapes[t]); look(m, 4); String four4 = state(m); m.rows(30); m.settle(); look(m, 30); m.rows(2); m.settle(); look(m, 2); m.rows(4); m.settle(); is(four4, state(m), "minimalist: rows come and go"); Home.less = false;
                 // the Cinema Dock: as it was
                 Home d = make(true, edge, 4, clock, sleep, buttons, date, words, look, titles[t], shapes[t]); int inner = Home.barInner(d.barView), bare = d.clock + d.sleep + (d.clockDate.vis == 0 ? d.dateWidth() : 0);
                 truth(!d.titleHigh && !d.classicFull && !d.classicThree && ((Home.FitHero) d.hero).tallest == 0 && d.titleRoom == 0 && d.heroLogo.maxH == V.dp(86) && ((Home.FitHero) d.hero).topLimit == Home.classicTop(), "the dock's title: untouched");
@@ -223,6 +229,20 @@ public class Probe {
         for (boolean first : new boolean[] {true, false}) { Home d = make(false, 64, 3, 240, 0, 200, 0, 0, 0, "Nova", 3); d.clockDate.text = "Mon 28 Dec"; d.prefs.date = first; d.settle(); int was = d.clockDate.vis; is(first ? 0 : 8, was, "the date"); d.prefs.date = !first; d.refitDate(); d.prefs.date = first; d.refitDate(); d.settle(); is(was, d.clockDate.vis, "the date, as asked last"); d.prefs.date = !first; d.refitDate(); d.barView.screen.draws(); is(8 - was, d.clockDate.vis, "and once it's really asked"); }
         // at the usual margin nothing shrinks any more: the block's height at Normal against its room (161 dp, where the rows start, less the bar's top)
         truth(Home.HeroFit.scale(2 * (14 + 4 + 52 + 5 + 18 + 8 + 26), 0, 2 * (161 - 34)) == 1f, "a logo at its tallest, the details and More info at full size");
+        // and in Minimalist mode, with the larger logo: its rows give back their names' room (two times 13 dp and the gap above), at any size of the words
+        truth(Home.HeroFit.scale(2 * (14 + 4 + 64 + 13 + 26), 0, 2 * (161 - 34)) == 1f, "the larger logo, its small line and the round button too"); Home.less = true;
+        at = "minimalist rows"; for (boolean first : new boolean[] {true, false}) for (int rows : new int[] {4, 3, 31, 30, 2, 20, 1}) { Home r = make(false, 64, 4, 240, 0, 200, 0, 0, 0, "Nova", 3); r.prefs.appsFirst = first; r.classicStack = -1; r.rows(rows); r.settle(); look(r, rows); }
+        { Home l = make(false, 64, 4, 240, 0, 200, 0, 0, 0, "Nova", 3); l.svcTail = null; l.rows(2); is(0, l.classicMidGap.lp.height, "the apps as the last row: nothing under them"); }
+        // from picture to picture the same, in every order of the rows, whichever are there, with the apps above or below the services: put below each other as buildShelves does
+        int walked = 0; for (int[] order : new int[][] {{0, 1, 2, 3}, {0, 2, 3, 1}, {1, 3, 0, 2}, {1, 2, 0, 3}, {3, 2, 0, 1}, {2, 1, 3, 0}}) for (int there = 0; there < 16; there++) for (float gap : new float[] {7, 11}) {
+            boolean cw = (there & 1) > 0, wl = (there & 2) > 0, sv = (there & 4) > 0, first = (there & 8) > 0; float[] u = Home.evenGaps(order, cw, wl, sv, first, gap); List<float[]> col = new ArrayList<>(); // {1, frame} a row, {0, dp} a gap
+            for (int shelf : order) { if (shelf == 0 && cw) { col.add(new float[] {1, 0}); col.add(new float[] {0, u[0]}); } if (shelf == 1 && wl) { col.add(new float[] {1, 3}); col.add(new float[] {0, u[1]}); }
+                if (shelf == 2) { if (first || sv) col.add(new float[] {1, first ? 0 : 3}); col.add(new float[] {0, u[2]}); if (!first || sv) col.add(new float[] {1, first ? 3 : 0}); if (!first || sv) col.add(new float[] {0, u[3]}); } }
+            float since = -1, frame = 0; int rows = 0; for (float[] it : col) if (it[0] == 0) { truth(it[1] >= 0, "no gap below nothing"); if (since >= 0) since += it[1]; else is(0f, it[1], "nothing above the first row"); } else { if (since >= 0) is(gap, since + frame + it[1], "from picture to picture, " + Arrays.toString(order) + " " + there); since = 0; frame = it[1]; rows++; }
+            is(0f, since, "nothing under the last row"); is(1 + (cw ? 1 : 0) + (wl ? 1 : 0) + (sv ? 1 : 0), rows, "all rows seen"); walked++; }
+        is(192, walked, "all of them");
+        for (int rows : new int[] {4, 3, 31, 30, 2, 20, 1}) { Home l = make(false, 64, 4, 240, 0, 200, 0, 0, 0, "Nova", 3); l.rows(rows); is(l.heroLogoMax(true), l.heroLogoMax(false), "a film's logo is as large in the Spotlight as in a row, so it doesn't move"); }
+        at = "the shade, minimalist"; { Home b = make(false, 64, 4, 240, 0, 200, 0, 0, 0, "Nova", 3); b.tone = Tone.levels(0f, 0f, 0f, 1f); is(1f, b.heroScrimAlpha(), "a title in the middle of its room has the middle's shade too"); } Home.less = false;
         // the services above the apps; and a collection in the services' place, which keeps its name
         at = "the rows"; for (int rows : new int[] {4, 3, 31, 30, 2, 20, 1}) { Home r = make(false, 64, 4, 240, 0, 200, 0, 0, 0, "Nova", 3); r.prefs.appsFirst = false; r.classicStack = -1; r.rows(rows); r.settle(); look(r, rows); }
         for (int rows : new int[] {30, 2}) { Home l = make(false, 64, 4, 240, 0, 200, 0, 0, 0, "Nova", 3); l.svcTail = null; l.rows(rows); is(0, l.classicMidGap.lp.height, "the apps as the last row: nothing under them"); }

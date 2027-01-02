@@ -41,6 +41,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -425,7 +426,11 @@ public class SettingsActivity extends Activity {
             long ticket = getIntent().getLongExtra(EXTRA_INSTALL_UPDATE, 0L);
             getIntent().removeExtra(EXTRA_INSTALL_UPDATE); // once: not again when Settings is rebuilt
             // Only Home's Install now: other apps can open Settings, but they can't start a download (Codex, RC4)
-            if (Updater.takeInstallTicket(ticket)) root.post(this::installFromHome);
+            if (Updater.takeInstallTicket(ticket)) {
+                pressedOnHome = true;
+                final boolean in = Updater.waits(this); // it's in already: onResume asks
+                root.post(() -> installFromHome(in));
+            }
         }
         // Stremio add-on rows show what's in memory; on a cold start the saved manifests are read in the
         // background, and the rows are refreshed once they're in.
@@ -506,9 +511,9 @@ public class SettingsActivity extends Activity {
     @Override public void onBackPressed() {
         cancelPendingFocus(); // Back wins over focus still on its way (say a search jump's)
         if (whatsNew != null && whatsNew.handleBack()) return;
+        if (glassMenu != null && glassMenu.handleBack()) return; // it lies on top: an update that was found while the code for your phone was up (1.10.2)
         if (avatarOverlay != null) { closeAvatarOverlay(); return; }
         if (phoneOverlay != null) { closePhoneSetup(); return; }
-        if (glassMenu != null && glassMenu.handleBack()) return;
         if (isInDetail(getCurrentFocus())) {
             if (topic != null) closeTopic();
             else focusRailCategory(page);
@@ -546,13 +551,13 @@ public class SettingsActivity extends Activity {
             remeasureOnResume = false;
             if ("storage".equals(topic)) remeasure();
         }
-        if (pendingInstallAfterPerm) {
-            pendingInstallAfterPerm = false;
-            if (getPackageManager().canRequestPackageInstalls()) { // Android 8 or later, always
-                if (!Updater.launchInstaller(this)) {
-                    say(Tr.s(R.string.upd_installer_failed), Toast.LENGTH_LONG);
-                }
-            }
+        inFront = true;
+        front = this;
+        final boolean wasThere = allowing;
+        allowing = false;
+        if (Updater.wished(this)) {
+            if (getPackageManager().canRequestPackageInstalls()) Updater.askNow(this, this::notIn);
+            else if (!wasThere) U.MAIN.post(this::mayInstall); // it came in while you were elsewhere
         }
         // Listening first: an answer that lands while the dot is read still redraws it (Codex's beta.4 recheck)
         prefs.registerOnSharedPreferenceChangeListener(updaterKeys);
@@ -569,6 +574,8 @@ public class SettingsActivity extends Activity {
      */
     @Override protected void onPause() {
         stopAskingForButton();
+        inFront = false;
+        front = null;
         super.onPause();
         prefs.unregisterOnSharedPreferenceChangeListener(updaterKeys);
         U.MAIN.removeCallbacks(updaterRefresh);
@@ -1874,10 +1881,12 @@ public class SettingsActivity extends Activity {
         toggle(SettingsIndex.DOCK, U.P_CINEMA_DOCK, true);
         final View dockShape = choice(SettingsIndex.DOCK_SHAPE, U.P_DOCK_SHAPE, Dock.SQUARE, DOCK_SHAPES, dockShapeNames()); // 1.9.2
         final View appsFirst = toggle(SettingsIndex.APPS_FIRST, U.P_APPS_FIRST, true);
+        final View minimal = toggle(SettingsIndex.MINIMAL, U.P_MINIMAL, false); // 1.10.2
         if (HomeActivity.hasHdmiInput(this)) toggle(SettingsIndex.HDMI, U.P_HDMI_BUTTON, true); // 1.7.0
         refreshers.add(() -> {
             boolean dockNow = prefs.getBoolean(U.P_CINEMA_DOCK, true);
             show(appsFirst, !dockNow);
+            show(minimal, !dockNow);
             show(dockShape, dockNow);
             if (dockNow != dock) U.MAIN.post(this::rebuilt); // Large comes or goes: another size, while the switch still has the focus to come back to
         });
@@ -1887,7 +1896,7 @@ public class SettingsActivity extends Activity {
     private void buildShelfRows() {
         final boolean dock = prefs.getBoolean(U.P_CINEMA_DOCK, true);
         final View oneShelf = toggle(SettingsIndex.ONE_SHELF, U.P_ONE_SHELF, true); // 1.8.2: only with the dock, kept while it's off
-        final View listShelves = toggle(SettingsIndex.LIST_SHELVES, U.P_LIST_SHELVES, false); // 1.9.2: only with one shelf at a time
+        final View listShelves = toggle(SettingsIndex.LIST_SHELVES, U.P_LIST_SHELVES, false); // 1.9.2; with all shelves at once too since after 1.10.1
         final View services = toggle(SettingsIndex.SERVICES, U.P_SERVICES, true); // 1.9.2: the whole shelf, GitHub #21
         shelfOrderRow(); // 1.9.3
         // 1.9.3; in Classic one of them, since 1.9.4; since 1.10 also before there are any: then OK is the QR code to add them
@@ -1904,7 +1913,7 @@ public class SettingsActivity extends Activity {
         boolChoice(SettingsIndex.SEE_ALL, U.P_SEE_ALL_FIRST, false, Tr.s(R.string.see_all_end), Tr.s(R.string.see_all_start)); // 1.9.3
         refreshers.add(() -> {
             show(oneShelf, dock);
-            show(listShelves, dock && prefs.getBoolean(U.P_ONE_SHELF, true));
+            show(listShelves, dock);
             show(services, servicesShelf());
         });
     }
@@ -2157,7 +2166,7 @@ public class SettingsActivity extends Activity {
     private void busy(On work, Runnable then) {
         if (busy) return;
         busy = true;
-        U.IO.execute(() -> {
+        U.go(U.IO, () -> {
             final boolean ok = work.get();
             U.MAIN.post(() -> {
                 busy = false;
@@ -2165,6 +2174,9 @@ public class SettingsActivity extends Activity {
                 if (ok) then.run();
                 else say(Tr.s(R.string.nc_unsafe), Toast.LENGTH_LONG);
             });
+        }, () -> {
+            busy = false;
+            if (!isDestroyed()) say(Tr.s(R.string.nc_unsafe), Toast.LENGTH_LONG);
         });
     }
 
@@ -2548,6 +2560,9 @@ public class SettingsActivity extends Activity {
                 msg = use.isEmpty() ? Tr.s(R.string.addon_reloaded, m.name) : Tr.s(R.string.addon_reloaded_use, m.name, use);
             } catch (Stremio.Failure f) {
                 msg = Tr.s(R.string.addon_reload_failed, a.name, f.getMessage()); // never contains the link
+            } catch (Throwable t) {
+                Lanes.note(t);
+                msg = Tr.s(R.string.addon_reload_failed, a.name, Tr.s(R.string.sm_bad_list));
             }
             final String text = msg;
             U.MAIN.post(() -> {
@@ -2709,6 +2724,29 @@ public class SettingsActivity extends Activity {
                 null, fireTv ? this::uninstallOnFireTv : this::uninstallVesperSafely);
     }
 
+    private static final String NEXTDNS = ".dns.nextdns.io";
+    /** The TV's own way again, for each of these. */
+    private static final String DNS_BACK = "settings delete global private_dns_mode; settings delete global private_dns_specifier",
+            POWER_BACK = "settings delete system power_key_definition",
+            ANIMATION_BACK = "settings put global window_animation_scale 1.0; settings put global transition_animation_scale 1.0; settings delete global animator_duration_scale";
+
+    /** Remembers which one Vesper puts on, for uninstalling: the profile can be another one by then. Adds nothing to the command. */
+    private String vespersDns(String host) {
+        getSharedPreferences(HomeButtonService.STATE, MODE_PRIVATE).edit().putString("dns_host", host).apply();
+        return "";
+    }
+
+    /**
+     * Vesper changed this itself ("power", "anim"), or put it back: uninstalling undoes only that. The value alone doesn't
+     * say so: half the animation speed is also what people set in Android's own developer options (1.10.2, Codex).
+     */
+    private void ours(String what, boolean on) {
+        getSharedPreferences(HomeButtonService.STATE, MODE_PRIVATE).edit().putBoolean("own_" + what, on).apply();
+        say(Tr.s(R.string.done), Toast.LENGTH_SHORT);
+    }
+
+    private boolean ours(String what) { return getSharedPreferences(HomeButtonService.STATE, MODE_PRIVATE).getBoolean("own_" + what, false); }
+
     /** What Vesper can change on the TV itself. */
     private void buildTweaks() {
         action(SettingsIndex.DNS, () -> dnsOn() ? Tr.s(R.string.dns_on) : Tr.s(R.string.off), () -> {
@@ -2718,15 +2756,15 @@ public class SettingsActivity extends Activity {
                 say(Tr.s(R.string.dns_needs_profile), Toast.LENGTH_LONG);
                 return;
             }
-            final String host = prof + ".dns.nextdns.io";
+            final String host = prof + NEXTDNS;
             // another private DNS on the TV (AdGuard, Cloudflare…): turning this on replaces it, and the question says so (Codex)
             final String other = on ? null : otherDns(Settings.Global.getString(getContentResolver(), "private_dns_mode"),
                     Settings.Global.getString(getContentResolver(), "private_dns_specifier"));
             confirmRun(on ? Tr.s(R.string.dns_off_title) : Tr.s(R.string.dns_on_title),
                     on ? Tr.s(R.string.dns_off_text)
                        : other != null ? Tr.s(R.string.dns_replace_text, other) : Tr.s(R.string.dns_on_text),
-                    () -> on ? "settings delete global private_dns_mode; settings delete global private_dns_specifier"
-                             : "settings put global private_dns_specifier " + host + "; settings put global private_dns_mode hostname",
+                    () -> on ? DNS_BACK
+                             : vespersDns(host) + "settings put global private_dns_specifier " + host + "; settings put global private_dns_mode hostname",
                     () -> on ? !dnsOn() : (dnsOn() && host.equals(Settings.Global.getString(getContentResolver(), "private_dns_specifier"))),
                     null);
         });
@@ -2736,19 +2774,19 @@ public class SettingsActivity extends Activity {
                 confirmRun(full ? Tr.s(R.string.power_quick_title) : Tr.s(R.string.power_full_title),
                         full ? Tr.s(R.string.power_quick_text)
                              : Tr.s(R.string.power_full_text),
-                        () -> full ? "settings delete system power_key_definition" : "settings put system power_key_definition 1",
+                        () -> full ? POWER_BACK : "settings put system power_key_definition 1",
                         () -> full ? !fullOff() : fullOff(),
-                        null);
+                        () -> ours("power", !full));
             });
         }
         action(SettingsIndex.ANIMATION, () -> fastAnim() ? Tr.s(R.string.anim_fast) : Tr.s(R.string.anim_normal), () -> {
             final boolean fast = fastAnim();
             confirmRun(fast ? Tr.s(R.string.anim_normal_title) : Tr.s(R.string.anim_fast_title),
                     Tr.s(R.string.anim_text),
-                    () -> fast ? "settings put global window_animation_scale 1.0; settings put global transition_animation_scale 1.0; settings delete global animator_duration_scale"
+                    () -> fast ? ANIMATION_BACK
                                : "settings put global window_animation_scale 0.5; settings put global transition_animation_scale 0.5; settings put global animator_duration_scale 0.5",
                     () -> fast ? !fastAnim() : fastAnim(),
-                    null);
+                    () -> ours("anim", !fast));
         });
         // Android TV's, for its launcher; Google TV has none or a stub the system keeps off, so the switch would do nothing there
         if (withRecommendations(googleHomeHere(), installed(TVREC))) {
@@ -2771,7 +2809,7 @@ public class SettingsActivity extends Activity {
         final boolean fireTv = fireTv();
         final boolean goBack = offersGoBack(vesperIsHome(), vesperA11yOn());
         String defVal = vesperChosenHome() ? "Vesper" : Tr.s(R.string.value_set);
-        String btnVal = amazonKeepsHome() ? getString(R.string.homebtn_firetv_value) : (vesperA11yOn() ? Tr.s(R.string.on) : Tr.s(R.string.value_open));
+        String btnVal = amazonKeepsHome() ? getString(R.string.homebtn_firetv_value) : (vesperA11yOn() ? HomeButtonService.stopped() ? Tr.s(R.string.hm_off_title) : Tr.s(R.string.on) : Tr.s(R.string.value_open));
         String adbLabel = goBack ? Tr.s(R.string.home_menu_adb_back) : Tr.s(R.string.home_menu_adb_make);
         List<String> opts = new ArrayList<>(Arrays.asList(
                 dot(Tr.s(R.string.set_device_default_home), defVal),
@@ -3038,7 +3076,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void openAccessibility() {
-        glassMenu.confirm(Tr.s(R.string.a11y_title), Tr.s(R.string.a11y_text), Tr.s(R.string.a11y_open), this::accessibilityPage);
+        glassMenu.confirm(Tr.s(R.string.a11y_title), vesperA11yOn() && HomeButtonService.stopped() ? Tr.s(R.string.a11y_again) : Tr.s(R.string.a11y_text), Tr.s(R.string.a11y_open), this::accessibilityPage);
     }
 
     private void accessibilityPage() { accessibilityPage(this); }
@@ -3245,7 +3283,7 @@ public class SettingsActivity extends Activity {
      * main thread, their names take a moment on a slow TV. Remote buttons and Live TV opens (1.7.0) share it.
      */
     private void pickApp(final java.util.function.Consumer<String> chosen) {
-        U.IO.execute(() -> {
+        U.HERE.execute(() -> {
             final List<String[]> apps = new ArrayList<>(); // {name, package}
             try {
                 PackageManager pm = getPackageManager();
@@ -3416,8 +3454,15 @@ public class SettingsActivity extends Activity {
 
     /** All apps, or how many are turned off (they stay off while Fill in from other apps is off, too). */
     private CharSequence fillAppsLabel() {
-        int off = Apps.fillOff(prefs.getString(U.P_FILL_OFF, "")).size();
+        int off = fillOff().size();
         return off == 0 ? Tr.s(R.string.set_sources_fill_apps_all) : Tr.n(R.plurals.hidden_count, off);
+    }
+
+    /** The ones turned off. A Nuvio app counts only while it's one of the other apps ({@link NuvioConnect#aside}). */
+    private java.util.Set<String> fillOff() {
+        java.util.Set<String> off = Apps.fillOff(prefs.getString(U.P_FILL_OFF, ""));
+        if (!NuvioConnect.aside(this)) off.removeIf(U::isNuvioPkg);
+        return off;
     }
 
     private boolean fillAppsLoading;
@@ -3427,9 +3472,9 @@ public class SettingsActivity extends Activity {
         if (fillAppsLoading) return;
         fillAppsLoading = true;
         final android.content.Context app = getApplicationContext();
-        U.IO.execute(() -> {
+        U.go(U.HERE, () -> {
             final java.util.Set<String> pkgs = new java.util.LinkedHashSet<>(Nuvio.otherApps(app));
-            pkgs.addAll(Apps.fillOff(prefs.getString(U.P_FILL_OFF, ""))); // turned off, so maybe sharing nothing now
+            pkgs.addAll(fillOff()); // turned off, so maybe sharing nothing now
             final List<String[]> apps = new ArrayList<>(); // {name, package}
             for (String p : pkgs) apps.add(new String[] {Apps.labelOf(app, p), p});
             Collections.sort(apps, (x, y) -> x[0].compareToIgnoreCase(y[0]));
@@ -3442,7 +3487,7 @@ public class SettingsActivity extends Activity {
                 }
                 showFillApps(apps, 0);
             });
-        });
+        }, () -> fillAppsLoading = false);
     }
 
     private void showFillApps(final List<String[]> apps, int focus) {
@@ -3630,10 +3675,44 @@ public class SettingsActivity extends Activity {
                                 say(why, Toast.LENGTH_LONG);
                                 return;
                             }
-                            openUninstall();
+                            undoTweaks();
                         });
                     });
                 });
+    }
+
+    /** What Vesper itself changed on this TV and is still so, by the name of its row, and what undoes it. */
+    private Map<String, String> tweaks() {
+        final Map<String, String> undo = new LinkedHashMap<>();
+        String dns = Settings.Global.getString(getContentResolver(), "private_dns_specifier");
+        if (dnsOn() && ((U.prefs(this).getString("nextdns_id", "") + NEXTDNS).equals(dns) || dns.equals(getSharedPreferences(HomeButtonService.STATE, MODE_PRIVATE).getString("dns_host", null)))) undo.put(SettingsIndex.DNS.title(), DNS_BACK);
+        if (U.isXgimi() && fullOff() && ours("power")) undo.put(SettingsIndex.POWER.title(), POWER_BACK);
+        if (ours("anim") && vespersAnim(global("window_animation_scale"), global("transition_animation_scale"), global("animator_duration_scale"))) undo.put(SettingsIndex.ANIMATION.title(), ANIMATION_BACK);
+        // on a Fire TV a computer put it there, and puts Amazon's back: the question before this says so
+        if (!fireTv() && ambientIsScreensaver()) undo.put(SettingsIndex.SCREENSAVER.title(),
+                Ambient.giveBackCommand(prefs.getString(P_DREAM_BEFORE, ""), prefs.getBoolean(P_DREAM_WAS_OFF, false), getPackageName()));
+        // switched off by hand in the TV's settings it says nothing here: only Vesper's own switch does
+        if (netflixState() == 0 && prefs.contains(U.P_QUIET_NETFLIX) && netflixButtonOff()) undo.put("Netflix", "pm enable " + NETFLIX);
+        return undo;
+    }
+
+    /** The home screen is back: the rest too, then Android's uninstall screen. What can't be undone is named, and doesn't stop you. */
+    private void undoTweaks() {
+        final Map<String, String> undo = tweaks();
+        if (undo.isEmpty()) {
+            openUninstall();
+            return;
+        }
+        U.ADB.execute(() -> {
+            homeTv.run(TextUtils.join("; ", undo.values()));
+            homeTv.settle();
+            U.MAIN.post(() -> {
+                final Map<String, String> left = tweaks();
+                if (!ambientIsScreensaver()) prefs.edit().remove(P_DREAM_BEFORE).remove(P_DREAM_WAS_OFF).apply();
+                if (!left.isEmpty()) Say.show(getApplicationContext(), Tr.s(R.string.uninst_stays, TextUtils.join(", ", left.keySet())), Toast.LENGTH_LONG); // Android's own: over the screen that comes now
+                openUninstall();
+            });
+        });
     }
 
     /** Amazon's home screen on a Fire TV. */
@@ -3654,7 +3733,7 @@ public class SettingsActivity extends Activity {
         glassMenu.confirm(getString(R.string.uninstall_firetv_title),
                 screensaverRow(ambientIsScreensaver(), amazonAmbientHere()) == SAVER_OURS ? Tr.s(R.string.uninstall_firetv_saver)
                         : getString(R.string.uninstall_firetv_text),
-                getString(R.string.uninstall_firetv_yes), this::openUninstall);
+                getString(R.string.uninstall_firetv_yes), this::undoTweaks);
     }
 
     /** Android's uninstall screen for Vesper, or its App info when that doesn't open. */
@@ -3675,7 +3754,7 @@ public class SettingsActivity extends Activity {
             return;
         }
         List<String> nuvios = U.installedNuvioPkgs(this);
-        if (!nuvios.isEmpty() && connectionNuvioCount == 0) {
+        if (!nuvios.isEmpty() && connectionNuvioCount == 0 && U.isNuvioPkg(U.playerPkg(this))) { // not one next to the player you picked
             Apps.launchPackage(this, U.nuvioPkg(this));
         } else {
             say(Tr.s(R.string.cw_on), Toast.LENGTH_SHORT);
@@ -3686,7 +3765,9 @@ public class SettingsActivity extends Activity {
 
     private boolean updateChecking;
     private String updateDownloadStatus;
-    private boolean pendingInstallAfterPerm;
+    /** Whether Settings is what you see: an update that's in asks to be installed only then, not over a film. */
+    static volatile boolean inFront;
+    private static SettingsActivity front;
 
     private String latestRelease() { return Updater.latestRelease(this); }
     private boolean hasUpdate() { return Updater.hasUpdate(this); }
@@ -3721,13 +3802,39 @@ public class SettingsActivity extends Activity {
         }
     }
 
+    /** Install now on Home opened this page. */
+    private boolean pressedOnHome;
+
+    /** The update that was in can't be installed any more (Android emptied the cache): from Home it's downloaded again, like any other. */
+    private void notIn() {
+        if (isFinishing() || isDestroyed()) return;
+        if (pressedOnHome && hasUpdate() && !Updater.isDownloading()) startInAppUpdate();
+        else say(Tr.s(R.string.upd_installer_failed), Toast.LENGTH_LONG);
+        pressedOnHome = false;
+    }
+
     /** Home's update pill, Install now: About &amp; updates with the focus, and the same update its OK starts. */
-    private void installFromHome() {
+    private void installFromHome(boolean in) {
         if (isFinishing() || isDestroyed()) return;
         jumpTo(SettingsIndex.ABOUT);
-        if (Updater.isDownloading()) return;
+        if (in || Updater.isDownloading()) return;
         if (hasUpdate()) startInAppUpdate();
         else checkForUpdates(true); // the release changed since Home saw it: ask GitHub again
+    }
+
+    /** You're on Android's page where Vesper may be allowed to install. */
+    private boolean allowing;
+
+    /** Android doesn't let Vesper install yet: how to allow it. */
+    private void mayInstall() {
+        if (isFinishing() || isDestroyed()) return;
+        glassMenu.confirm(Tr.s(R.string.upd_perm_title), Tr.s(R.string.upd_perm_text), Tr.s(R.string.upd_perm_open), () -> {
+            Updater.wish(this, true); // written down: Android can stop Vesper on that page
+            allowing = Apps.start(this, new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+            if (allowing) return;
+            Updater.wish(this, false);
+            say(Tr.s(R.string.upd_setting_failed), Toast.LENGTH_LONG);
+        });
     }
 
     private void startInAppUpdate() {
@@ -3751,18 +3858,8 @@ public class SettingsActivity extends Activity {
 
             @Override public void onNeedPermission() {
                 updateDownloadStatus = null;
-                if (isFinishing() || isDestroyed()) return;
-                refreshAll();
-                glassMenu.confirm(Tr.s(R.string.upd_perm_title),
-                        Tr.s(R.string.upd_perm_text),
-                        Tr.s(R.string.upd_perm_open), () -> {
-                            pendingInstallAfterPerm = true;
-                            Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
-                            if (!Apps.start(SettingsActivity.this, i)) {
-                                pendingInstallAfterPerm = false;
-                                say(Tr.s(R.string.upd_setting_failed), Toast.LENGTH_LONG);
-                            }
-                        });
+                if (!isFinishing() && !isDestroyed()) refreshAll();
+                if (front != null) front.mayInstall(); // also when Settings was opened again since
             }
 
             @Override public void onError(String message) {
@@ -4187,6 +4284,14 @@ public class SettingsActivity extends Activity {
                 }
             }
         });
+        final PhoneSetup mine = phoneSetup;
+        mine.moved = new Runnable() {
+            @Override public void run() {
+                if (phoneSetup != mine) return; // closed meanwhile
+                if (glassMenu != null && glassMenu.isOpen()) U.MAIN.postDelayed(this, 500); // a question lies over it: that first
+                else showPhoneSetup(what);
+            }
+        };
         String url = phoneSetup.start();
         if (url == null) {
             String why = Tr.s(R.string.phone_needs_network);
@@ -4957,6 +5062,11 @@ public class SettingsActivity extends Activity {
         return Settings.Global.getFloat(getContentResolver(), "window_animation_scale", 1f) < 0.9f;
     }
 
+    private float global(String key) { return Settings.Global.getFloat(getContentResolver(), key, 1f); }
+
+    /** All three at the speed Vesper's own switch gives them; anything else was set in the TV's developer options. */
+    static boolean vespersAnim(float window, float transition, float animator) { return window == 0.5f && transition == 0.5f && animator == 0.5f; }
+
     private boolean enabled(String pkg) {
         try {
             int st = getPackageManager().getApplicationEnabledSetting(pkg);
@@ -5263,7 +5373,7 @@ public class SettingsActivity extends Activity {
         connectionLoading = true;
         sourcesOf = sourceChoice();
         final boolean fillOthers = prefs.getBoolean(U.P_HERO_FILL, true);
-        U.IO.execute(() -> {
+        U.go(U.HERE, () -> {
             final Nuvio.Result result = Nuvio.load(getApplicationContext(), fillOthers);
             final List<Nuvio.Source> from = Nuvio.sources(getApplicationContext(), result);
             final boolean listHere = Opened.grantable(getPackageManager()); // also on a Fire TV that has it
@@ -5284,7 +5394,19 @@ public class SettingsActivity extends Activity {
                 showSources(from);
                 String app = U.nuvioLabel(this, result.from);
                 int nuvioCount = Math.max(result.nuvioPicks, result.nuvioContinue);
-                int otherCw = Math.max(0, result.continueWatching.size() - result.nuvioContinue);
+                int nuvioCw = result.nuvioContinue, otherCw = Math.max(0, result.continueWatching.size() - nuvioCw);
+                if (NuvioConnect.aside(this) || NuvioConnect.source(this) != null) { // what of them is on Home: an account's, and the other apps' (1.10.2)
+                    nuvioCount = 0;
+                    otherCw = 0;
+                    for (Nuvio.Source s : from) {
+                        if (s.pkg != null) otherCw += s.titles;
+                        else {
+                            nuvioCount += s.titles;
+                            app = s.name;
+                        }
+                    }
+                    nuvioCw = nuvioCount;
+                }
                 int total = nuvioCount + otherCw;
                 connectionNuvioCount = nuvioCount;
                 connectionTotalCount = total;
@@ -5301,7 +5423,7 @@ public class SettingsActivity extends Activity {
                 } else if (nuvioCount > 0 && otherCw > 0) {
                     connectionDetail = Tr.s(R.string.cw_detail_both, nuvioCount, app, otherCw);
                 } else if (nuvioCount > 0) {
-                    connectionDetail = Tr.n(R.plurals.cw_detail_app, nuvioCount, result.nuvioContinue, app);
+                    connectionDetail = Tr.n(R.plurals.cw_detail_app, nuvioCount, nuvioCw, app);
                 } else {
                     connectionDetail = Tr.n(R.plurals.cw_detail_other, otherCw);
                 }
@@ -5313,7 +5435,7 @@ public class SettingsActivity extends Activity {
                 }
                 refreshAll();
             });
-        });
+        }, () -> connectionLoading = false);
     }
 
     private TextView settingsText(android.content.Context context, String text, float units, int colour, Typeface face) {
@@ -5383,7 +5505,7 @@ public class SettingsActivity extends Activity {
     private void registerValueGlyphs() {
         final int g = U.s(13);
         labelFns.put(U.P_ATMOSPHERE, (v, lab) -> {
-            if (v != AtmosphereView.MODE_LIVE_WEATHER || !prefs.contains("wx_temp")) return lab;
+            if (v != AtmosphereView.MODE_LIVE_WEATHER || !Weather.known(prefs)) return lab;
             return Glyphs.with(Glyphs.weather(this, prefs.getInt("wx_code", 0), prefs.getBoolean("wx_day", true), U.s(15)),
                     dot(Tr.s(R.string.atmo_live), U.formatTemp(this, prefs.getInt("wx_temp", 0))));
         });
@@ -5409,7 +5531,7 @@ public class SettingsActivity extends Activity {
             Sleep.stop(this);
         } else if (next > 0) {
             Sleep.start(this, next);
-            if (next == 30 && !Sleep.possible(this)) say(Tr.s(R.string.sl_cant), Toast.LENGTH_LONG); // now, not when the time is up
+            if (next == 30) Sleep.check(this); // now, not when the time is up
         } else {
             long at = now + afterRemaining + 3 * 60_000L; // a few minutes for the credits
             String t = afterTitle.length() > 22 ? afterTitle.substring(0, 21).trim() + "\u2026" : afterTitle;
@@ -5438,7 +5560,7 @@ public class SettingsActivity extends Activity {
         }
         glassMenu.show(SettingsIndex.BEDTIME.title(), opts, cur, which -> {
             Sleep.setBedtime(this, at[which]);
-            if (at[which] >= 0 && !Sleep.possible(this)) say(Tr.s(R.string.sl_cant), Toast.LENGTH_LONG);
+            if (at[which] >= 0) Sleep.check(this);
             refreshAll();
             refreshRailSleep(); // within the hour before, tonight's timer is set at once
         });

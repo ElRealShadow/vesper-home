@@ -134,8 +134,9 @@ class U { static final String P_CLOCK_24H = "c24"; static final android.os.Handl
     static final java.util.concurrent.Executor ADB = Runnable::run;
     static android.content.SharedPreferences prefs(android.content.Context c) { return c.prefs; } }""",
 "com/vesper/home/Tr.java": "package com.vesper.home; class Tr { static String s(int id, Object... a) { return id + java.util.Arrays.toString(a); } }",
-"com/vesper/home/HomeButtonService.java": "package com.vesper.home; class HomeButtonService { static boolean canTurnOff() { return true; } static boolean turnOff() { Probe.off(); return true; } }",
-"com/vesper/home/AdbLocal.java": "package com.vesper.home; class AdbLocal { static String state = \"\"; static String exec(android.content.Context c, String s, boolean ask) { return null; } }",
+"com/vesper/home/HomeButtonService.java": "package com.vesper.home; class HomeButtonService { static boolean canTurnOff() { return true; } static boolean corner; static long said; static boolean lastMinute(long at) { said = at; return corner; } static boolean turnOff() { Probe.off(); return true; } }",
+"com/vesper/home/LastMinute.java": "package com.vesper.home; class LastMinute { static final int MORE = 15; }",
+"com/vesper/home/AdbLocal.java": "package com.vesper.home; class AdbLocal { static String state = \"\"; static String exec(android.content.Context c, String s) { return null; } static String exec(android.content.Context c, String s, boolean ask) { return null; } }",
 "com/vesper/home/SettingsActivity.java": "package com.vesper.home; class SettingsActivity { static String dot(String a, String b) { return a + \" · \" + b; } static boolean isFireTv(String m, boolean f) { return false; } }",
 "com/vesper/home/Probe.java": """package com.vesper.home;
 import android.app.AlarmManager;
@@ -232,6 +233,29 @@ public class Probe {
         is(0, android.widget.Toast.shown, "nor says one minute");
         run(at(16, 23, 0));
         is("[16 21:30]", offs.toString(), "the new timer still goes off, at its own time");
+
+        // the last minute in the corner: OK, twice, and then nothing
+        for (int bedtime : new int[] {0, 1}) {
+            evening(16, 22, 45);
+            HomeButtonService.corner = true;
+            if (bedtime == 1) Sleep.setBedtime(c, 23 * 60 + 15);
+            else Sleep.start(c, 30);
+            run(at(16, 23, 14) + 30_000L);
+            is(at(16, 23, 15), HomeButtonService.said, "a minute before");
+            is(0, android.widget.Toast.shown, "the line, so no message");
+            Sleep.more(c, LastMinute.MORE);
+            is(at(16, 23, 30), Sleep.at(c), "a quarter of an hour more");
+            is(bedtime == 1 ? Sleep.MODE_BEDTIME : 30, Sleep.mode(c), "still the same timer");
+            run(at(16, 23, 29) + 30_000L);
+            is(at(16, 23, 30), HomeButtonService.said, "and a minute before that one it's asked again");
+            Sleep.more(c, LastMinute.MORE);
+            run(at(17, 7, 0));
+            is("[16 23:45]", offs.toString(), "off once, at the new time" + (bedtime == 1 ? ", Bedtime too" : ""));
+            PowerManager.on = true;
+            run(at(18, 7, 0));
+            is(bedtime == 1 ? "[16 23:45, 17 23:15]" : "[16 23:45]", offs.toString(), "the next evening as always");
+            HomeButtonService.corner = false;
+        }
 
         // Bedtime, two evenings
         evening(16, 20, 0);

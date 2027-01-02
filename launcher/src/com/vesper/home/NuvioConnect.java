@@ -12,7 +12,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * Nuvio Connect (1.10): everyone on this TV has their own Continue watching from the Nuvio account, also what they watched
@@ -291,7 +290,7 @@ final class NuvioConnect {
     static final int CHANGED = 1, SAME = 0, NO_ANSWER = -1;
 
     /** Everything that asks Nuvio, one after the other. */
-    static final ExecutorService ONE = Executors.newSingleThreadExecutor();
+    static final ExecutorService ONE = Lanes.of(1);
     /** When each person's lists were last asked for, by the clock that never jumps. */
     private static final Map<String, Long> ASKED = Collections.synchronizedMap(new HashMap<String, Long>());
     /** Vesper opened Nuvio: back on Home there may be something new at once. */
@@ -812,8 +811,8 @@ final class NuvioConnect {
 
     /** One title of the row, or null: finished, nothing next, without a name, or the same title under its other number is newer. */
     private static Nuvio.Item item(NuvioAccount.Entry e, Streaming.AccountTitle t, List<NuvioAccount.Entry> all, List<Nuvio.Item> before) {
-        if (t == null) { // no answer from TMDB: as it was, if this is what it was then too
-            for (Nuvio.Item old : before) if (old.engaged == e.at && old.account != null && old.account.id.equals(e.id) && old.account.type.equals(e.type)) return old;
+        if (t == null) { // no answer from TMDB: as it was
+            for (Nuvio.Item old : before) if (old.account != null && old.account.id.equals(e.id) && old.account.type.equals(e.type)) return old.engaged == e.at ? old : further(old, e);
             return null;
         }
         for (NuvioAccount.Entry o : all) if (o != e && o.type.equals(e.type) && t.numbers.contains(o.id) && (order(o, e) < 0 || order(o, e) == 0 && all.indexOf(o) < all.indexOf(e))) return null;
@@ -844,6 +843,23 @@ final class NuvioConnect {
         return it;
     }
 
+    /** {@code old}, watched on since then: where you are by now, the rest as it was (1.10.2). Null: finished, and what's next only TMDB knows. */
+    private static Nuvio.Item further(Nuvio.Item old, NuvioAccount.Entry e) {
+        final boolean series = "series".equals(e.type), next = e.position <= 0, known = !series || e.season > 0 && e.episode > 0;
+        if (e.done) return null;
+        old.positionMs = next ? 0 : e.position;
+        old.durationMs = next ? 0 : e.duration;
+        old.shareOnly = !next && Nuvio.Resume.shareOnly(true, e.duration);
+        old.watchNextType = next ? Nuvio.Resume.NEXT : Nuvio.Resume.CONTINUE;
+        old.news = 0;
+        old.engaged = e.at;
+        if (series) old.numbered = known; // an episode without its season: the series' own page
+        if (series) old.episode = known ? Tr.s(R.string.episode_code, e.season, e.episode) : null;
+        String video = !e.video.isEmpty() || !known ? e.video : series ? e.id + ":" + e.season + ":" + e.episode : e.id;
+        old.account = new Spot(e.id, e.type, video, series && known ? e.season : 0, series && known ? e.episode : 0);
+        return old;
+    }
+
     // ---------------------------------------------------------------- on Home
 
     /** Once, when Vesper starts. */
@@ -862,6 +878,7 @@ final class NuvioConnect {
         Tracker t = Tracker.of(c, me);
         if (t != null) instead(c, r, row(c, t.prefs(c, me), me, false));
         else if (l != null && l.state != GONE) replace(c, r, l.state == PIN ? new ArrayList<Nuvio.Item>() : row(c, prefs(c), me, false));
+        makeWay(c, r);
     }
 
     /** Whether Simkl or MDBList takes the player's place for whoever is on ({@link #instead}). Off the main thread. */
@@ -884,6 +901,30 @@ final class NuvioConnect {
         Tracker t = Tracker.of(c, me);
         if (t != null) instead(c, r, LastLists.parse(null, t.prefs(c, me).getString(ROW + me, "")).kept(me));
         else if (l != null && l.state != GONE) replace(c, r, LastLists.parse(null, prefs(c).getString(ROW + me, "")).kept(me));
+        makeWay(c, r);
+    }
+
+    /**
+     * Whether a Nuvio app is just one of the other apps here, for whoever is on (1.10.2): your player isn't one. Not with Nuvio
+     * Connect, unless Simkl or MDBList goes before it: then its titles are what you asked for.
+     */
+    static boolean aside(Context c) {
+        U.knowNuvio(c);
+        return !U.isNuvioPkg(U.playerPkg(c)) && (tracked(c) || source(c) == null);
+    }
+
+    /** {@link #aside}: its titles come only with Fill in from other apps on, and what your player has too opens there. */
+    private static void makeWay(Context c, Nuvio.Result r) {
+        if (r.from == null || !aside(c)) return;
+        final SharedPreferences p = U.prefs(c);
+        final String player = U.playerPkg(c);
+        final boolean fill = p.getBoolean(U.P_HERO_FILL, true) && Nuvio.mayFill(r.from, Apps.fillOff(p.getString(U.P_FILL_OFF, "")));
+        final List<Nuvio.Item> own = new ArrayList<>();
+        for (Nuvio.Item it : r.continueWatching) if (player.equals(it.pkg)) own.add(it);
+        Profiles.filterCwForActive(c, own); // someone else's pushes nothing of yours aside
+        HomeActivity.tidyContinue(own); // as Home shows them: one that's left out there takes nothing away here
+        HomeActivity.filterHiddenCw(own, HomeActivity.parseHiddenCw(p.getString(U.P_CW_HIDDEN, "")));
+        r.continueWatching.removeIf(it -> r.from.equals(it.pkg) && (!fill || own.stream().anyMatch(o -> HomeActivity.oneTitle(o, it))));
     }
 
     /** A tracker's, in place of what the player puts on the TV, whichever that is; they open there too. */
@@ -892,8 +933,14 @@ final class NuvioConnect {
         replace(r, U.isNuvioPkg(player) ? r.from : null, player, mine);
     }
 
-    /** The app the account's titles open in, for whoever is on: with Simkl or MDBList your player, else the Nuvio app in use (1.10.1). */
-    static String app(Context c) { return tracked(c) ? U.playerPkg(c) : U.nuvioPkg(c); }
+    /**
+     * The app the account's titles open in, for whoever is on: with Simkl or MDBList your player, else the Nuvio app in use
+     * (1.10.1), or your player where that goes by the Nuvio account too (1.10.2).
+     */
+    static String app(Context c) {
+        String player = U.playerPkg(c);
+        return tracked(c) || U.Forks.nuvioAccount(player) ? player : U.nuvioPkg(c);
+    }
 
     /** Takes the account's titles out: at a switch they were the last person's. */
     static void out(Nuvio.Result r) {

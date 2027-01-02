@@ -39,9 +39,9 @@ event = block(service, "    @Override public void onAccessibilityEvent(Accessibi
 assert 0 < event.index("seeRecents(pkg, cls);") < event.rindex("lastApp = pkg;"), "a screen that comes up is looked at while lastApp is still the one before (not Amazon's home: Vesper goes over that)"
 PARTS = {
     "//RECENTS": between(service, "    private static final String SYSTEM_UI = ", "    @Override protected void onServiceConnected() {")
-        + block(service, "    private void onHomeKey(KeyEvent e) {"),
+        + block(service, "    private void onHomeKey(KeyEvent e) {") + "\n" + "    static boolean atOnce(" + service.split("    static boolean atOnce(")[1].split("\n")[0],
     "//NAMES": between(u, "    static final String NUVIO_ARC = ", "    private U() {}"),
-    "//FORKS": block(u, "    static final class Forks {") + "\n" + between(u, "    private static boolean cameWithTv(", "    /** Human-readable name for a Nuvio package")
+    "//FORKS": block(u, "    static final class Forks {") + "\n" + between(u, "    static boolean cameWithTv(", "    /** Human-readable name for a Nuvio package")
         + between(u, "    /** The app saved under {@code key}, installed or not;", "    static String playerLabel(")
         + block(u, "    static boolean isInstalled(") + "\n" + block(u, "    static boolean isNuvioPkg("),
     "//LOAD": between(nuvio, "    private static final String[] BOTH = {", "    /**\n     * When you last watched it;") + block(nuvio, "    static final class Result {") + "\n" + block(nuvio, "    static Result load(Context c, final String active, boolean fillFromOthers) {")
@@ -79,7 +79,7 @@ class SharedPreferences {
     class Editor { Editor putInt(String k, int v) { m.put(k, v); return this; } Editor putString(String k, String v) { m.put(k, v); return this; } void apply() {} }
 }
 class ComponentName { final String cls; ComponentName(String p, String c) { cls = c; } }
-class ApplicationInfo { static final int FLAG_SYSTEM = 1; String packageName; int flags; }
+class ApplicationInfo { static final int FLAG_SYSTEM = 1; String packageName; int flags; boolean enabled = true; }
 class ActivityInfo { String packageName, name; ApplicationInfo applicationInfo; }
 class ResolveInfo { ActivityInfo activityInfo; }
 class Uri { final String s; Uri(String s) { this.s = s; } static Uri parse(String s) { return new Uri(s); } }
@@ -100,6 +100,7 @@ class PackageManager {
     }
     Object getActivityInfo(ComponentName c, int f) throws NameNotFoundException { if (!screen) throw new NameNotFoundException(); return c; }
     Object getPackageInfo(String p, int f) throws NameNotFoundException { if (!apps.containsKey(p)) throw new NameNotFoundException(); return p; }
+    ApplicationInfo getApplicationInfo(String p, int f) throws NameNotFoundException { getPackageInfo(p, f); return new ApplicationInfo(); }
     List<ApplicationInfo> getInstalledApplications(int f) {
         scans++;
         List<ApplicationInfo> out = new ArrayList<>();
@@ -156,10 +157,11 @@ class StremioRow { // no Stremio here: its row has a check of its own
 class android { static class app { static class SearchManager { static final String QUERY = "query"; } } static class util { static class Log { static void i(String a, String b) {} } } }
 class KeyEvent {
     static final int ACTION_DOWN = 0, ACTION_UP = 1; final int a; KeyEvent(int a) { this.a = a; }
+    final long at = Handler.now; long getEventTime() { return at; }
     int getAction() { return a; } int getRepeatCount() { return 0; } boolean isCanceled() { return false; }
 }
 class ViewConfiguration { static int getLongPressTimeout() { return 500; } }
-class HomeActivity { static final String EXTRA_RECENT = "recent"; static boolean barelyStarted(Item it) { return false; } }
+class HomeActivity { static final String EXTRA_RECENT = "recent"; static boolean there; static boolean ready() { return there; } static boolean barelyStarted(Item it) { return false; } }
 
 final class U {
     static final String P_NUVIO_PKG = "nuvio_pkg", P_PLAYER_PKG = "player_pkg", P_FILL_OFF = "fill_off";
@@ -178,11 +180,11 @@ final class Nuvio {
 class HomeButtonService extends Context {
     static final int GLOBAL_ACTION_RECENTS = 3; static final long DOUBLE_PRESS_MS = 300; static final String STATE = "s", TAG = "t";
     static HomeButtonService live; final Handler main = new Handler();
-    boolean homeWaitingSecond, homeIsSecond, homeHeld, on = true, says = true; String lastApp = "tv.player";
+    boolean homeWaitingSecond, homeIsSecond, homeHeld, on = true, says = true; String lastApp = "tv.player"; long homeAt = -1; String homeFrom; static boolean homeUp;
     long comesAfter = -1;                                             // when the TV's own screen comes up; never below 0
     final List<String> did = new ArrayList<>();
     final Runnable pendingHome = () -> { homeWaitingSecond = false; did.add("home"); };
-    final Runnable onHomeHeld = () -> did.add("held");
+    final Runnable onHomeHeld = () -> { homeHeld = true; did.add("held"); };
     boolean screenOn() { return on; } boolean isActivity(String p, String c) { return !c.startsWith("window"); }
     void openVesper() { did.add("home"); } void openVesper(String what, String from) { did.add(what + " from " + from); }
     boolean performGlobalAction(int what) {
@@ -193,6 +195,7 @@ class HomeButtonService extends Context {
     /** As onAccessibilityEvent does it. */
     void up(String pkg, String cls) { seeRecents(pkg, cls); if (isActivity(pkg, cls)) lastApp = pkg; }
     void press() { onHomeKey(new KeyEvent(0)); main.run(60); onHomeKey(new KeyEvent(1)); }
+    void hold(long ms) { onHomeKey(new KeyEvent(0)); main.run(ms); onHomeKey(new KeyEvent(1)); main.run(5000); }
     String twice(long wait) { did.clear(); lastApp = "tv.player"; press(); main.run(100); press(); main.run(wait); return did.toString(); }
 //RECENTS
 }
@@ -243,6 +246,27 @@ public class Probe {
         HomeButtonService.live = null; HomeButtonService.recents();
         s = tv(false, true, -1); s.press(); s.main.run(5000);
         same("[home]", s.did.toString(), "one press: Home, as ever");
+        // Home opens at the first press where the recent apps are Vesper's own (after 1.10.1)
+        HomeActivity.there = true;
+        s = tv(false, false, -1); s.did.clear(); s.press();
+        same("[home]", s.did.toString(), "at once, without the wait");
+        s.main.run(5000);
+        same("[home]", s.did.toString(), "and only once");
+        same("[home, " + list + "]", s.twice(5000), "a second press right after: the list, over Home, from the app you were in");
+        s.did.clear(); s.lastApp = "tv.player"; s.press(); s.lastApp = "com.vesper.home"; s.main.run(100); s.press(); s.main.run(5000);
+        same("[home, " + list + "]", s.did.toString(), "also when Home is in front by then");
+        s.did.clear(); s.lastApp = "tv.player"; s.press(); s.main.run(400); s.press(); s.main.run(5000);
+        same("[home, home]", s.did.toString(), "a slow second press: just Home again");
+        s.did.clear(); s.press(); s.main.run(100); s.press(); s.main.run(100); s.press(); s.main.run(5000);
+        same("[home, " + list + ", home]", s.did.toString(), "a third one starts over");
+        s.did.clear(); s.hold(5000);
+        same("[held]", s.did.toString(), "held: All apps, no Home first");
+        s = tv(true, true, 400); s.did.clear(); s.press();
+        same("[]", s.did.toString(), "a Shield waits: two presses open its own screen, and Vesper mustn't flash by");
+        s.main.run(5000);
+        same("[home]", s.did.toString(), "then Home");
+        s = tv(false, false, -1); HomeButtonService.homeUp = true; s.did.clear(); s.press();
+        same("[]", s.did.toString(), "on Home itself: as before"); HomeButtonService.homeUp = false; HomeActivity.there = false; s.main.run(5000);
     }
 
     static void apps(String chosen, String player, String... here) {
@@ -305,7 +329,7 @@ public class Probe {
         // how Kristof judges it: you watch in the one that isn't Arc, and go Home
         apps("", "", ARC, STD); used(ARC, 1); next(ARC, "a", 1, STD, "s", 2);
         same(ARC + " 1: a", shows(true), "Arc's titles"); used(STD, 3); same(STD + " 1: s", shows(true), "back from the other one: its titles, and not both"); same(STD, U.playerPkg(c), "which open there");
-        next(ARC, "a", 1); same(ARC + " 1: a", shows(true), "it has nothing to continue: Arc's stand in"); same(STD, U.playerPkg(c), "a new title still opens in the one used last");
+        next(ARC, "a", 1); same(ARC + " 1: a", shows(true), "it has nothing to continue: Arc's stand in"); same(STD + " 0:", shows(false), "but not with Fill in from other apps off (1.10.2)"); same(STD, U.playerPkg(c), "a new title still opens in the one used last");
         ContentResolver.lists.clear();
     }
 

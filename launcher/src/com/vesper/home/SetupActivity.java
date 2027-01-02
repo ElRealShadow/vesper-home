@@ -1,12 +1,16 @@
 package com.vesper.home;
 
 import android.app.Activity;
+import android.app.ActivityManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -18,6 +22,7 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -31,6 +36,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 /**
  * The setup on screen (1.10): one question at a time, over Home, so the film behind it shows that it works. What's asked,
@@ -142,6 +148,7 @@ public class SetupActivity extends Activity {
 
     private void ask(Setup.Q q) {
         endCode();
+        noPress();
         menu.dismiss(false); // what you were typing for the last one
         if (inNuvio == null && (Setup.asksPeople(q) || q == Setup.Q.OTHER || q == Setup.Q.PINS)) q = Setup.Q.SIGN_IN; // the TV was off in between
         at = q;
@@ -179,6 +186,7 @@ public class SetupActivity extends Activity {
             case REST: who(); break;
             case SOMEONE: someone(); break;
             case ONE: oneList(); break;
+            case LISTS: lists(); break;
             case HOME:
                 new Page(Tr.s(R.string.su_like), Tr.s(R.string.su_home)).text(Tr.s(R.string.su_home_text))
                         .button(Tr.s(R.string.su_yes), () -> go(true)).button(Tr.s(R.string.su_not_now), () -> go(false)).show();
@@ -193,6 +201,7 @@ public class SetupActivity extends Activity {
                 }), "", false);
                 p.show();
                 break;
+            case MISSED: missed(); break;
             default: done();
         }
     }
@@ -220,7 +229,7 @@ public class SetupActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (menu.handleBack() || busy) return;
-        if (at == Setup.Q.ONE || at == Setup.Q.SOMEONE) go(false); // by now it's connected: the same as keeping them apart, or not now
+        if (at == Setup.Q.ONE || at == Setup.Q.SOMEONE || at == Setup.Q.LISTS && linked) go(false); // by now it's connected: the same as keeping them apart, or not now
         else if (at == Setup.Q.REST) ask(Setup.Q.YOU);
         else if (Setup.asksPeople(at) && people != null && people.back()) who();
         else if (linked && Setup.asksPeople(at)) {
@@ -230,7 +239,7 @@ public class SetupActivity extends Activity {
         else if (Setup.asksPeople(at) || at == Setup.Q.PINS || at == Setup.Q.OTHER) {
             forget();
             back();
-        } else if (at == Setup.Q.READY || at == Setup.Q.DONE) end();
+        } else if (at == Setup.Q.READY || at == Setup.Q.DONE || at == Setup.Q.MISSED) end();
         else if (at == Setup.Q.NEWS) later();
         else back();
     }
@@ -291,6 +300,13 @@ public class SetupActivity extends Activity {
         if (at == Setup.Q.SWITCH || at == Setup.Q.PHONE) {
             if (HomeUnlock.serviceOn(this)) go(true);
             else if (away && at == Setup.Q.SWITCH) homeSwitch(); // what's still missing
+        } else if (away && at == Setup.Q.MISSED) {
+            tv = Setup.look(this);
+            again = pressed = false;
+            ask(HomeUnlock.serviceOn(this) ? Setup.Q.DONE : at); // on now: press it once more
+        } else if (asking) {
+            U.MAIN.removeCallbacks(runsYet);
+            U.MAIN.postDelayed(runsYet, RUNS_MS);
         } else if (away && (at == Setup.Q.SEEN || at == Setup.Q.FOUND || at == Setup.Q.STREMIO)) {
             ask(at);
         }
@@ -308,6 +324,7 @@ public class SetupActivity extends Activity {
 
     @Override protected void onDestroy() {
         super.onDestroy();
+        noPress();
         endCode();
     }
 
@@ -411,9 +428,11 @@ public class SetupActivity extends Activity {
     private void account() {
         final int now = NuvioConnect.status(this);
         if (now == NuvioConnect.SIGN_IN) again(Tr.s(R.string.nc_again_help), () -> go(true));
-        else if (now == NuvioConnect.ON) next(guide(Tr.s(R.string.su_is_on, "Nuvio")).text(Tr.s(R.string.su_nuvio_on))
+        else if (now == NuvioConnect.ON) {
+            askLists();
+            next(guide(Tr.s(R.string.su_is_on, "Nuvio")).text(Tr.s(R.string.su_nuvio_on))
                 .picture(SetupPicture.WHO, Tr.s(R.string.su_on_who)).picture(SetupPicture.ON_HOME, Tr.s(R.string.su_on_own)).picture(SetupPicture.LIST, Tr.s(R.string.su_on_list)).note(many() ? Tr.s(R.string.su_tip) : Tr.s(R.string.su_change_in, PhoneSetup.path(R.string.search_rail_page, R.string.page_setup, R.string.su_your_apps))));
-        else guide(Tr.s(R.string.su_nuvio)).text(Tr.s(R.string.su_nuvio_text))
+        } else guide(Tr.s(R.string.su_nuvio)).text(Tr.s(R.string.su_nuvio_text))
                 .picture(SetupPicture.SCAN, Tr.s(R.string.su_pic_scan)).picture(SetupPicture.SIGN_IN, Tr.s(R.string.su_pic_sign)).picture(SetupPicture.WHO, Tr.s(R.string.su_pic_who))
                 .button(Tr.s(R.string.su_yes_connect), () -> go(true)).button(no(), () -> go(false)).show();
     }
@@ -422,7 +441,7 @@ public class SetupActivity extends Activity {
     private String no() { return part == Setup.ALL || part == Setup.NEWS ? Tr.s(R.string.su_no_next) : Tr.s(R.string.su_not_now); }
 
     /** What Home shows under Continue watching now, for whoever is on. Off the main thread. */
-    private Nuvio.Result onHome() { return HomeActivity.readContinue(getApplicationContext(), U.nuvioPkg(this), U.prefs(this).getBoolean(U.P_HERO_FILL, true)); }
+    private Nuvio.Result onHome() { return HomeActivity.readContinue(getApplicationContext(), U.nuvioPkg(this), U.prefs(this).getBoolean(U.P_HERO_FILL, true), new Streaming.Look(false)); }
 
     /** "It can take some seconds." */
     private Page looking(String head, boolean yes) {
@@ -450,7 +469,7 @@ public class SetupActivity extends Activity {
             return;
         }
         final Page p = looking != null ? looking : looking(name, false); // titles it doesn't know yet are looked up: that can take a while
-        U.IO.execute(() -> {
+        U.HERE.execute(() -> {
             final Nuvio.Result r = onHome();
             final boolean shares = !StremioRow.now(getApplicationContext()).isEmpty();
             U.MAIN.post(() -> {
@@ -658,7 +677,7 @@ public class SetupActivity extends Activity {
         }
         if (tries > 0) looking(head, true);
         final int mine = ++looks;
-        U.IO.execute(() -> {
+        U.HERE.execute(() -> {
             final Nuvio.Result r = onHome();
             U.MAIN.postDelayed(() -> {
                 if (gone() || at != here || mine != looks) return;
@@ -695,7 +714,7 @@ public class SetupActivity extends Activity {
     /** {@code work} takes the TV a moment, so not on the main thread; then {@code then}, if it worked. */
     private void wait(SettingsActivity.On work, Runnable then) {
         busy = true;
-        U.IO.execute(() -> {
+        U.go(U.IO, () -> {
             final boolean ok = work.get();
             U.MAIN.post(() -> {
                 busy = false;
@@ -707,6 +726,9 @@ public class SetupActivity extends Activity {
                 if (at == Setup.Q.SIGN_IN || at == Setup.Q.SITE) ask(at); // with a new code
                 Say.show(this, Tr.s(R.string.nc_unsafe), Toast.LENGTH_LONG);
             });
+        }, () -> {
+            busy = false;
+            if (!gone()) Say.show(this, Tr.s(R.string.nc_unsafe), Toast.LENGTH_LONG);
         });
     }
 
@@ -796,6 +818,7 @@ public class SetupActivity extends Activity {
         inNuvio = got.all;
         if (NuvioConnect.same(this, pass)) { // everyone is still who they were
             wait(() -> NuvioConnect.back(getApplicationContext(), pass), () -> {
+                lists = null; // signed out, Nuvio had no answer
                 lookAll();
                 go(true);
             });
@@ -1152,6 +1175,7 @@ public class SetupActivity extends Activity {
 
     private void lookAll() {
         coming = true;
+        askLists(); // before everything else that Nuvio is asked now
         NuvioConnect.lookAll(getApplicationContext(), what -> HomeActivity.accountChanged());
     }
 
@@ -1175,6 +1199,86 @@ public class SetupActivity extends Activity {
                     go(true);
                 })
                 .option(Tr.s(R.string.nc_one_no), Tr.s(R.string.su_one_note), () -> go(false)).show();
+    }
+
+    /** So long the page about your lists waits for the add-ons that are slow. */
+    private static final int LISTS_MS = 12_000;
+    /** The lists of your add-ons in Nuvio; asked as early as can be, so mostly they're there by the time you are. */
+    private NuvioLists lists;
+    /** The profile in Nuvio they're of. */
+    private String listsOf;
+    private boolean longEnough;
+    private final Set<NuvioLists.Found> ticked = new LinkedHashSet<>();
+
+    private void askLists() {
+        final NuvioConnect.Link l = NuvioConnect.link(this, Profiles.activeId(this));
+        final String of = l == null ? "" : l.id;
+        if (part == Setup.SOMEONE || lists != null && of.equals(listsOf)) return;
+        listsOf = of;
+        longEnough = false;
+        lists = new NuvioLists(this);
+    }
+
+    /** Which of them on Home? Nothing is asked when there are none, or none that aren't there yet. */
+    private void lists() {
+        askLists();
+        if (!lists.done() && !longEnough) {
+            final Page p = nuvio(Tr.s(R.string.su_asking)).button(Tr.s(R.string.su_not_now), () -> go(false));
+            p.show();
+            final Runnable on = () -> {
+                if (gone() || page != p) return;
+                longEnough = true; // with what's there
+                lists();
+            };
+            lists.came = on;
+            U.MAIN.postDelayed(on, LISTS_MS);
+            return;
+        }
+        final List<NuvioLists.Found> all = lists.all(this);
+        if (all.isEmpty()) {
+            go(false);
+            return;
+        }
+        ticked.clear();
+        final Page p = nuvio(Tr.s(R.string.su_lists)).text(Tr.s(R.string.su_lists_text));
+        for (NuvioLists.Found f : all) p.tick(f.name, f.under(all), () -> flip(f));
+        p.button(Tr.n(R.plurals.su_lists_add, 1), () -> addLists(p)).button(Tr.s(R.string.su_lists_skip), () -> go(false)).show();
+        p.ticked(0);
+    }
+
+    /** It has a tick now, or not (any more). */
+    private boolean flip(NuvioLists.Found f) {
+        if (adding == page) return ticked.contains(f); // they're on their way
+        if (ticked.remove(f)) return false;
+        String full = NuvioLists.full(this, ticked, f);
+        if (full == null) return ticked.add(f);
+        Say.show(this, full, Toast.LENGTH_LONG);
+        return false;
+    }
+
+    /** The page whose lists are on their way to Home. */
+    private Page adding;
+
+    /** A slow add-on can take a while: Back and Skip go on meanwhile, and then the lists come all the same (1.10.2). */
+    private void addLists(Page p) {
+        if (busy || adding == p) return;
+        adding = p;
+        final List<NuvioLists.Found> picked = new ArrayList<>(ticked), added = new ArrayList<>();
+        p.adding();
+        U.go(U.IO, () -> {
+            final String wrong = lists.add(getApplicationContext(), picked, added);
+            U.MAIN.post(() -> {
+                if (gone()) return;
+                if (page == p) { // else you went on by yourself: nothing moves
+                    if (added.isEmpty()) lists(); // nothing came: the same question
+                    else go(true);
+                }
+                if (wrong != null && !gone()) Say.show(this, wrong, Toast.LENGTH_LONG);
+            });
+        }, () -> {
+            adding = null;
+            if (!gone()) Say.show(this, Tr.s(R.string.nc_unsafe), Toast.LENGTH_LONG);
+        });
     }
 
     // ------------------------------------------------------------------ the Home button
@@ -1204,19 +1308,23 @@ public class SetupActivity extends Activity {
             return;
         }
         busy = true;
-        U.IO.execute(() -> {
+        U.go(U.HERE, () -> {
             final Context c = getApplicationContext();
-            final List<String> onHome = !Opened.allowed(c) ? new ArrayList<>() : Setup.onHome(Nuvio.sources(c, HomeActivity.readContinue(c, U.nuvioPkg(c), U.prefs(c).getBoolean(U.P_HERO_FILL, true))));
+            final List<String> onHome = !Opened.allowed(c) ? new ArrayList<>() : Setup.onHome(Nuvio.sources(c, HomeActivity.readContinue(c, U.nuvioPkg(c), U.prefs(c).getBoolean(U.P_HERO_FILL, true), new Streaming.Look(false))));
             final boolean keeps = tv.stremio && !StremioRow.now(c).isEmpty(); // connected, though Home has its titles from Nuvio, or they're someone else's
             U.MAIN.post(() -> {
                 busy = false;
                 if (!gone() && at == Setup.Q.DONE) done(onHome, keeps);
             });
+        }, () -> {
+            busy = false;
+            if (!gone() && at == Setup.Q.DONE) done(new ArrayList<>(), false);
         });
     }
 
     private void done(List<String> onHome, boolean keeps) {
         Page p = new Page(null, Tr.s(R.string.su_done));
+        final boolean press = part == Setup.ALL && tv.home; // the last step is a real one
         if (part == Setup.NUVIO) {
             Map<String, NuvioConnect.Link> links = NuvioConnect.links(this);
             if (!Profiles.hasProfiles(this)) p.line("Nuvio", Setup.nuvio(this), Setup.nuvio(this) != null);
@@ -1238,16 +1346,82 @@ public class SetupActivity extends Activity {
             String watching = Setup.watching(this, onHome);
             p.line(Tr.s(R.string.cw_continue_watching), watching == null ? Tr.s(R.string.su_not_set) : watching, watching != null);
         }
-        if (part != Setup.NUVIO && part != Setup.NEWS && !tv.fire) p.line(Tr.s(R.string.ps_home_title), Setup.homeButton(this), tv.home);
+        if (part != Setup.NUVIO && part != Setup.NEWS && !tv.fire && !press) p.line(Tr.s(R.string.ps_home_title), Setup.homeButton(this), tv.home);
         final String on = leftOn();
         if ((part == Setup.ALL || part == Setup.NEWS || part == Setup.NUVIO) && many()) p.text(Tr.s(R.string.su_tip)); // or someone else's list gets what you watch
-        if (on.isEmpty()) p.text(tv.fire && !tv.home && part == Setup.ALL ? Tr.s(R.string.su_fire, where()) : part == Setup.NEWS ? Tr.s(R.string.su_see_again, where()) : Tr.s(R.string.su_change_in, where()));
-        p.button(fromHome() ? Tr.s(R.string.su_to_home) : Tr.s(R.string.done), () -> go(true));
+        if (on.isEmpty() && !press) p.text(tv.fire && !tv.home && part == Setup.ALL ? Tr.s(R.string.su_fire, where()) : part == Setup.NEWS ? Tr.s(R.string.su_see_again, where()) : Tr.s(R.string.su_change_in, where()));
+        if (press) p.press(Tr.s(R.string.su_press), () -> go(true)); // OK goes there too: nobody is stuck
+        else p.button(fromHome() ? Tr.s(R.string.su_to_home) : Tr.s(R.string.done), () -> go(true));
         if (part == Setup.NEWS && fromHome()) p.button(Tr.s(R.string.su_else), () -> {
             WhatsNew.wanted = true; // Home opens it
             go(true);
         });
         p.note(!on.isEmpty() ? on : comes() ? Tr.s(R.string.su_coming) : null).show();
+        if (press) askPress();
+    }
+
+    // Home pressed on the last page opens Vesper's Home, over this one. If it isn't Vesper's, you hear that here.
+
+    /** Its switch has been on this long, and Android still doesn't run it: it won't. */
+    private static final long RUNS_MS = 3000;
+    /** By then what Home opened is there. */
+    private static final long OPENED_MS = 2000;
+    /** Android says that it opens a home screen for Home. When Vesper takes the button itself, it doesn't. */
+    private BroadcastReceiver homeKey;
+    private boolean asking, pressed;
+    private final Runnable runsYet = () -> { if (!gone() && up && !Setup.homeComes(this)) ask(Setup.Q.MISSED); }; // not under another screen: then the press tells
+    private final Runnable opened = () -> {
+        if (gone() || at != Setup.Q.DONE || up) return; // Vesper's Home came: that closes this one
+        pressed = true;
+        again = false; // if Android doesn't let it come back now, it's there when you open Vesper
+        ask(Setup.Q.MISSED);
+        try {
+            for (ActivityManager.AppTask t : ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).getAppTasks()) if (t.getTaskInfo().id == getTaskId()) t.moveToFront();
+        } catch (Throwable ignored) {}
+    };
+
+    private void askPress() {
+        asking = true;
+        pressed = false;
+        U.MAIN.postDelayed(runsYet, RUNS_MS);
+        homeKey = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                if (!"homekey".equals(i.getStringExtra("reason"))) return;
+                U.MAIN.removeCallbacks(opened);
+                U.MAIN.postDelayed(opened, OPENED_MS);
+            }
+        };
+        try {
+            IntentFilter f = new IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(homeKey, f, HomeButtonService.RECEIVER_NOT_EXPORTED_FLAG);
+            else registerReceiver(homeKey, f);
+        } catch (Throwable t) {
+            homeKey = null;
+        }
+    }
+
+    private void noPress() {
+        asking = false;
+        U.MAIN.removeCallbacks(runsYet);
+        U.MAIN.removeCallbacks(opened);
+        if (homeKey != null) unregisterReceiver(homeKey);
+        homeKey = null;
+    }
+
+    private void missed() {
+        final int why = tv.fire ? Setup.KEEPS : Setup.missed(HomeUnlock.serviceOn(this), HomeButtonService.runs());
+        final boolean came = pressed || again; // from Home: it was pressed the time before
+        final String not = Tr.s(R.string.su_missed_yet);
+        Page p = new Page(null, came ? Tr.s(R.string.su_missed) : not);
+        if (why == Setup.KEEPS) {
+            p.text(tv.fire ? Tr.s(R.string.su_fire, where()) : Tr.s(R.string.su_keeps)).button(Tr.s(R.string.su_to_home), this::end).show();
+            return;
+        }
+        p.text((came ? not + ". " : "") + (why == Setup.OFF ? Tr.s(R.string.su_one_off) : Tr.s(R.string.a11y_again))).button(Tr.s(R.string.su_show_switch), () -> {
+            if (away) return;
+            leaves();
+            SettingsActivity.accessibilityPage(this);
+        }).button(Tr.s(R.string.later), this::end).show();
     }
 
     /** More than one here is someone in Nuvio, so it matters whom Nuvio opens as. */
@@ -1267,6 +1441,8 @@ public class SetupActivity extends Activity {
     private void code(final Page p, final PhoneSetup served, final String more, final boolean address) {
         phone = served;
         p.side();
+        if (noPhone != null) U.MAIN.removeCallbacks(noPhone);
+        served.moved = () -> { if (!gone() && phone == served) code(p, served, more, address); };
         U.IO.execute(() -> {
             String url = served.start();
             Bitmap picture = null;
@@ -1314,6 +1490,8 @@ public class SetupActivity extends Activity {
 
     // ------------------------------------------------------------------ a question on the screen
 
+    private interface Tell { void tell(boolean on); }
+
     private final class Page {
         private final FrameLayout all = new FrameLayout(SetupActivity.this);
         private final LinearLayout col = U.col(SetupActivity.this);
@@ -1325,6 +1503,8 @@ public class SetupActivity extends Activity {
         private String said;
         /** What has the highlight first, and the button added last. */
         private View first, last;
+        private LinearLayout ticks;
+        private ScrollView scroll;
 
         Page(String head, String name) {
             col.setClipChildren(false);
@@ -1474,6 +1654,69 @@ public class SetupActivity extends Activity {
             return this;
         }
 
+        /** Something to tick; {@code run} says whether it has one now. Four are to be seen at once, and half of the next: the rest scrolls. */
+        Page tick(String name, String what, BooleanSupplier run) {
+            if (ticks == null) {
+                ticks = U.col(SetupActivity.this);
+                scroll = new ScrollView(SetupActivity.this);
+                scroll.setFocusable(false);
+                scroll.setVerticalScrollBarEnabled(false);
+                scroll.setFadingEdgeLength(V.dp(26));
+                // nothing on this page cuts what's drawn in it, for the ring round a button; what scrolls has to
+                scroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.setClipBounds(new android.graphics.Rect(-V.dp(8), 0, r - l + V.dp(8), b - t)));
+                scroll.addView(ticks, new FrameLayout.LayoutParams(U.MATCH, U.WRAP));
+                col.addView(scroll, U.llp(V.px(430), U.WRAP, 0, 17, 0, 0));
+            }
+            final LinearLayout row = U.row(SetupActivity.this);
+            LinearLayout words = U.col(SetupActivity.this);
+            final Icon tick = tick();
+            final FrameLayout box = new FrameLayout(SetupActivity.this);
+            box.addView(tick, U.flp(V.dp(12), V.dp(12), Gravity.CENTER));
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.addView(box, U.llp(V.dp(19), V.dp(19), 0, 0, 12, 0));
+            TextView n = V.text(SetupActivity.this, name, 15.5f, 600, 0xFFFFFFFF), w = V.text(SetupActivity.this, what, 12, 400, 0xB3FFFFFF);
+            for (TextView t : new TextView[] {n, w}) {
+                t.setSingleLine(true);
+                t.setEllipsize(TextUtils.TruncateAt.END);
+            }
+            words.addView(n);
+            words.addView(w, U.llp(U.WRAP, U.WRAP, 0, 1, 0, 0));
+            row.addView(words, new LinearLayout.LayoutParams(0, U.WRAP, 1));
+            final Tell has = on -> {
+                box.setBackground(V.shape(on ? V.accent() : 0, 5, on ? 0 : 0x80FFFFFF));
+                tick.setColor(on ? 0xFF10141C : 0);
+                row.setContentDescription(name + ". " + what + ". " + (on ? Tr.s(R.string.on) : Tr.s(R.string.off)));
+            };
+            has.tell(false);
+            press(row, 12, () -> {
+                if (busy) return;
+                boolean on = run.getAsBoolean();
+                has.tell(on);
+                ticked(ticked.size());
+                row.announceForAccessibility(on ? Tr.s(R.string.on) : Tr.s(R.string.off));
+            });
+            row.setId(View.generateViewId());
+            row.setPadding(V.dp(14), V.dp(8), V.dp(14), V.dp(8));
+            ticks.addView(row, U.llp(U.MATCH, U.WRAP, 0, ticks.getChildCount() == 0 ? 0 : 6.5f, 0, 0));
+            taken(row);
+            return this;
+        }
+
+        /** So many have one: the first button says so, and isn't there without any. Right goes there from every row. */
+        void ticked(int n) {
+            final TextView add = (TextView) buttons.getChildAt(0), skip = (TextView) buttons.getChildAt(1);
+            add.setVisibility(n == 0 ? View.GONE : View.VISIBLE);
+            if (n > 0) add.setText(Tr.n(R.plurals.su_lists_add, n));
+            ((LinearLayout.LayoutParams) skip.getLayoutParams()).leftMargin = n == 0 ? 0 : V.dp(8.5f);
+            buttons.getLayoutParams().width = U.WRAP;
+            buttons.requestLayout();
+            for (View b : new View[] {add, skip}) if (b.getId() == View.NO_ID) b.setId(View.generateViewId());
+            for (int i = 0; i < ticks.getChildCount(); i++) ticks.getChildAt(i).setNextFocusRightId(n == 0 ? skip.getId() : add.getId());
+        }
+
+        /** They're on their way to Home. */
+        void adding() { ((TextView) buttons.getChildAt(0)).setText(Tr.s(R.string.su_adding)); }
+
         Page button(String name, Runnable run) {
             if (buttons == null) {
                 buttons = U.row(SetupActivity.this);
@@ -1485,6 +1728,24 @@ public class SetupActivity extends Activity {
             b.setPadding(V.dp(17), V.dp(9), V.dp(17), V.dp(9));
             press(b, 18, run);
             buttons.addView(b, U.llp(U.WRAP, U.WRAP, buttons.getChildCount() == 0 ? 0 : 8.5f, 0, 0, 0));
+            taken(b);
+            return this;
+        }
+
+        /** The button to press on the remote, with what it says next to it. OK on it does {@code run}. */
+        Page press(String name, Runnable run) {
+            LinearLayout row = U.row(SetupActivity.this);
+            row.setClipChildren(false);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            FrameLayout b = new FrameLayout(SetupActivity.this);
+            Icon house = new Icon(SetupActivity.this, Icon.HOUSE);
+            b.addView(house, new FrameLayout.LayoutParams(V.dp(23), V.dp(23), Gravity.CENTER));
+            press(b, 25, run);
+            b.setContentDescription(name);
+            row.addView(b, U.llp(V.dp(50), V.dp(50), 0, 0, 14, 0));
+            row.addView(V.text(SetupActivity.this, name, 18, 650, 0xFFFFFFFF));
+            add(row, 19);
+            said += ". " + name;
             taken(b);
             return this;
         }
@@ -1565,8 +1826,15 @@ public class SetupActivity extends Activity {
             v.setOnClickListener(x -> run.run());
         }
 
-        /** Room for a code, which comes in a moment. */
+        /** Room for a code, which comes in a moment; or for another one, when the TV's address changed under the first. */
         void side() {
+            if (side != null) {
+                for (int i = side.getChildCount() - 1; i >= 0; i--) if (side.getChildAt(i) != card && side.getChildAt(i) != small) side.removeViewAt(i);
+                card.removeAllViews();
+                card.setBackground(V.shape(0x14FFFFFF, 15, 0));
+                small.setText("");
+                return;
+            }
             side = U.col(SetupActivity.this);
             side.setGravity(Gravity.CENTER_HORIZONTAL);
             card = new FrameLayout(SetupActivity.this);
@@ -1632,6 +1900,11 @@ public class SetupActivity extends Activity {
                     sp.height = side.getMeasuredHeight();
                     fit(side, across, Math.min(1f, room / (float) sp.height), sp.height);
                 }
+            }
+            if (ticks != null && ticks.getChildCount() > 4) {
+                ticks.measure(View.MeasureSpec.makeMeasureSpec(V.px(430), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                scroll.getLayoutParams().height = Math.round(ticks.getMeasuredHeight() * 4.5f / ticks.getChildCount());
+                scroll.setVerticalFadingEdgeEnabled(true);
             }
             // large text, or a long language: a touch smaller rather than off the screen
             col.measure(View.MeasureSpec.makeMeasureSpec(wide, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));

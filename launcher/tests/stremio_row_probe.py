@@ -120,7 +120,7 @@ public class Probe {
     /** Vesper starts again: what it only had in mind is gone. */
     static void restart() { try { java.lang.reflect.Field f = StremioRow.class.getDeclaredField("state"); f.setAccessible(true); f.set(null, null); } catch (Exception e) { throw new AssertionError(e); } }
     static void on(String p) { Profiles.switchTo(c, ids.get(p)); }
-    static Nuvio.Result read() { return HomeActivity.readContinue(c, U.nuvioPkg(c), U.prefs(c).getBoolean(U.P_HERO_FILL, true)); }
+    static Nuvio.Result read() { return HomeActivity.readContinue(c, U.nuvioPkg(c), U.prefs(c).getBoolean(U.P_HERO_FILL, true), new Streaming.Look(true)); }
     /** What Home shows, in its order. */
     static String see() { StringBuilder b = new StringBuilder(); for (Nuvio.Item it : read().continueWatching) b.append(b.length() == 0 ? "" : " ").append(it.title); return b.toString(); }
     static String seeAs(String p) { on(p); return see(); }

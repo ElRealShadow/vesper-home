@@ -356,11 +356,12 @@ final class Nuvio {
         } finally {
             if (cur != null) cur.close();
         }
-        // Stremio's own row (1.10), as if it was in that list. As your player it comes with Fill in from other apps off too, as Nuvio does
-        StremioRow.Row stremio = StremioRow.load(c, !fillOff.contains(U.STREMIO) && (fillFromOthers || U.STREMIO.equals(U.playerPkg(c))));
+        final String player = U.playerPkg(c); // its titles come with Fill in from other apps off too, as Nuvio's do (Stremio's since 1.10, the others' since 1.10.2)
+        // Stremio's own row (1.10), as if it was in that list
+        StremioRow.Row stremio = StremioRow.load(c, !fillOff.contains(U.STREMIO) && (fillFromOthers || U.STREMIO.equals(player)));
         if (stremio.shares) sharing.add(U.STREMIO);
         r.again = stremio.again;
-        if (!fillFromOthers) otherNext.clear();
+        if (!fillFromOthers) otherNext.removeIf(it -> !player.equals(it.pkg));
         otherNext.addAll(stremio.titles);
         r.looked = Opened.looked(Opened.listHere(c), Opened.allowed(c), failed);
         r.read = answered && !failed && Opened.allowed(c);
@@ -368,7 +369,7 @@ final class Nuvio {
         for (Item it : stremio.titles) last.merge(U.STREMIO, it.engaged, Math::max);
         Opened.noteLast(c, last);
         r.from = active;
-        String standIn = nuvioNext.isEmpty() && U.nuvioByItself(c) ? standIn(otherBuildsNext) : null;
+        String standIn = fillFromOthers && nuvioNext.isEmpty() && U.nuvioByItself(c) ? standIn(otherBuildsNext) : null; // not with Fill in from other apps off (1.10.2)
         if (standIn != null) {
             r.from = standIn;
             for (Item it : otherBuildsNext) if (standIn.equals(it.pkg)) nuvioNext.add(it);
@@ -447,19 +448,20 @@ final class Nuvio {
     }
 
     /**
-     * The other apps that add titles to Continue watching now, Nuvio builds and Vesper left out: the ones "Apps that
-     * fill in" lists. Only Android's Continue watching list (Watch Next) and Stremio's row count, and only rows Home would show: an app
+     * The other apps that add titles to Continue watching now, Nuvio builds and Vesper left out (but the one that's {@link
+     * NuvioConnect#aside}): the ones "Apps that fill in" lists. Only Android's Continue watching list (Watch Next) and Stremio's row count, and only rows Home would show: an app
      * with home-screen rows alone, or only titles Home leaves out, adds nothing (Shield, 14 Dec: such apps were
      * listed). Empty when the TV's list can't be read. Off the main thread.
      */
     static Set<String> otherApps(Context c) {
         List<Item> rows = new ArrayList<>();
+        final String aside = NuvioConnect.aside(c) ? load(c, true).from : null;
         Cursor cur = null;
         try {
             cur = c.getContentResolver().query(TvContract.WatchNextPrograms.CONTENT_URI, WATCH_NEXT, null, null, null);
             if (cur != null) while (cur.moveToNext()) {
                 Item it = read(cur, true);
-                if (it == null || !U.isValidPackageName(it.pkg) || U.isNuvioPkg(it.pkg) || it.pkg.equals(c.getPackageName())) continue;
+                if (it == null || !U.isValidPackageName(it.pkg) || U.isNuvioPkg(it.pkg) && !it.pkg.equals(aside) || it.pkg.equals(c.getPackageName())) continue;
                 rows.add(it);
             }
         } catch (Throwable t) {
@@ -516,19 +518,19 @@ final class Nuvio {
         NuvioConnect.into(c, mine);
         final String account = NuvioConnect.source(c), player = U.playerPkg(c);
         final Set<String> off = Apps.fillOff(U.prefs(c).getString(U.P_FILL_OFF, ""));
-        final boolean fill = U.prefs(c).getBoolean(U.P_HERO_FILL, true), tracked = NuvioConnect.tracked(c);
+        final boolean fill = U.prefs(c).getBoolean(U.P_HERO_FILL, true), tracked = NuvioConnect.tracked(c), aside = NuvioConnect.aside(c);
         Map<String, Long> quiet = new java.util.TreeMap<>();
         for (Map.Entry<String, Long> e : Opened.last(c).entrySet()) {
             String pkg = e.getKey();
-            boolean counts = U.isNuvioPkg(pkg) ? account == null && pkg.equals(r.from) : counts(pkg, player, off, fill, tracked);
+            boolean counts = U.isNuvioPkg(pkg) ? pkg.equals(r.from) && (aside ? fill && mayFill(pkg, off) : account == null) : counts(pkg, player, off, fill, tracked);
             if (counts && U.isInstalled(c.getPackageManager(), pkg)) quiet.put(pkg, e.getValue());
         }
         return sources(mine.continueWatching, account, quiet);
     }
 
-    /** Whether Home would show what {@code pkg} (not a Nuvio app) shares: not with Fill in off, but for Stremio as your player; nor your player's next to Simkl or MDBList, which take its place. Pure. */
+    /** Whether Home would show what {@code pkg} (not a Nuvio app) shares: not with Fill in off, but for your player; nor your player's next to Simkl or MDBList, which take its place. Pure. */
     static boolean counts(String pkg, String player, Set<String> off, boolean fill, boolean tracked) {
-        return mayFill(pkg, off) && (fill || U.STREMIO.equals(pkg) && pkg.equals(player)) && !(tracked && pkg.equals(player));
+        return mayFill(pkg, off) && (fill || pkg.equals(player)) && !(tracked && pkg.equals(player));
     }
 
     /** {@code quiet}: the apps that had something before, and until when. The newest first, the ones with nothing now last. Pure. */
@@ -573,7 +575,7 @@ final class Nuvio {
      * empty there (1.10.1). {@link #read} quietly finds nothing in a column that isn't named here, so RefreshRegression compares them.
      */
     static final String[] CARD = and(BOTH, "channel_id", "internal_provider_id", "live"),
-            WATCH_NEXT = and(BOTH, "watch_next_type", "last_engagement_time_utc_millis");
+            WATCH_NEXT = and(BOTH, "watch_next_type", "last_engagement_time_utc_millis", "browsable");
 
     private static String[] and(String[] these, String... more) {
         String[] all = java.util.Arrays.copyOf(these, these.length + more.length);
@@ -591,6 +593,7 @@ final class Nuvio {
         Item it = new Item();
         it.watchNext = watchNext;
         if (watchNext) {
+            if (getInt(c, "browsable", 1) == 0) return null; // you took it off the TV's own home: Android keeps the row, marked
             it.watchNextType = getInt(c, "watch_next_type", -1);
             it.engaged = watchedAt(getLong(c, "last_engagement_time_utc_millis"));
         }
@@ -644,7 +647,7 @@ final class Nuvio {
                     if (nice.size() >= 2) break;
                     String t = s.replace('_', ' ').toLowerCase(Locale.ROOT);
                     if (t.isEmpty()) continue;
-                    nice.add(Character.toUpperCase(t.charAt(0)) + t.substring(1));
+                    nice.add(Streaming.genreWord(Character.toUpperCase(t.charAt(0)) + t.substring(1)));
                 }
                 it.genre = TextUtils.join(", ", nice);
             } catch (Throwable ignored) {}
@@ -701,8 +704,9 @@ final class Nuvio {
             Profiles.claimCwOnOpen(c, it);
             return true;
         }
-        if (it.imdbId != null && Resume.mayUsePlayerLink(it.pkg, U.isNuvioPkg(it.pkg), U.isStremioPkg(it.pkg))) {
-            return Streaming.open(c, it);
+        if (it.tmdbId == 0 && it.matchId > 0 && !it.guess()) it.tmdbId = it.matchId; // as its own link said it
+        if ((it.imdbId != null || it.tmdbId > 0 && !it.guess()) && Resume.mayUsePlayerLink(it.pkg, U.isNuvioPkg(it.pkg) || U.VESPERTV.equals(it.pkg) || U.Forks.scheme(it.pkg) != null, U.isStremioPkg(it.pkg))) {
+            return Streaming.openThere(c, it);
         }
         Profiles.claimCwOnOpen(c, it);
         return Streaming.openApp(c, !TextUtils.isEmpty(it.pkg) ? it.pkg : U.playerPkg(c), it.title);
@@ -739,6 +743,7 @@ final class Nuvio {
         try {
             Intent i = follow(c, Intent.parseUri(it.intentUri, Intent.URI_INTENT_SCHEME), it.pkg);
             if (i == null) return false; // its app opens instead
+            if (U.isNuvioPkg(it.pkg) && "stream".equals(i.getStringExtra("launchMode"))) Streaming.withPictures(i, it); // saved without a logo once: now it gets one
             if (Apps.start(c, i)) {
                 Apps.noteLaunch(c, it.pkg);
                 return true;

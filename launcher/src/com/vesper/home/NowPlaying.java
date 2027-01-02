@@ -413,6 +413,17 @@ final class NowPlaying {
         }
     }
 
+    /** The song before ({@code by} -1) or after it (1). False: its app can't be told. */
+    boolean skip(int by) {
+        if (by > 0 ? !canNext() : !can(PlaybackState.ACTION_SKIP_TO_PREVIOUS)) return false;
+        try {
+            if (by > 0) next();
+            else at.c.getTransportControls().skipToPrevious();
+        } catch (Throwable gone) {
+        }
+        return true;
+    }
+
     /**
      * Starts watching, if the access is allowed; otherwise shows nothing. Already watching: checks the access is still
      * there (taken back, Android stops telling: let go, so it can start again once it's back).

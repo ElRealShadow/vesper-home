@@ -32,6 +32,22 @@ final class Http {
         return new String[] {cleaned, key};
     }
 
+    /** No answer of what's asked this way comes near it; without a limit, one that never ends fills the TV's memory. */
+    static final int MOST = 12 * 1024 * 1024;
+
+    static String text(InputStream from, int most) throws java.io.IOException {
+        try (InputStream in = from) {
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] b = new byte[16384];
+            int n;
+            while ((n = in.read(b)) > 0) {
+                if (bo.size() + n > most) throw new java.io.IOException("too long");
+                bo.write(b, 0, n);
+            }
+            return bo.toString("UTF-8");
+        }
+    }
+
     static String get(String url) throws Exception {
         return get(url, 8000, 12000);
     }
@@ -45,13 +61,7 @@ final class Http {
             con.setRequestProperty("User-Agent", "VesperHome/2.0 (Android TV)");
             if (req[1] != null) con.setRequestProperty("Authorization", "Bearer " + req[1]);
             if (con.getResponseCode() != 200) throw new Exception("HTTP " + con.getResponseCode());
-            try (InputStream in = con.getInputStream()) {
-                ByteArrayOutputStream bo = new ByteArrayOutputStream();
-                byte[] b = new byte[8192];
-                int n;
-                while ((n = in.read(b)) > 0) bo.write(b, 0, n);
-                return bo.toString("UTF-8");
-            }
+            return text(con.getInputStream(), MOST);
         } finally {
             con.disconnect();
         }

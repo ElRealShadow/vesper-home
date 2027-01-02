@@ -46,6 +46,7 @@ VESPER = """package com.vesper.home;
 import android.content.Context; import android.graphics.Bitmap; import java.util.*;
 class U { static final android.os.Later MAIN = android.os.Later.IT; static final java.util.concurrent.Executor ART = Runnable::run; static boolean small; static boolean lowRam(Context c) { return false; } static boolean midRam(Context c) { return small; } }
 class V { static int BG = 0xFF15171C; }
+class Lanes { static java.util.concurrent.ExecutorService of(int n) { return java.util.concurrent.Executors.newFixedThreadPool(n); } static java.util.concurrent.ExecutorService of(int n, java.util.concurrent.ThreadFactory t) { return java.util.concurrent.Executors.newFixedThreadPool(n, t); } }
 class ArtColor { static Integer extract(Bitmap b) { return b.of.contains("grey") ? null : 0xFF7A4A1C; } }
 class TextUtils { static boolean isEmpty(String s) { return s == null || s.isEmpty(); } }
 class Nuvio { static class Item { String imdbId, posterTall, wide, own; } }

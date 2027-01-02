@@ -160,6 +160,7 @@ public class AllAppsActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         NightDim.apply(this, Motion.reduced(this)); // Home's Night dim, on this window too (1.9.1)
+        LastLists.back(this, false); // Back from what was opened here
         Motion.lists(scroll);
         if (Apps.changedSince(this, appsSeen)) readAgain();
     }
@@ -220,7 +221,7 @@ public class AllAppsActivity extends Activity {
     private void load(final String refocusKey) {
         final int gen = ++loadGen;
         appsSeen = Apps.changeCount(this); // before reading: a change while it reads is seen again
-        U.IO.execute(() -> {
+        U.HERE.execute(() -> {
             final List<Apps.App> apps = Apps.load(getApplicationContext());
             U.MAIN.post(() -> {
                 if (gen != loadGen || isDestroyed()) return;

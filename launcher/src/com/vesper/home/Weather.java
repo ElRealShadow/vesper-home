@@ -23,6 +23,15 @@ final class Weather {
     };
 
     /** Two-letter country of the weather location ("" = unknown). Content region "Auto" uses it before the TV's language. */
+    /** When "wx_temp" was the weather. */
+    static final String P_TEMP_AT = "wx_temp_at";
+    /** Older than this it isn't the weather any more: then none is shown. */
+    static final long OLD_MS = 6 * 3600_000L;
+
+    static boolean known(android.content.SharedPreferences p) { return p.contains("wx_temp") && known(p.getLong(P_TEMP_AT, 0), System.currentTimeMillis()); }
+
+    static boolean known(long at, long now) { return now - at < OLD_MS && at <= now + 60_000; }
+
     static final String P_CC = "wx_cc";
 
     static final class Location {
@@ -95,8 +104,20 @@ final class Weather {
         return Arrays.asList(IP_PROVIDERS);
     }
 
-    /** Resolves coordinates from manual city, fresh saved auto location (<7 days), or IP provider fallback chain. */
-    static Location resolveLocation(SharedPreferences prefs) {
+    /**
+     * Whether a new Vesper starts with Fahrenheit: a TV set to a country that uses it, with a clock from over there. Many a TV
+     * in Europe is set to English (United States) as well. {@code offset}: the time zone's, in ms.
+     */
+    static boolean fahrenheit(String country, int offset) {
+        return java.util.Arrays.asList("US", "PR", "BS", "BZ", "KY").contains(country) && offset <= -4 * 3600_000 && offset >= -10 * 3600_000;
+    }
+
+    /**
+     * Resolves coordinates from manual city, fresh saved auto location (<7 days), or IP provider fallback chain.
+     * {@code vpn}: the lookup would find the VPN. The place the TV had stays then, however old; with none, the VPN's has to
+     * do, kept without its time, so the first look without the VPN asks again.
+     */
+    static Location resolveLocation(SharedPreferences prefs, boolean vpn) {
         boolean manual = prefs.getBoolean("wx_manual", false);
         double savedLat = Double.longBitsToDouble(prefs.getLong("wx_lat", Double.doubleToLongBits(Double.NaN)));
         double savedLon = Double.longBitsToDouble(prefs.getLong("wx_lon", Double.doubleToLongBits(Double.NaN)));
@@ -132,7 +153,7 @@ final class Weather {
         long locAt = prefs.getLong("wx_loc_at", 0L);
         long now = System.currentTimeMillis();
         // Locations saved before 1.4.0-beta.12 have no country yet: look them up once more to get it.
-        if (hasSaved && locAt > 0L && now - locAt < LOC_TTL_MS && prefs.contains(P_CC)) {
+        if (hasSaved && prefs.contains(P_CC) && (vpn || locAt > 0L && now - locAt < LOC_TTL_MS)) {
             return new Location(savedLat, savedLon, savedCity);
         }
 
@@ -152,7 +173,7 @@ final class Weather {
                             .putLong("wx_lon", Double.doubleToLongBits(loc.lon))
                             .putString("wx_city", loc.city)
                             .putString(P_CC, loc.cc)
-                            .putLong("wx_loc_at", now)
+                            .putLong("wx_loc_at", vpn ? 0L : now)
                             .apply();
                     return loc;
                 }

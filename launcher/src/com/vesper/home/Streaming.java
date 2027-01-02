@@ -3,6 +3,7 @@ package com.vesper.home;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.Log;
 
@@ -639,15 +640,21 @@ final class Streaming {
 
     /** Title logo (the film's own wordmark) from TMDB, preferring the user's content language, then English. */
     static String tmdbLogo(Context c, Nuvio.Item it) {
-        String k = tmdbKey(c), title = it.tmdbPath();
-        if (TextUtils.isEmpty(k) || title == null) return null;
+        String k = tmdbKey(c);
+        if (TextUtils.isEmpty(k)) return null;
+        String title = certainPath(c, k, it); // a title of an add-on's list often has only an IMDb number (1.10.2, GitHub #35)
+        boolean sure = !TextUtils.isEmpty(title);
+        if (!sure) title = it.tmdbPath(); // on your Watchlist and found by its name: of the film it opens
+        if (TextUtils.isEmpty(title)) return null;
         String prefLang = LocaleCfg.langCode(contentLanguage(c));
         JSONObject images = images(c, k, title);
-        learnPictures(c, it, images, it.surePath() != null); // the logo doesn't wait for it, and nothing else either
+        learnPictures(c, it, images, sure); // the logo doesn't wait for it, and nothing else either
         JSONArray logos = images == null ? null : images.optJSONArray("logos");
+        if (images != null && (logos == null || logos.length() == 0)) logos = homeLogos(c, k, title, it);
         if (logos == null || logos.length() == 0) return null;
-        String bestRaster = null, bestSvg = null;
-        double bestRasterScore = -1e9, bestSvgScore = -1e9;
+        String best = null;
+        double most = -1e9;
+        int bad = 0;
         for (int i = 0; i < logos.length(); i++) {
             JSONObject o = logos.optJSONObject(i);
             if (o == null) continue;
@@ -655,6 +662,11 @@ final class Streaming {
             if (TextUtils.isEmpty(path)) continue;
             String lower = path.toLowerCase(java.util.Locale.ROOT);
             boolean isSvg = lower.endsWith(".svg");
+            String link = "https://image.tmdb.org/t/p/" + Sizes.NAME + (isSvg ? path.substring(0, path.length() - 4) + ".png" : path);
+            if (LogoFit.unfit(link)) { // tried: not there, or black
+                if (++bad >= LogoFit.TRIES) return null;
+                continue;
+            }
             String lang = o.optString("iso_639_1", "");
             double ar = o.optDouble("aspect_ratio", 2.0);
             int w = o.optInt("width", 0);
@@ -664,16 +676,26 @@ final class Streaming {
                     + (ar >= 1.25 && ar <= 6.5 ? 30.0 : 0.0)
                     + (w >= 300 ? 15.0 : 0.0)
                     + vote * 2.0
-                    - i * 0.25;
-            if (isSvg) {
-                if (score > bestSvgScore) { bestSvgScore = score; bestSvg = path; }
-            } else {
-                if (score > bestRasterScore) { bestRasterScore = score; bestRaster = path; }
-            }
+                    - i * 0.25
+                    - (isSvg ? 15.0 : 0.0); // a drawn one only when it's the one in your language
+            if (score > most) { most = score; best = link; }
         }
-        String chosen = bestRaster != null ? bestRaster
-                : (bestSvg != null ? bestSvg.substring(0, bestSvg.length() - 4) + ".png" : null);
-        return chosen == null ? null : "https://image.tmdb.org/t/p/" + Sizes.NAME + chosen;
+        return best;
+    }
+
+    /**
+     * The logos in a film's own language, when there's none in yours, in English or without words (1.10.2): a Romanian film
+     * often has only Romanian ones. Not when it has another name there: the logo would say something else than its name here.
+     */
+    private static JSONArray homeLogos(Context c, String key, String path, Nuvio.Item it) {
+        String link = "https://api.themoviedb.org/3/" + path;
+        JSONObject film = cachedObj(c, link + "?api_key=" + key, 6 * 3600_000L);
+        String lang = film == null ? "" : film.optString("original_language", "");
+        String name = film == null ? "" : film.optString(path.startsWith("tv/") ? "original_name" : "original_title", "");
+        if (lang.isEmpty() || it.title == null || !it.title.trim().equalsIgnoreCase(name.trim())
+                || ("," + LocaleCfg.logoLanguages(LocaleCfg.langCode(contentLanguage(c))) + ",").contains("," + lang + ",")) return null; // asked already
+        JSONObject images = cachedObj(c, link + "/images?api_key=" + key + "&include_image_language=" + lang, 6 * 3600_000L);
+        return images == null ? null : images.optJSONArray("logos");
     }
 
     /**
@@ -728,12 +750,12 @@ final class Streaming {
 
     /** Asks about a title's pictures ({@link FilmPictures#learn}), also of one with only an IMDb number. On a background thread. */
     static void askPictures(Context c, Nuvio.Item it) {
-        if (it.surePath() != null || Addons.imdbOf(it.imdbId) == null) {
-            tmdbLogo(c, it); // the same answer
-            return;
-        }
-        String k = tmdbKey(c), path = TextUtils.isEmpty(k) ? null : certainPath(c, k, it);
-        if (!TextUtils.isEmpty(path)) learnPictures(c, it, images(c, k, path), true);
+        String k = tmdbKey(c);
+        if (TextUtils.isEmpty(k)) return;
+        String path = certainPath(c, k, it);
+        boolean sure = !TextUtils.isEmpty(path);
+        if (!sure && Addons.imdbOf(it.imdbId) == null) path = it.tmdbPath(); // found by its name
+        if (!TextUtils.isEmpty(path)) learnPictures(c, it, images(c, k, path), sure); // the same answer as for its logo
     }
 
     /**
@@ -767,12 +789,29 @@ final class Streaming {
     // ---------------------------------------------------------------- Continue watching helpers
 
     /**
+     * One look at Continue watching. First with what this TV has saved, however old, so the row never waits for the internet:
+     * until 1.10.1 it stayed away for minutes when TMDB didn't answer. {@link #more}: something is old or isn't known, and is asked next.
+     */
+    static final class Look {
+        final boolean ask;
+        boolean more;
+
+        Look(boolean ask) { this.ask = ask; }
+    }
+
+    private static JSONObject lookUp(Context c, String url, Look look) {
+        if (look.ask) return SILENCE.now(SystemClock.elapsedRealtime()) ? savedObj(c, url) : cachedObj(c, url);
+        look.more |= !Silence.fresh(Img.savedAt(c, "json:" + url), System.currentTimeMillis(), 6 * 3600_000L);
+        return savedObj(c, url);
+    }
+
+    /**
      * Finds each Continue-watching title on TMDB (cached) and marks kids' titles: Kids or Animation, or Family first,
      * never with Drama, Crime, Horror or Thriller. A title its app named exactly (see Nuvio.Resume.exactIds) is
      * found by its TMDB id, or its IMDb id, and gets TMDB's large backdrop from that same answer: the app's own can be
      * a small still, or a portrait poster (1.8.0). Others are found by name.
      */
-    static void classify(Context c, List<Nuvio.Item> list) {
+    static void classify(Context c, List<Nuvio.Item> list, Look look) {
         String k = tmdbKey(c);
         if (TextUtils.isEmpty(k)) return;
         String base = "https://api.themoviedb.org/3/search/";
@@ -780,7 +819,7 @@ final class Streaming {
             try {
                 List<Integer> genres = new ArrayList<>();
                 if (it.matchId > 0 && ("tv".equals(it.matchType) || "movie".equals(it.matchType))) {
-                    JSONObject d = cachedObj(c, "https://api.themoviedb.org/3/" + it.matchType + "/" + it.matchId + "?api_key=" + k);
+                    JSONObject d = lookUp(c, "https://api.themoviedb.org/3/" + it.matchType + "/" + it.matchId + "?api_key=" + k, look);
                     JSONArray g = d == null ? null : d.optJSONArray("genres");
                     if (g != null) for (int i = 0; i < g.length(); i++) {
                         JSONObject x = g.optJSONObject(i);
@@ -791,7 +830,7 @@ final class Streaming {
                     boolean series = it.numbered || (!TextUtils.isEmpty(it.episode) && it.episode.matches("^S\\d+ E\\d+.*")) || "series".equals(it.type);
                     JSONObject o = null;
                     if (!TextUtils.isEmpty(it.imdbId) && it.imdbId.matches("tt\\d+")) {
-                        JSONObject f = cachedObj(c, "https://api.themoviedb.org/3/find/" + it.imdbId + "?api_key=" + k + "&external_source=imdb_id");
+                        JSONObject f = lookUp(c, "https://api.themoviedb.org/3/find/" + it.imdbId + "?api_key=" + k + "&external_source=imdb_id", look);
                         JSONArray want = f == null ? null : f.optJSONArray(series ? "tv_results" : "movie_results");
                         JSONArray other = f == null ? null : f.optJSONArray(series ? "movie_results" : "tv_results");
                         if (want != null && want.optJSONObject(0) != null) {
@@ -805,10 +844,10 @@ final class Streaming {
                     }
                     final boolean byName = o == null;
                     if (byName) { // good enough to sort by, but a namesake's picture or logo would be the wrong film's
-                        JSONArray r = cachedGet(c, base + (series ? "tv" : "movie") + "?api_key=" + k + "&query=" + Uri.encode(it.title)
-                                + (!series && !TextUtils.isEmpty(it.year) ? "&year=" + it.year : ""), "results");
+                        JSONArray r = results(lookUp(c, base + (series ? "tv" : "movie") + "?api_key=" + k + "&query=" + Uri.encode(it.title)
+                                + (!series && !TextUtils.isEmpty(it.year) ? "&year=" + it.year : ""), look));
                         if ((r == null || r.length() == 0) && !series) {
-                            r = cachedGet(c, base + "tv?api_key=" + k + "&query=" + Uri.encode(it.title), "results");
+                            r = results(lookUp(c, base + "tv?api_key=" + k + "&query=" + Uri.encode(it.title), look));
                             series = r != null && r.length() > 0;
                         }
                         o = r == null ? null : r.optJSONObject(0);
@@ -823,6 +862,8 @@ final class Streaming {
             } catch (Throwable ignored) {}
         }
     }
+
+    private static JSONArray results(JSONObject o) { return o == null ? null : o.optJSONArray("results"); }
 
     private static boolean forKids(List<Integer> genres) {
         Set<Integer> gs = new HashSet<>(genres);
@@ -925,8 +966,8 @@ final class Streaming {
 
     private static int[] episode(JSONObject o) { return o == null ? null : new int[] {o.optInt("season_number"), o.optInt("episode_number")}; }
 
-    /** The IMDb numbers of these, by their TMDB ones; "" where TMDB has none, null where it doesn't answer. They don't change, so each is asked for once in a long while. */
-    static String[] imdbNumbers(Context c, List<Nuvio.Item> items) {
+    /** The IMDb numbers of these, by their TMDB ones; "" where TMDB has none, null where it doesn't answer, or isn't asked ({@code look}). They don't change, so each is asked for once in a long while. */
+    static String[] imdbNumbers(Context c, List<Nuvio.Item> items, Look look) {
         String[] out = new String[items.size()];
         String k = tmdbKey(c);
         if (TextUtils.isEmpty(k)) return out;
@@ -936,7 +977,9 @@ final class Streaming {
                 Nuvio.Item it = items.get(from + i);
                 urls[i] = "https://api.themoviedb.org/3/" + ("series".equals(it.type) ? "tv/" : "movie/") + it.tmdbId + "/external_ids?api_key=" + k;
             }
-            JSONObject[] got = cachedObjAll(c, urls, 90 * 86_400_000L);
+            JSONObject[] got = new JSONObject[urls.length];
+            if (look.ask) got = cachedObjAll(c, urls, 90 * 86_400_000L);
+            else for (int i = 0; i < urls.length; i++) look.more |= (got[i] = savedObj(c, urls[i])) == null;
             for (int i = 0; i < urls.length; i++) {
                 String imdb = got[i] == null ? null : Addons.imdbOf(got[i].optString("imdb_id", ""));
                 out[from + i] = got[i] != null && imdb == null ? "" : imdb;
@@ -946,7 +989,7 @@ final class Streaming {
     }
 
     /** A recommendation from TMDB based on the most recent grown-up title you're watching (a different one each day). */
-    static Nuvio.Item becauseYouWatched(Context c, List<Nuvio.Item> cw) {
+    static Nuvio.Item becauseYouWatched(Context c, List<Nuvio.Item> cw, Look look) {
         String k = tmdbKey(c);
         if (TextUtils.isEmpty(k)) return null;
         String lang = contentLanguage(c);
@@ -961,15 +1004,16 @@ final class Streaming {
         for (Nuvio.Item src : cw) {
             if (src.kids || src.matchId == 0) continue;
             List<Nuvio.Item> recs = new ArrayList<>();
-            for (Nuvio.Item it : parseTmdb(cachedGet(c, "https://api.themoviedb.org/3/" + src.matchType + "/" + src.matchId
-                    + "/recommendations?api_key=" + k + "&language=" + lang, "results"), "tv".equals(src.matchType) ? "series" : "movie", null)) {
+            for (Nuvio.Item it : parseTmdb(results(lookUp(c, "https://api.themoviedb.org/3/" + src.matchType + "/" + src.matchId
+                    + "/recommendations?api_key=" + k + "&language=" + lang, look)), "tv".equals(src.matchType) ? "series" : "movie", null)) {
                 boolean dupId = it.tmdbId > 0 && watchingIds.contains(HomeActivity.mediaType(it) + ":" + it.tmdbId);
                 boolean dupTitle = (!TextUtils.isEmpty(it.title) && watching.contains(it.title.toLowerCase(java.util.Locale.ROOT)))
                         || (!TextUtils.isEmpty(it.origTitle) && watching.contains(it.origTitle.toLowerCase(java.util.Locale.ROOT)));
                 if (!TextUtils.isEmpty(it.poster) && !dupId && !dupTitle) recs.add(it);
             }
-            recs = ForYou.unseen(c, recs, NuvioConnect.seen(c, Profiles.activeId(c)), 5, new ArrayList<>());
-            if (recs.isEmpty()) return null;
+            List<Nuvio.Item> unsure = new ArrayList<>();
+            recs = ForYou.unseen(c, recs, NuvioConnect.seen(c, Profiles.activeId(c)), 5, unsure, look);
+            if (recs.isEmpty() || !look.ask && !unsure.isEmpty()) return null; // the second look knows (look.more)
             Nuvio.Item pick = recs.get((int) ((System.currentTimeMillis() / 86400000L) % Math.min(5, recs.size())));
             pick.channel = Tr.s(R.string.st_because_watched, src.title);
             pick.watchedPick = true;
@@ -1456,6 +1500,21 @@ final class Streaming {
         return null;
     }
 
+    /** TMDB's genres in English, in the order of GENRE_IDS; then other names for them. */
+    private static final String[] GENRE_ENGLISH = {"action", "adventure", "animation", "comedy", "crime", "documentary", "drama", "family", "fantasy",
+            "history", "horror", "music", "mystery", "romance", "sci-fi", "thriller", "war", "western", "action & adventure", "kids", "news", "reality",
+            "sci-fi & fantasy", "soap", "talk", "war & politics"};
+    private static final String[][] GENRE_ALSO = {{"science fiction", "sci-fi"}, {"reality-tv", "reality"}, {"talk-show", "talk"}, {"family kids", "family"}};
+
+    /** A genre as add-ons and player apps name it, in English, in the TV's language (1.10.2); one Vesper doesn't know stays as it came. */
+    static String genreWord(String name) {
+        if (name == null || "en".equals(Tr.locale().getLanguage())) return name;
+        String k = name.trim().toLowerCase(java.util.Locale.ROOT);
+        for (String[] also : GENRE_ALSO) if (also[0].equals(k)) k = also[1];
+        for (int i = 0; i < GENRE_ENGLISH.length; i++) if (GENRE_ENGLISH[i].equals(k)) return Tr.t(GENRE_TEXTS[i]);
+        return name;
+    }
+
     // ---------------------------------------------------------------- public catalog fallback
 
     private static List<Row> catalogRows(Context c, Service s) {
@@ -1489,7 +1548,7 @@ final class Streaming {
             JSONArray g = o.optJSONArray("genres");
             if (g != null && g.length() > 0) {
                 StringBuilder sb = new StringBuilder();
-                for (int x = 0; x < Math.min(2, g.length()); x++) { if (x > 0) sb.append(", "); sb.append(g.optString(x)); }
+                for (int x = 0; x < Math.min(2, g.length()); x++) { if (x > 0) sb.append(", "); sb.append(genreWord(g.optString(x))); }
                 it.genre = sb.toString();
             }
             it.channel = s.name;
@@ -1945,7 +2004,7 @@ final class Streaming {
                     it.rating = "\u2605 " + String.format(java.util.Locale.ROOT, "%.1f", vv);
                 }
                 String ch = co.optString("character", "");
-                if (TextUtils.isEmpty(ch)) ch = co.optString("job", "");
+                if (TextUtils.isEmpty(ch)) ch = DetailsSheet.job(co.optString("job", ""), Tr.locale().getLanguage());
                 it.channel = ch;
                 p.credits.add(it);
             }
@@ -1956,9 +2015,71 @@ final class Streaming {
     static final class SearchResults {
         final List<Nuvio.Item> titles = new ArrayList<>();
         final List<CastMember> people = new ArrayList<>();
+        /** Nothing came back, which is something else than nothing found. */
+        boolean noAnswer;
     }
 
     private static final android.util.LruCache<String, SearchResults> searchMem = new android.util.LruCache<>(24);
+
+    /** A film or series as TMDB lists it, {@code mt}: "movie" or "tv". Null when there's nothing to show. */
+    private static Nuvio.Item titled(JSONObject o, String mt) {
+        if (o == null || o.optBoolean("adult")) return null;
+        long tid = o.optLong("id", 0);
+        String title = o.optString("movie".equals(mt) ? "title" : "name", "");
+        if (tid <= 0 || TextUtils.isEmpty(title)) return null;
+        String ps = o.optString("poster_path", "");
+        String bd = o.optString("backdrop_path", "");
+        Nuvio.Item it = new Nuvio.Item();
+        it.pkg = U.NUVIO;
+        it.type = "tv".equals(mt) ? "series" : "movie";
+        it.tmdbId = tid;
+        it.imdbId = "tmdb:" + tid;
+        it.title = title;
+        it.origTitle = o.optString("movie".equals(mt) ? "original_title" : "original_name", null);
+        it.desc = o.optString("overview", null);
+        if (!TextUtils.isEmpty(bd) && !"null".equals(bd)) {
+            it.poster = "https://image.tmdb.org/t/p/original" + bd;
+            it.thumb = "https://image.tmdb.org/t/p/w780" + bd;
+        }
+        if (!TextUtils.isEmpty(ps) && !"null".equals(ps)) it.posterTall = "https://image.tmdb.org/t/p/w342" + ps;
+        String dt = o.optString("movie".equals(mt) ? "release_date" : "first_air_date", "");
+        if (dt.length() >= 4) it.year = dt.substring(0, 4);
+        double vv = o.optDouble("vote_average", 0);
+        if (vv > 0 && o.optInt("vote_count", 0) >= 15) {
+            it.vote = (float) vv;
+            it.rating = "\u2605 " + String.format(java.util.Locale.ROOT, "%.1f", vv);
+        }
+        JSONArray gi = o.optJSONArray("genre_ids"), full = gi != null ? null : o.optJSONArray("genres"); // its own page has them in full
+        if (gi != null || full != null) {
+            List<String> gs = new ArrayList<>();
+            for (int g = 0; g < (gi != null ? gi : full).length() && gs.size() < 2; g++) {
+                String gn = genreName(gi != null ? gi.optInt(g) : full.optJSONObject(g) == null ? 0 : full.optJSONObject(g).optInt("id"));
+                if (gn != null) gs.add(gn);
+            }
+            if (!gs.isEmpty()) it.genre = TextUtils.join(", ", gs);
+        }
+        return it;
+    }
+
+    /** The film or series behind a link: "tt0111161" as IMDb numbers it, "movie/278" or "tv/1399" as TMDB does. Null when there's none, or no answer. */
+    static Nuvio.Item linked(Context c, String link) {
+        String k = tmdbKey(c), tail = "?api_key=" + k + "&language=" + contentLanguage(c);
+        if (TextUtils.isEmpty(k)) return null;
+        if (link.startsWith("tt")) {
+            JSONObject o = cachedObj(c, "https://api.themoviedb.org/3/find/" + link + tail + "&external_source=imdb_id");
+            if (o == null) return null;
+            for (String mt : new String[] {"movie", "tv"}) {
+                JSONArray a = o.optJSONArray(mt + "_results");
+                Nuvio.Item it = a == null ? null : titled(a.optJSONObject(0), mt);
+                if (it != null) return it;
+            }
+            JSONArray e = o.optJSONArray("tv_episode_results");
+            JSONObject one = e == null ? null : e.optJSONObject(0);
+            if (one == null || one.optLong("show_id") <= 0) return null;
+            link = "tv/" + one.optLong("show_id"); // an episode: its series
+        }
+        return titled(cachedObj(c, "https://api.themoviedb.org/3/" + link + tail), link.startsWith("tv/") ? "tv" : "movie");
+    }
 
     /** TMDB multi-search across movies, series, and people (in-memory cached so partial prefixes don't litter disk). */
     static SearchResults searchMulti(Context c, String query) {
@@ -1977,7 +2098,10 @@ final class Streaming {
             String body = get(url);
             if (body != null) res = new JSONObject(body).optJSONArray("results");
         } catch (Throwable ignored) {}
-        if (res == null) return out;
+        if (res == null) {
+            out.noAnswer = true;
+            return out;
+        }
         final List<double[]> peopleRank = new ArrayList<>(); // {popularity, index in out.people, 1 = searched by full name}
         for (int i = 0; i < res.length(); i++) {
             JSONObject o = res.optJSONObject(i);
@@ -1993,44 +2117,11 @@ final class Streaming {
                 if (!worthShowingPerson(o, nm, dept, photo, qKey)) continue;
                 boolean exact = fullNameSearch(nm, qKey);
                 peopleRank.add(new double[] {o.optDouble("popularity", 0), out.people.size(), exact ? 1 : 0});
-                out.people.add(new CastMember(pid, nm, dept, photo));
+                out.people.add(new CastMember(pid, nm, DetailsSheet.job(dept, Tr.locale().getLanguage()), photo));
             } else if ("movie".equals(mt) || "tv".equals(mt)) {
                 if (out.titles.size() >= 12) continue;
-                long tid = o.optLong("id", 0);
-                String title = o.optString("movie".equals(mt) ? "title" : "name", "");
-                if (tid <= 0 || TextUtils.isEmpty(title)) continue;
-                String ps = o.optString("poster_path", "");
-                String bd = o.optString("backdrop_path", "");
-                if ((TextUtils.isEmpty(ps) || "null".equals(ps)) && (TextUtils.isEmpty(bd) || "null".equals(bd))) continue;
-                Nuvio.Item it = new Nuvio.Item();
-                it.pkg = U.NUVIO;
-                it.type = "tv".equals(mt) ? "series" : "movie";
-                it.tmdbId = tid;
-                it.imdbId = "tmdb:" + tid;
-                it.title = title;
-                it.origTitle = o.optString("movie".equals(mt) ? "original_title" : "original_name", null);
-                it.desc = o.optString("overview", null);
-                if (!TextUtils.isEmpty(bd) && !"null".equals(bd)) {
-                    it.poster = "https://image.tmdb.org/t/p/original" + bd;
-                    it.thumb = "https://image.tmdb.org/t/p/w780" + bd;
-                }
-                if (!TextUtils.isEmpty(ps) && !"null".equals(ps)) it.posterTall = "https://image.tmdb.org/t/p/w342" + ps;
-                String dt = o.optString("movie".equals(mt) ? "release_date" : "first_air_date", "");
-                if (dt.length() >= 4) it.year = dt.substring(0, 4);
-                double vv = o.optDouble("vote_average", 0);
-                if (vv > 0 && o.optInt("vote_count", 0) >= 15) {
-                    it.vote = (float) vv;
-                    it.rating = "\u2605 " + String.format(java.util.Locale.ROOT, "%.1f", vv);
-                }
-                JSONArray gi = o.optJSONArray("genre_ids");
-                if (gi != null) {
-                    List<String> gs = new ArrayList<>();
-                    for (int g = 0; g < gi.length() && gs.size() < 2; g++) {
-                        String gn = genreName(gi.optInt(g));
-                        if (gn != null) gs.add(gn);
-                    }
-                    if (!gs.isEmpty()) it.genre = TextUtils.join(", ", gs);
-                }
+                Nuvio.Item it = titled(o, mt);
+                if (it == null || it.thumb == null && it.posterTall == null) continue;
                 out.titles.add(it);
             }
         }
@@ -2268,6 +2359,11 @@ final class Streaming {
         return openIn(c, it, U.playerPkg(c), true);
     }
 
+    /** A card whose own link didn't work: its page in the app the card is from, as it says there (1.10.2). That app gone: in your player. */
+    static boolean openThere(Context c, Nuvio.Item it) {
+        return openIn(c, it, !TextUtils.isEmpty(it.pkg) && U.isInstalled(c.getPackageManager(), it.pkg) ? it.pkg : U.playerPkg(c), true);
+    }
+
     /** What to say when a title didn't open, so pressing Open never just does nothing. Plain Java. */
     static final class NotOpened {
         /**
@@ -2300,9 +2396,13 @@ final class Streaming {
         boolean player = isPlayer(c, pkg);
         String app = player || U.isInstalled(c.getPackageManager(), pkg) ? U.playerLabel(c, pkg) : null;
         String name = NotOpened.name(player, !U.installedPlayerPkgs(c).isEmpty(), app, title);
-        android.widget.Toast.makeText(c.getApplicationContext(),
-                name == null ? Tr.s(R.string.st_no_player) : Tr.s(R.string.ap_open_failed, name),
-                android.widget.Toast.LENGTH_LONG).show();
+        // where to get a player doesn't fit in Android's own message on every TV: with Vesper in front it's Vesper's
+        Say.show(c, name == null ? fireTv(c) ? Tr.s(R.string.st_no_player_fire) : Tr.s(R.string.st_no_player) : Tr.s(R.string.ap_open_failed, name), android.widget.Toast.LENGTH_LONG);
+    }
+
+    /** Without Google's Play Store. */
+    private static boolean fireTv(Context c) {
+        return SettingsActivity.isFireTv(android.os.Build.MANUFACTURER, c.getPackageManager().hasSystemFeature("amazon.hardware.fire_tv"));
     }
 
     /** Opens a title's page in a specific player package (Nuvio fork, Stremio, VesperTV, WuPlay or STRMR). Says so when it can't. */
@@ -2363,18 +2463,18 @@ final class Streaming {
         }
         // from the Nuvio account: on that very film or episode (1.10). An app that can't use a TMDB number gets the page below
         if (streams && it.account != null && !it.account.video.isEmpty() && target.equals(it.pkg) && takesStreams(c, target) && !(byImdb && it.account.id.startsWith("tmdb:"))
-                && startStreams(c, it.title, target, it.account)) return went(c, it, target, true);
+                && startStreams(c, it, target, it.account)) return went(c, it, target, true);
         final boolean toStreams = streams && toStreams(c, it, target);
         final String own = byImdb ? Addons.imdbOf(it.imdbId) : null;
         if (toStreams ? !Streams.now(it) : byImdb && own == null) {
             lookUp(app, it, target, what, STREAMS_SAY_MS, STREAMS_LOOKUP_MS, () -> {
                 if (byImdb && it.tmdbId <= 0) it.tmdbId = Addons.tmdbOf(it.imdbId);
                 return resolveImdbId(app, it);
-            }, imdb -> went(app, it, target, imdb != null && toStreams && startStreams(app, it.title, target, imdb) || launchTitle(app, it, target, byImdb, byImdb ? imdb : null)));
+            }, imdb -> went(app, it, target, imdb != null && toStreams && startStreams(app, it, target, imdb) || launchTitle(app, it, target, byImdb, byImdb ? imdb : null)));
             return true;
         }
         goes(c, it);
-        return went(c, it, target, toStreams && startStreams(c, it.title, target, it.imdbId) || launchTitle(c, it, target, byImdb, own));
+        return went(c, it, target, toStreams && startStreams(c, it, target, it.imdbId) || launchTitle(c, it, target, byImdb, own));
     }
 
     /** It really goes to the player now: this profile's in Continue watching, before the player can say it's there. */
@@ -2469,20 +2569,41 @@ final class Streaming {
     }
 
     /** The start Nuvio's own Continue watching cards give it, to the screen of it that answers its links. */
-    private static boolean startStreams(Context c, String title, String pkg, String imdb) {
-        return startStreams(c, title, pkg, new NuvioConnect.Spot(imdb, "movie", imdb, 0, 0));
+    private static boolean startStreams(Context c, Nuvio.Item it, String pkg, String imdb) {
+        return startStreams(c, it, pkg, new NuvioConnect.Spot(imdb, "movie", imdb, 0, 0));
     }
 
-    private static boolean startStreams(Context c, String title, String pkg, NuvioConnect.Spot at) {
+    private static boolean startStreams(Context c, Nuvio.Item it, String pkg, NuvioConnect.Spot at) {
         android.content.pm.ResolveInfo r = c.getPackageManager().resolveActivity(
                 new Intent(Intent.ACTION_VIEW, Uri.parse("nuvio://movie/" + at.id)).setPackage(pkg), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
         if (r == null || r.activityInfo == null) return false;
         Intent i = new Intent().setClassName(pkg, r.activityInfo.name).putExtra("contentId", at.id).putExtra("contentType", at.type)
-                .putExtra("videoId", at.video).putExtra("name", title).putExtra("launchMode", "stream");
+                .putExtra("videoId", at.video).putExtra("name", it.title).putExtra("launchMode", "stream");
         if (at.season > 0) i.putExtra("season", at.season).putExtra("episode", at.episode);
+        withPictures(i, it);
         if (!Apps.start(c, i)) return false;
         Apps.noteLaunch(c, pkg);
         return true;
+    }
+
+    /**
+     * The logo and pictures Nuvio's own cards give along with such a start, where {@code i} has none (1.10.2, GitHub #35).
+     * Without them its player shows no logo, and it saves the title like that: then its own row has none either. Only what
+     * Vesper has already, so nothing waits, in the sizes Nuvio asks for itself, and no link that may hold somebody's key
+     * ({@link Watchlist#keepArt}).
+     */
+    static void withPictures(Intent i, Nuvio.Item it) {
+        if (it.guess()) return; // they could be a namesake's
+        Nuvio.Item x = Watchlist.forSave(it);
+        // another app's own picture can be a tall one, and an add-on without a wide one gives its poster twice
+        boolean wide = it.wide != null || it.intentUri == null && x.poster != null && !x.poster.equals(x.posterTall);
+        give(i, "logo", LogoFit.none(x.logo) ? null : Sizes.sized(x.logo, "w500"));
+        give(i, "poster", Sizes.sized(x.posterTall, "w500"));
+        give(i, "backdrop", wide ? Sizes.sized(x.poster, Sizes.HD) : null);
+    }
+
+    private static void give(Intent i, String what, String link) {
+        if (!TextUtils.isEmpty(link) && TextUtils.isEmpty(i.getStringExtra(what))) i.putExtra(what, link);
     }
 
     /**
@@ -2518,16 +2639,6 @@ final class Streaming {
         if (uri != null) {
             Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage(pkg);
             if (Apps.start(c, i)) { Apps.noteLaunch(c, pkg); return true; }
-            // Another Stremio app that takes the link, never any app: a Nuvio app takes stremio:// links too, but
-            // only to install add-ons, and would just open.
-            try {
-                Intent any = new Intent(Intent.ACTION_VIEW, Uri.parse(uri));
-                for (android.content.pm.ResolveInfo ri : c.getPackageManager().queryIntentActivities(any, 0)) {
-                    String p = ri.activityInfo == null ? null : ri.activityInfo.packageName;
-                    if (p == null || p.equals(pkg) || !U.isStremioPkg(p)) continue;
-                    if (Apps.start(c, new Intent(any).setPackage(p))) { Apps.noteLaunch(c, p); return true; }
-                }
-            } catch (Throwable ignored) {}
         }
         return openApp(c, pkg, title);
     }
@@ -2556,21 +2667,58 @@ final class Streaming {
         return cachedObj(c, url, 6 * 3600_000L);
     }
 
+    /** How often TMDB was asked something and gave no answer, and gave one. */
+    static final java.util.concurrent.atomic.AtomicInteger MISSED = new java.util.concurrent.atomic.AtomicInteger(), HEARD = new java.util.concurrent.atomic.AtomicInteger();
+
+    /**
+     * TMDB didn't answer just now: no connection, or nothing at all until the time was up. For a moment what's saved will do,
+     * so one silence isn't waited for again and again. Plain Java, for the host checks; times by the clock that never jumps.
+     */
+    static final class Silence {
+        static final long REST_MS = 30_000;
+        private volatile long until;
+
+        void none(long now) { until = now + REST_MS; }
+        void heard() { until = 0; }
+        boolean now(long now) { return now < until; }
+
+        /** Whether a copy saved at {@code at} (0: there's none) is still new enough. One from the future isn't: the TV's clock was ahead then. */
+        static boolean fresh(long at, long now, long maxAgeMs) { return at > 0 && now - at < maxAgeMs && at - now < 60_000L; }
+    }
+
+    static final Silence SILENCE = new Silence();
+
+    /** TMDB is asked, with a key, and didn't answer just now. */
+    static boolean silent(Context c) { return !TextUtils.isEmpty(tmdbKey(c)) && SILENCE.now(SystemClock.elapsedRealtime()); }
+
     private static JSONObject cachedObj(Context c, String url, long maxAgeMs) {
-        try {
-            File f = Img.file(c, "json:" + url);
-            String body = null;
-            boolean fresh = f.exists() && System.currentTimeMillis() - f.lastModified() < maxAgeMs;
-            if (!fresh) {
-                body = get(url);
-                if (body != null) Img.save(c, f, body.getBytes("UTF-8")); // never half an answer on the TV (1.9.0)
-            }
-            if (body == null && f.exists()) body = read(f);
-            return body == null ? null : new JSONObject(body);
-        } catch (Throwable t) {
-            Log.w(TAG, "get " + url.replaceAll("api_key=[^&]+", "api_key=…"), t);
-            return null;
+        if (Silence.fresh(Img.savedAt(c, "json:" + url), System.currentTimeMillis(), maxAgeMs)) {
+            JSONObject had = savedObj(c, url);
+            if (had != null) return had; // else it can't be read: asked again
         }
+        if (SILENCE.now(SystemClock.elapsedRealtime())) {
+            JSONObject had = savedObj(c, url);
+            if (had != null) {
+                MISSED.incrementAndGet();
+                return had;
+            }
+        }
+        JSONObject got = null;
+        String body = get(url);
+        if (body != null) try {
+            got = new JSONObject(body);
+        } catch (Throwable notAnAnswer) { // the sign-in page of a hotel's Wi-Fi, say: what was saved stays
+            SILENCE.none(SystemClock.elapsedRealtime());
+            Log.w(TAG, "no answer in " + url.replaceAll("[?].*", "")); // without what was asked: a title, say
+        }
+        (got == null ? MISSED : HEARD).incrementAndGet();
+        if (got == null) return savedObj(c, url);
+        try {
+            Img.save(c, Img.file(c, "json:" + url), body.getBytes("UTF-8")); // never half an answer on the TV (1.9.0)
+        } catch (Throwable full) { // the TV is full: used all the same, only not kept
+            Log.w(TAG, "not saved: " + full.getClass().getSimpleName());
+        }
+        return got;
     }
 
     /** The TV's saved copy of {@code url}, however old; null when there is none (never the network). */
@@ -2608,25 +2756,20 @@ final class Streaming {
         for (int i = 0; i < urls.length; i++) {
             final String u = urls[i];
             if (u == null) continue;
-            boolean fresh = false;
-            try {
-                File f = Img.file(c, "json:" + u);
-                fresh = f.exists() && now - f.lastModified() < maxAgeMs;
-            } catch (Throwable ignored) {}
-            if (fresh) {
+            if (Silence.fresh(Img.savedAt(c, "json:" + u), now, maxAgeMs)) {
                 out[i] = cachedObj(c, u, maxAgeMs);
             } else {
                 final int idx = i;
-                workers[i] = new Thread(() -> out[idx] = cachedObj(c, u, maxAgeMs), "tmdb-" + i);
+                workers[i] = new Thread(Lanes.safe(() -> out[idx] = cachedObj(c, u, maxAgeMs), null), "tmdb-" + i);
                 workers[i].start();
             }
         }
         // One shared deadline, longer than a single request may take (8 s connect + 15 s read), so a slow answer is
         // still used. Anything not back by then falls back to the last saved copy, as the one-by-one fetch did.
-        long end = System.currentTimeMillis() + 25_000L;
+        long end = SystemClock.elapsedRealtime() + 25_000L;
         for (Thread w : workers) {
             if (w == null) continue;
-            long left = end - System.currentTimeMillis();
+            long left = end - SystemClock.elapsedRealtime();
             if (left > 0) try { w.join(left); } catch (InterruptedException ignored) {}
         }
         JSONObject[] res = out.clone(); // a late worker must not change what the caller is reading
@@ -2635,6 +2778,9 @@ final class Streaming {
         }
         return res;
     }
+
+    /** TMDB is having trouble, or wants fewer questions: that's no answer, and not "there's nothing about this". Plain Java. */
+    private static boolean down(int code) { return code >= 500 || code == 429; }
 
     private static String get(String url) {
         HttpURLConnection con = null;
@@ -2645,15 +2791,13 @@ final class Streaming {
             con.setReadTimeout(15000);
             con.setRequestProperty("User-Agent", "VesperHome/1.2 (Android TV)");
             if (req[1] != null) con.setRequestProperty("Authorization", "Bearer " + req[1]);
-            if (con.getResponseCode() != 200) return null;
-            try (InputStream in = con.getInputStream()) {
-                ByteArrayOutputStream bo = new ByteArrayOutputStream();
-                byte[] b = new byte[16384];
-                int n;
-                while ((n = in.read(b)) > 0) bo.write(b, 0, n);
-                return bo.toString("UTF-8");
-            }
+            int code = con.getResponseCode();
+            if (down(code)) throw new java.io.IOException();
+            SILENCE.heard();
+            if (code != 200) return null;
+            return Http.text(con.getInputStream(), Http.MOST);
         } catch (Throwable t) {
+            SILENCE.none(SystemClock.elapsedRealtime());
             return null;
         } finally {
             if (con != null) con.disconnect();
