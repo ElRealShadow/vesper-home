@@ -38,7 +38,7 @@ key = between(service, "            case KeyEvent.KEYCODE_HOME:\n", "           
 PARTS = {
     "//RX": between(service, "    private final BroadcastReceiver screenRx = ", "    /** Shortly after the screen comes on:"),
     "//OFF": between(service, "    // ------------------------------------------------------------------ switched off, and not by you", "    /** Where Home notes whether it is on screen"),
-    "//HOME": between(service, "    private boolean saver;     // a screensaver is on", "    private boolean screenOn() {"),
+    "//HOME": between(service, "    private boolean saver;     // a screensaver is on", "    /**\n     * Whether Home opens at the first press") + "    static boolean atOnce(" + service.split("    static boolean atOnce(")[1].split("\n")[0],
     "//KEY": "\n".join(key.split("\n")[1:]),
 }
 
@@ -71,17 +71,20 @@ class Events { enum What { ASLEEP, AWAKE, SAVER, SAVER_END, HDMI_ON, HDMI_OFF, H
 class HomeUnlock { static boolean on; static boolean serviceOn(Context c) { throw new AssertionError("only the list, not whether Accessibility is on at all"); } }
 class SettingsActivity { static boolean home, chosen; static boolean isHome(Context c) { return home; } static boolean chosenHome(Context c) { return home || chosen; } static boolean serviceOn(Context c) { return HomeUnlock.on; } }
 class VolumeHold { void stop() {} }
+class LastMinute { void away(int ms) {} }
+class HomeActivity { static final String EXTRA_RECENT = "r"; static boolean ready() { return false; } }
 class ViewConfiguration { static int getLongPressTimeout() { return 500; } }
 class KeyEvent { static final int ACTION_DOWN = 0, ACTION_UP = 1; final int a, r; KeyEvent(int a, int r) { this.a = a; this.r = r; } int getAction() { return a; } int getRepeatCount() { return r; } boolean isCanceled() { return gone; } static boolean gone; static long took = 60; long getDownTime() { return 1000; } long getEventTime() { return 1000 + took; } }
 class android { static class util { static class Log { static void i(String a, String b) {} } } }
 
 class HomeButtonService extends Context {
+    static HomeButtonService live = new HomeButtonService(0); HomeButtonService(int x) {} HomeButtonService() {}
     static final String STATE = "s", TAG = "t", ACTION_HDMI_PLUGGED = "hdmi"; static final long DOUBLE_PRESS_MS = 280;
     final Handler main = new Handler(); final List<String> did = new ArrayList<>();
-    boolean on = true, homeWaitingSecond, homeIsSecond, homeHeld; String lastApp, lastCls, appAtSleep; long tvOffAt, lastAskAt; VolumeHold volumeHold;
+    boolean on = true, homeWaitingSecond, homeIsSecond, homeHeld; String lastApp, lastCls, appAtSleep; long tvOffAt, lastAskAt; VolumeHold volumeHold; LastMinute lastMinute; long homeAt = -1; String homeFrom; static boolean homeUp = true; static boolean hasRecents(Object c) { return true; }
     final Runnable wakeAsk = () -> {}, recentsNeverCame = () -> {}, onHomeHeld = () -> did.add("held");
     final Runnable pendingHome = () -> { homeWaitingSecond = false; did.add("Vesper"); };
-    boolean screenOn() { return on; } boolean askOnWake() { return false; } void openRecents() { did.add("recent"); }
+    boolean screenOn() { return on; } boolean askOnWake() { return false; } void openRecents() { did.add("recent"); } void openVesper(String ask, String from) { did.add(ask); }
     /** What Android calls: whether this service kept the key. */
     boolean home(int action, int repeat) { KeyEvent e = new KeyEvent(action, repeat);
 //KEY
@@ -138,6 +141,12 @@ public class Probe {
         SettingsActivity.chosen = true; same("x", says(1), "chosen as the home app, and the TV's own still comes first (the Shield): Home doesn't open it"); SettingsActivity.chosen = false;
         same("x", says(1), "not any more"); HomeUnlock.on = true; same("-", says(1), "on again"); HomeButtonService.saysOff(c, HomeButtonService.SAY_OFF); HomeUnlock.on = false;
         same("xxxxx-", says(6), "and off once more: five again");
+        // on in the TV's list, and still not running
+        HomeButtonService.saysOff(c, HomeButtonService.SAY_OFF); HomeUnlock.on = true; HomeButtonService runs = HomeButtonService.live; HomeButtonService.live = null;
+        same("-", says(1), "Home just came up: it may still be starting"); HomeButtonService.lookedAt(c);
+        same(true, HomeButtonService.stopped(), "a minute later it isn't there"); same("x", says(1), "on, but it doesn't run: said");
+        HomeButtonService.live = runs; same("-", says(1), "it runs after all"); same(false, HomeButtonService.stopped(), "and isn't stopped");
+        HomeButtonService.lookedAt(c); HomeButtonService.live = null; same("-", says(1), "gone since: only after another minute"); HomeUnlock.on = false; HomeButtonService.lookedAt(c); HomeUnlock.on = true; same(false, HomeButtonService.stopped(), "off a minute ago and just switched on: starting, not stopped"); HomeButtonService.live = runs; HomeUnlock.on = false;
         HomeButtonService.saysOff(c, HomeButtonService.SAY_OFF); HomeButtonService.saysOff(c, 0); same("--", says(2), "seen, or switched off by hand");
         for (String app : new String[] {"com.android.tv.settings", "com.android.settings", "com.amazon.tv.settings.v2", "com.xiaomi.mitv.settings"}) same(true, HomeButtonService.byHand(app, "x"), "in the TV's settings: by hand, " + app);
         same(true, HomeButtonService.byHand("com.vesper.home", own), "in Vesper's, back to the TV's own home");

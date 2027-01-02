@@ -186,7 +186,7 @@ public class Probe {
 """
 
 members = ["static void resolveTmdb(", "private static void useMatch(", "static final class Art {", "private static boolean launchTitle(",
-           "static String resolveImdbId("]
+           "static String resolveImdbId(", "static String imdbNumber("]
 locale = ["static String vesperTvUri(", "static boolean missesAnId("]
 ids = re.findall(r"[^\n]*static final java\.util\.regex\.Pattern (?:IMDB_ID|TMDB_ID)[^;]*;|[^\n]*static final Pattern (?:IMDB_ID|TMDB_ID)[^;]*;", addons)
 

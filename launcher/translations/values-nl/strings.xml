@@ -852,6 +852,7 @@
 
     <!-- en: Only in Nuvio -->
     <string name="nc_only">Alleen in Nuvio</string>
+
     <!-- en: Add someone else -->
     <string name="nc_someone">Nog iemand toevoegen</string>
 
@@ -973,8 +974,8 @@
     <!-- en: Live TV on Home -->
     <string name="set_livetv_home">Live tv op het startscherm</string>
 
-    <!-- en: Show Live TV in the dock (or the services row in Classic layout). Off, the guide still opens from here -->
-    <string name="set_livetv_home_help">Toont Live tv in het dock (of in de rij met diensten in de klassieke indeling). Staat het uit, dan opent de gids nog steeds vanaf hier</string>
+    <!-- en: Show Live TV in the dock (or between the apps in Classic layout). Off, the guide still opens from here -->
+    <string name="set_livetv_home_help">Toont Live tv in het dock (of tussen de apps in de klassieke indeling). Staat het uit, dan opent de gids nog steeds vanaf hier</string>
 
     <!-- en: dock -->
     <string name="set_livetv_home_words">dock</string>
@@ -1221,6 +1222,12 @@
 
     <!-- en: Skip for now -->
     <string name="su_skip">Nu overslaan</string>
+
+    <!-- en: Adding… -->
+    <string name="su_adding">Toevoegen…</string>
+
+    <!-- en: Vesper keeps up to %d add-ons: untick one first -->
+    <string name="su_lists_full">Vesper bewaart maximaal %d add-ons: vink er eerst een uit</string>
 
     <!-- en: Scan this with your phone -->
     <string name="su_scan">Scan dit met je telefoon</string>
@@ -1559,26 +1566,37 @@
 
     <!-- en: Change something -->
     <string name="su_change">Iets aanpassen</string>
+
     <!-- en: Add someone else? -->
     <string name="su_someone">Nog iemand toevoegen?</string>
+
     <!-- en: Everyone can have their own profile in Vesper, linked to one in Nuvio. First choose “Add Profile” in Nuvio. -->
     <string name="su_someone_text">Iedereen kan een eigen profiel in Vesper hebben, gekoppeld aan een profiel in Nuvio. Kies eerst “Profiel toevoegen” in Nuvio.</string>
+
     <!-- en: %s has no Nuvio profile yet -->
     <string name="su_none">%s heeft nog geen Nuvio-profiel</string>
+
     <!-- en: First choose “Add Profile” in Nuvio. %s then gets their own Continue watching from there. -->
     <string name="su_none_text">Kies eerst “Profiel toevoegen” in Nuvio. Daarna krijgt %s hier een eigen Verder kijken uit Nuvio.</string>
+
     <!-- en: Not everyone has a Nuvio profile yet -->
     <string name="su_none_all">Nog niet iedereen heeft een Nuvio-profiel</string>
+
     <!-- en: First choose “Add Profile” in Nuvio, for %s. They then get their own Continue watching from there. -->
     <string name="su_none_all_text">Kies eerst “Profiel toevoegen” in Nuvio, voor %s. Daarna krijgen ze hier een eigen Verder kijken uit Nuvio.</string>
+
     <!-- en: has no Nuvio profile yet -->
     <string name="su_none_yet">heeft nog geen Nuvio-profiel</string>
+
     <!-- en: I’ve done that -->
     <string name="su_did">Dat heb ik gedaan</string>
+
     <!-- en: Asking Nuvio… -->
     <string name="su_asking">Kijken in Nuvio…</string>
+
     <!-- en: There’s no new profile in Nuvio yet. -->
     <string name="su_no_new">Er is nog geen nieuw profiel in Nuvio.</string>
+
     <!-- en: Or later, in %s. -->
     <string name="su_later_in">Of later, in %s.</string>
 
@@ -1602,6 +1620,22 @@
 
     <!-- en: Better if Nuvio shows your Simkl or MDBList library -->
     <string name="su_one_note">Beter als Nuvio je bibliotheek van Simkl of MDBList toont</string>
+
+    <!-- en: Your lists on Home? -->
+    <string name="su_lists">Je lijsten op het startscherm?</string>
+
+    <!-- en: They’re in your Nuvio already. They come beside your Watchlist. -->
+    <string name="su_lists_text">Ze staan al in je Nuvio. Ze komen naast je Kijklijst.</string>
+
+    <!-- en one: Add this one -->
+    <!-- en other: Add these %d -->
+    <plurals name="su_lists_add">
+        <item quantity="one">Deze toevoegen</item>
+        <item quantity="other">Deze %d toevoegen</item>
+    </plurals>
+
+    <!-- en: Skip -->
+    <string name="su_lists_skip">Overslaan</string>
 
     <!-- en: Should Home open Vesper? -->
     <string name="su_home">Moet Home Vesper openen?</string>
@@ -1629,6 +1663,24 @@
 
     <!-- en: That’s it -->
     <string name="su_done">Dat was het</string>
+
+    <!-- en: Now press Home on your remote -->
+    <string name="su_press">Druk nu op Home op je afstandsbediening</string>
+
+    <!-- en: That opened the TV’s own screen -->
+    <string name="su_missed">Dat opende het eigen scherm van de tv</string>
+
+    <!-- en: The Home button isn’t Vesper’s yet -->
+    <string name="su_missed_yet">De Home-knop is nog niet van Vesper</string>
+
+    <!-- en: One switch is still off. -->
+    <string name="su_one_off">Er staat nog één schakelaar uit.</string>
+
+    <!-- en: Show me the switch -->
+    <string name="su_show_switch">Toon me de schakelaar</string>
+
+    <!-- en: This TV keeps the Home button for itself. You can open Vesper from your apps. -->
+    <string name="su_keeps">Deze tv houdt de Home-knop voor zichzelf. Je kunt Vesper openen vanuit je apps.</string>
 
     <!-- en: From TMDB -->
     <string name="su_from_tmdb">Van TMDB</string>
@@ -2454,14 +2506,17 @@
     <!-- en: Uninstall Vesper safely? -->
     <string name="uninst_title">Vesper veilig verwijderen?</string>
 
-    <!-- en: Re-enables Google\'s home screen and removes Vesper\'s Home-button service first (so your TV always keeps a working launcher), then opens Android\'s uninstall dialog. -->
-    <string name="uninst_text">Zet eerst het startscherm van Google weer aan en haalt de Home-knopdienst van Vesper weg (zodat je tv altijd een werkend startscherm houdt), en opent dan het verwijdervenster van Android.</string>
+    <!-- en: First puts Google\'s home screen back, and what Vesper changed on this TV back to normal. Then opens Android\'s uninstall dialog. Your TV always keeps a working home screen. -->
+    <string name="uninst_text">Zet eerst het startscherm van Google terug, en wat Vesper op deze tv veranderde weer op normaal. Opent daarna het verwijdervenster van Android. Je tv houdt altijd een werkend startscherm.</string>
 
     <!-- en: Restore & uninstall -->
     <string name="uninst_yes">Terugzetten en verwijderen</string>
 
     <!-- en: Restoring Google TV home… -->
     <string name="uninst_restoring">Startscherm van Google TV terugzetten…</string>
+
+    <!-- en: Couldn\'t be put back: %1$s -->
+    <string name="uninst_stays">Kon niet worden teruggezet: %1$s</string>
 
     <!-- en: This TV has no Google home screen for Vesper to put back. Choose another home app in Android\'s settings first, then uninstall Vesper from its apps. -->
     <string name="restore_no_google">Deze tv heeft geen startscherm van Google dat Vesper kan terugzetten. Kies eerst een andere startscherm-app in de instellingen van Android en verwijder Vesper dan via de apps.</string>
@@ -2508,8 +2563,8 @@
     <!-- en: Update v%s is ready. Press OK to download and install it here. Android asks you to confirm the install; your settings stay (or enter 4975548 in Downloader). -->
     <string name="upd_ready">Update v%s staat klaar. Druk op OK om die hier te downloaden en te installeren. Android vraagt je de installatie te bevestigen; je instellingen blijven (of voer 4975548 in bij Downloader).</string>
 
-    <!-- en: Ad-free home for %s. Open source (GPL-3.0). Press OK to check for updates. Film and series data and images come from TMDB: this product uses the TMDB API but is not endorsed or certified by TMDB. -->
-    <string name="about_text">Reclamevrij startscherm voor %s. Open source (GPL-3.0). OK zoekt updates. Gegevens en beelden: TMDB. Dit product gebruikt de TMDB API, maar wordt niet door TMDB onderschreven of gecertificeerd.</string>
+    <!-- en: Ad-free home for %s. Open source (GPL-3.0). Press OK to check for updates. Data from TMDB and JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB. -->
+    <string name="about_text">Reclamevrij startscherm voor %s. Open source (GPL-3.0). OK zoekt updates. Gegevens: TMDB en JustWatch. Dit product gebruikt de TMDB API, maar is niet door TMDB onderschreven of gecertificeerd.</string>
 
     <!-- en: Update is already downloading… -->
     <string name="upd_already">De update wordt al gedownload…</string>
@@ -2570,6 +2625,9 @@
 
     <!-- en: In the next screen, find \"Vesper Home button\" and switch it on. Android shows a standard warning about full control — Vesper only acts on the Home key (and on buttons you give a job under Remote buttons) and never reads your screen. -->
     <string name="a11y_text">Zoek in het volgende scherm “Home-knop van Vesper” en zet die aan. Android toont een standaardwaarschuwing over volledige controle — Vesper reageert alleen op de Home-knop (en op knoppen die je een functie gaf onder Knoppen van de afstandsbediening) en leest je scherm nooit.</string>
+
+    <!-- en: The TV stopped it, though it still says On. In the next screen, switch \"Vesper Home button\" off and on again. -->
+    <string name="a11y_again">De tv heeft hem gestopt, al staat er nog Aan. Zet in het volgende scherm “Home-knop van Vesper” uit en weer aan.</string>
 
     <!-- en: Android blocks this switch for apps installed outside a store. Your phone unlocks it, without a computer: scan the code and follow the steps. -->
     <string name="a11y_restricted">Android blokkeert deze schakelaar voor apps van buiten een appwinkel. Met je telefoon lukt het wel, zonder computer: scan de code en volg de stappen.</string>
@@ -3134,6 +3192,15 @@
     <!-- en: At the top -->
     <string name="hm_pill_title">Bovenaan</string>
 
+    <!-- en: Pause -->
+    <string name="hm_song_pause">Pauzeren</string>
+
+    <!-- en: Play -->
+    <string name="hm_song_play">Afspelen</string>
+
+    <!-- en: Next song -->
+    <string name="hm_song_next">Volgend nummer</string>
+
     <!-- en: Clock & weather in Settings -->
     <string name="hm_pill_settings">Klok en weer in Instellingen</string>
 
@@ -3209,9 +3276,6 @@
     <!-- en: Show all hidden services (%d) -->
     <string name="hm_svc_show_hidden">Alle verborgen diensten tonen (%d)</string>
 
-    <!-- en: Live -->
-    <string name="hm_live">Live</string>
-
     <!-- en: TV Guide -->
     <string name="hm_tv_guide">Tv-gids</string>
 
@@ -3265,6 +3329,9 @@
 
     <!-- en: Last opened -->
     <string name="hm_last_opened">Laatst geopend</string>
+
+    <!-- en: Hidden apps -->
+    <string name="hm_hidden_apps">Verborgen apps</string>
 
     <!-- en: Recent apps -->
     <string name="hm_quick_recents">Recente apps</string>
@@ -3704,8 +3771,11 @@
     <!-- en: No app on this TV can play YouTube trailers -->
     <string name="st_no_trailer_app">Geen app op deze tv kan YouTube-trailers afspelen</string>
 
-    <!-- en: To play this, first install Nuvio, Stremio or VesperTV (1.0.77 or newer) -->
-    <string name="st_no_player">Installeer eerst Nuvio, Stremio of VesperTV (1.0.77 of nieuwer) om dit af te spelen</string>
+    <!-- en: To play this, install a film app first, like Stremio (Play Store), Nuvio (nuvio.tv) or Jellyfin -->
+    <string name="st_no_player">Installeer eerst een filmapp om dit af te spelen, zoals Stremio (Play Store), Nuvio (nuvio.tv) of Jellyfin</string>
+
+    <!-- en: To play this, install a film app first, like Stremio (stremio.com), Nuvio (nuvio.tv) or Jellyfin -->
+    <string name="st_no_player_fire">Installeer eerst een filmapp om dit af te spelen, zoals Stremio (stremio.com), Nuvio (nuvio.tv) of Jellyfin</string>
 
     <!-- en: Vesper Home Setup -->
     <string name="ps_page_title">Vesper Home instellen</string>
@@ -4336,14 +4406,17 @@
     <!-- en: This setup link is from an earlier session. Open %s on your TV and scan the new QR code. -->
     <string name="ps_expired_text">Deze instellink komt uit een eerdere sessie. Open %s op je tv en scan de nieuwe QR-code.</string>
 
-    <!-- en: What you type here appears in Search on your TV. Tap a film or series to open it there. -->
-    <string name="pt_sub">Wat je hier typt, verschijnt in Zoeken op je tv. Tik op een film of serie om die daar te openen.</string>
+    <!-- en: Type a name, or paste a link from IMDb or TMDB. Tap a film or series to open it on your TV. -->
+    <string name="pt_sub">Typ een naam, of plak een link van IMDb of TMDB. Tik op een film of serie om die op je tv te openen.</string>
 
     <!-- en: %s is open on your TV -->
     <string name="pt_open">%s staat open op je tv</string>
 
     <!-- en: Can\'t reach your TV. Open Search there and scan the new code. -->
     <string name="pt_no_tv">Kan de tv niet bereiken. Open daar Zoeken en scan de nieuwe code.</string>
+
+    <!-- en: Couldn\'t find a film or series with that link. -->
+    <string name="pt_no_link">Geen film of serie gevonden met die link.</string>
 
     <!-- en: Search finds only apps until your TV has a free TMDB key. Add it there under %s. -->
     <string name="pt_no_key">Zoeken vindt alleen apps tot je tv een gratis TMDB-sleutel heeft. Voeg die daar toe onder %s.</string>
@@ -4591,6 +4664,9 @@
     <!-- en: Not saved: your Watchlist is full. It has room for %d titles. -->
     <string name="wl_full">Niet bewaard: je Kijklijst is vol. Er passen %d titels in.</string>
 
+    <!-- en: This TV’s storage is full, so that couldn’t be saved -->
+    <string name="tv_full">De opslag van deze tv is vol, dus dat kon niet worden bewaard</string>
+
     <!-- en: Open -->
     <string name="ds_open">Openen</string>
 
@@ -4614,6 +4690,12 @@
 
     <!-- en: More Like This -->
     <string name="ds_more_like_this">Meer zoals dit</string>
+
+    <!-- en: Cast and films like this -->
+    <string name="ds_down_films">Hoofdrolspelers en films zoals deze</string>
+
+    <!-- en: Cast and series like this -->
+    <string name="ds_down_series">Hoofdrolspelers en series zoals deze</string>
 
     <!-- en: Known For -->
     <string name="ds_known_for">Bekend van</string>
@@ -4662,6 +4744,15 @@
 
     <!-- en: Directing (%d) -->
     <string name="ds_filter_directing">Regie (%d)</string>
+
+    <!-- en: Acting -->
+    <string name="ds_job_acting">Acteren</string>
+
+    <!-- en: Directing -->
+    <string name="ds_job_directing">Regie</string>
+
+    <!-- en: Writing -->
+    <string name="ds_job_writing">Scenario</string>
 
     <!-- en: At home since %s -->
     <string name="dt_home_since">Thuis te zien sinds %s</string>
@@ -4942,13 +5033,6 @@
     <!-- en: Updated to %s -->
     <string name="wn_updated">Bijgewerkt naar %s</string>
 
-    <!-- en one: %d new thing. -->
-    <!-- en other: %d new things, shown one by one. -->
-    <plurals name="wn_things">
-        <item quantity="one">%d nieuw ding.</item>
-        <item quantity="other">%d nieuwe dingen, één voor één getoond.</item>
-    </plurals>
-
     <!-- en: See what’s new -->
     <string name="wn_see">Bekijk wat nieuw is</string>
 
@@ -4961,23 +5045,23 @@
     <!-- en: Back closes -->
     <string name="wn_back_closes">Terug sluit</string>
 
-    <!-- en: Ambient -->
-    <string name="wn_ambient">Ambient</string>
+    <!-- en: A film’s page -->
+    <string name="wn_page">De pagina van een film</string>
 
-    <!-- en: Vesper works with Nuvio, Stremio, Jellyfin, Simkl and MDBList. Connect yours in Settings › Setup. -->
-    <string name="wn_apps">Vesper werkt met Nuvio, Stremio, Jellyfin, Simkl en MDBList. Koppel ze via Instellingen › Aan de slag.</string>
+    <!-- en: It’s full screen now, over the film’s own picture. Down brings up the cast and films like this. -->
+    <string name="wn_page_line">Nu op het volledige scherm, over het beeld van de film zelf. Omlaag toont de hoofdrolspelers en films zoals deze.</string>
 
-    <!-- en: Link each Nuvio profile to a profile in Vesper. Continue watching and the Watchlist can then be the same in both. -->
-    <string name="wn_link">Koppel elk Nuvio-profiel aan een profiel in Vesper. Verder kijken en de Kijklijst kunnen dan in beide dezelfde zijn.</string>
+    <!-- en: From sunset the picture slowly gets warmer and a little darker. The switch is in Settings › Look & feel. -->
+    <string name="wn_evening">Vanaf zonsondergang wordt het beeld langzaam warmer en iets donkerder. De schakelaar staat in Instellingen › Uiterlijk.</string>
 
-    <!-- en: It holds 300 titles now. The newest 40 are on Home. With more than that, “See all” in the row opens them all. -->
-    <string name="wn_saved">Er passen nu 300 titels in. De nieuwste 40 staan op het startscherm. Zijn het er meer, dan opent “Alles bekijken” in de rij ze allemaal.</string>
+    <!-- en: It’s clearer, and over Home it goes on with the film that was up. Left and Right show another, any other button ends it. -->
+    <string name="wn_saver">Hij is helderder en gaat op het startscherm verder met de film die er stond. Links en Rechts tonen een andere, elke andere knop stopt hem.</string>
 
-    <!-- en: A picture went by too soon? Left goes back, Right goes on. The TV’s own screensaver still ends with any button. -->
-    <string name="wn_look">Beeld te snel voorbij? Met Links ga je terug, met Rechts verder. De screensaver van de tv zelf stopt nog steeds bij elke knop.</string>
+    <!-- en: Home -->
+    <string name="wn_home">Startscherm</string>
 
-    <!-- en: Hid a title by mistake? Press Back within about four seconds, before any other button, and it’s there again. -->
-    <string name="wn_undo">Per ongeluk een titel verborgen? Druk binnen zo’n vier seconden op Terug, vóór een andere knop, en hij staat er weer.</string>
+    <!-- en: Sunset -->
+    <string name="wn_sunset">Zonsondergang</string>
 
     <!-- en: OK to open -->
     <string name="aa_ok_open">OK om te openen</string>
@@ -5289,6 +5373,15 @@
     <!-- en: To turn off the TV, switch on Vesper Home button (Android 9+) or Network debugging -->
     <string name="sl_cant">Om de tv uit te zetten: zet Home-knop van Vesper (Android 9+) of netwerkfoutopsporing aan</string>
 
+    <!-- en: TV off in a minute -->
+    <string name="sl_off_soon">Tv uit over een minuut</string>
+
+    <!-- en: %1$d more -->
+    <string name="sl_more">%1$d erbij</string>
+
+    <!-- en: %1$d more minutes -->
+    <string name="sl_more_added">%1$d minuten erbij</string>
+
     <!-- en: Automatic -->
     <string name="wx_automatic">Automatisch</string>
 
@@ -5341,4 +5434,37 @@
     <string name="set_layout_sports_scores_words">sport live stand wedstrijd team sporthub</string>
     <!-- en: Turn off Hide Sports Hub first -->
     <string name="set_needs_sports_shown">Zet eerst Sports Hub verbergen uit</string>
+
+    <!-- en: Another picture -->
+    <string name="op_another">Andere afbeelding</string>
+
+    <!-- en: No other pictures found -->
+    <string name="op_none">Geen andere afbeeldingen gevonden</string>
+
+    <!-- en: Automatic -->
+    <string name="op_automatic">Automatisch</string>
+
+    <!-- en: keep -->
+    <string name="op_keep">bewaren</string>
+
+    <!-- en: Back -->
+    <string name="op_back">Terug</string>
+
+    <!-- en: as it was -->
+    <string name="op_as_it_was">zoals het was</string>
+
+    <!-- en: Rest -->
+    <string name="set_layout_ambient_rest">Rust</string>
+
+    <!-- en: Only a small clock on black. At night: from 23:00 to 6:00. A TV that isn\'t OLED still gives some light -->
+    <string name="set_layout_ambient_rest_help">Alleen een kleine klok op zwart. \'s Nachts: van 23:00 tot 6:00. Een tv zonder OLED geeft nog wat licht</string>
+
+    <!-- en: black dark night clock oled burn-in screensaver -->
+    <string name="set_layout_ambient_rest_words">zwart donker nacht klok oled inbranden screensaver</string>
+
+    <!-- en: After an hour -->
+    <string name="rest_hour">Na een uur</string>
+
+    <!-- en: At night -->
+    <string name="rest_night">\'s Nachts</string>
 </resources>

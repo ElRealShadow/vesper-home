@@ -72,7 +72,7 @@ final class Apps {
 
     static {
         String[] watch = {"com.nuvio.tv.test", "com.nuvio.tv", "com.nuvio.tv.ke", "com.nuvio.enhanced",
-                "com.google.android.youtube.tv", "com.amazon.amazonvideo.livingroom",
+                "com.google.android.youtube.tv", "com.amazon.amazonvideo.livingroom", "com.amazon.firebat", // Prime Video, and on a Fire TV
                 "in.startv.hotstar", "com.crunchyroll.crunchyroid", "com.fancode.tv", "com.stremio.one",
                 "com.google.android.videos", "com.ted.android.tv", "net.gtvbox.videoplayer", "com.netflix.ninja",
                 "com.graymatrix.did", "com.sonyliv", "com.jio.jioplay.tv", "com.disney.disneyplus",
@@ -198,6 +198,41 @@ final class Apps {
         return out;
     }
 
+    private static String label(String pkg, CharSequence own) {
+        if ("com.xgimi.atmosphere".equals(pkg)) return "XGIMI Wall";
+        if ("com.android.tv.settings".equals(pkg)) return Tr.s(R.string.ap_tv_settings);
+        return own == null ? pkg : own.toString();
+    }
+
+    /** The apps you hid that are on the TV, by name and without a picture: the list under a held OK on All apps. */
+    static List<App> hidden(Context c) {
+        PackageManager pm = c.getPackageManager();
+        List<App> out = new ArrayList<>();
+        for (String pkg : hiddenPkgs(U.prefs(c).getAll())) {
+            try {
+                Intent i = pm.getLeanbackLaunchIntentForPackage(pkg);
+                if (i == null) i = pm.getLaunchIntentForPackage(pkg);
+                if (i == null || i.getComponent() == null) continue; // gone, or nothing to open
+                App a = new App();
+                a.pkg = pkg;
+                a.component = i.getComponent();
+                a.cls = a.component.getClassName();
+                a.label = label(pkg, pm.getActivityInfo(a.component, 0).loadLabel(pm));
+                out.add(a);
+            } catch (Throwable ignored) {} // it's being updated, say
+        }
+        Collections.sort(out, (a, b) -> a.label.compareToIgnoreCase(b.label));
+        return out;
+    }
+
+    static List<String> hiddenPkgs(Map<String, ?> prefs) {
+        List<String> out = new ArrayList<>();
+        for (Map.Entry<String, ?> e : prefs.entrySet()) {
+            if (e.getKey().startsWith("hide_") && Boolean.TRUE.equals(e.getValue()) && !HIDDEN.contains(e.getKey().substring(5))) out.add(e.getKey().substring(5));
+        }
+        return out;
+    }
+
     private static void add(Context c, PackageManager pm, SharedPreferences prefs, Map<String, App> map, ResolveInfo ri) {
         if (ri.activityInfo == null) return;
         String pkg = ri.activityInfo.packageName;
@@ -208,10 +243,7 @@ final class Apps {
         a.cls = ri.activityInfo.name;
         ApplicationInfo ai = ri.activityInfo.applicationInfo;
         a.stamp = ai == null ? "" : ai.sourceDir + (ai.enabled ? "" : ":off");
-        CharSequence l = ri.loadLabel(pm);
-        a.label = l == null ? pkg : l.toString();
-        if ("com.xgimi.atmosphere".equals(pkg)) a.label = "XGIMI Wall";
-        if ("com.android.tv.settings".equals(pkg)) a.label = Tr.s(R.string.ap_tv_settings);
+        a.label = label(pkg, ri.loadLabel(pm));
         Bitmap custom = loadCustomIconBitmap(c, pkg);
         Drawable packed = custom == null ? IconPacks.icon(c, a.component) : null;
         if (custom != null) {
@@ -229,6 +261,7 @@ final class Apps {
                 try { a.banner = pm.getApplicationBanner(pkg); } catch (Throwable ignored) {}
             }
             if (plainBanner(a.banner)) a.banner = null; // its name and icon instead of a blank tile
+            if (a.banner != null && square(a.banner.getIntrinsicWidth(), a.banner.getIntrinsicHeight())) a.banner = null; // or one with its edges cut off
             try { a.icon = ri.loadIcon(pm); } catch (Throwable ignored) {}
         }
         a.category = prefs.getString("cat_" + pkg, null);
@@ -250,6 +283,16 @@ final class Apps {
         return sb.toString();
     }
 
+    /**
+     * An app you'd open a film with that isn't a player Vesper knows: for "Open with". Not one of Amazon's own that came with a
+     * Fire TV and only looks like it by its name, as Amazon Live Shopping does (seen on one, 1 January 2027).
+     */
+    static boolean forFilms(Context c, App a) {
+        if (!WATCH.equals(a.category)) return false;
+        if (!a.pkg.startsWith("com.amazon.") || KNOWN.containsKey(a.pkg) || U.prefs(c).contains("cat_" + a.pkg)) return true;
+        try { return !U.cameWithTv(c.getPackageManager().getApplicationInfo(a.pkg, 0)); } catch (Throwable gone) { return false; }
+    }
+
     static String guess(ApplicationInfo ai, String pkg) {
         if (pkg != null && pkg.startsWith("com.nuvio.")) return WATCH;
         String k = KNOWN.get(pkg);
@@ -265,9 +308,13 @@ final class Apps {
                 default: break;
             }
         }
-        String p = pkg.toLowerCase(Locale.ROOT);
+        return byName(pkg.toLowerCase(Locale.ROOT), U.cameWithTv(ai));
+    }
+
+    static String byName(String p, boolean cameWithTv) {
         if (p.matches(".*(music|radio|audio|podcast|\\.fm|saavn|gaana|spotify).*")) return LISTEN;
         if (p.matches(".*(game|games|xcloud|steam|emulat|arcade).*")) return PLAY;
+        if (p.startsWith("com.amazon.") && cameWithTv) return TOOLS; // parts of a Fire TV: "tv" is in most of their names (1.10.2)
         if (p.matches(".*(video|movie|stream|player|tv|ott|anime|cinema|film|iptv|live).*")) return WATCH;
         if (p.matches(".*(file|install|download|manager|setting|clean|vpn|browser|remote).*")) return TOOLS;
         return OTHER;
@@ -317,11 +364,18 @@ final class Apps {
         List<String> seed = null;
         if (order == null && pins.isEmpty()) {
             seed = new ArrayList<>();
-            for (App a : favourites(c, all, DOCK_SEED)) seed.add(a.pkg);
+            List<App> yours = new ArrayList<>();
+            for (App a : all) if (!unusedPart(p, a)) yours.add(a);
+            for (App a : favourites(c, yours, DOCK_SEED)) seed.add(a.pkg);
         }
         List<App> out = new ArrayList<>();
         for (String pkg : dockPkgs(order, pins, byPkg.keySet(), seed)) out.add(byPkg.get(pkg));
         return out;
+    }
+
+    /** A part of a Fire TV itself (see {@link #byName}) you never opened from Vesper: it comes by itself, so it isn't one of your apps. */
+    static boolean unusedPart(SharedPreferences p, App a) {
+        return a.pkg.startsWith("com.amazon.") && TOOLS.equals(a.category) && p.getInt("count_" + a.pkg, 0) == 0;
     }
 
     /** Package names of the dock as it is now. */
@@ -331,7 +385,25 @@ final class Apps {
         return out;
     }
 
-    /** Saves the dock exactly as given (order and membership); pin_ flags follow it for older versions. */
+    /**
+     * The dock to save: {@code now} as given, and an app of the {@code order} before that isn't on the TV at the moment (its USB
+     * drive is out, or it's being installed again) at its place, after the one it came after, as long as there's room: with a
+     * full dock the one you picked last would be the one that doesn't show once the drive is back (1.10.2, Codex). Plain Java.
+     */
+    static List<String> withAway(List<String> now, String order, java.util.function.Predicate<String> installed) {
+        List<String> out = new ArrayList<>(now);
+        if (order == null) return out;
+        int at = 0;
+        for (String raw : order.split(",")) {
+            String p = raw.trim();
+            int there = out.indexOf(p);
+            if (there >= 0) at = there + 1;
+            else if (!p.isEmpty() && out.size() < DOCK_MAX && !installed.test(p)) out.add(at++, p);
+        }
+        return out;
+    }
+
+    /** Saves the dock as given (order and membership), see {@link #withAway}; pin_ flags follow it for older versions. */
     static void saveDock(Context c, List<String> pkgs) {
         SharedPreferences p = U.prefs(c);
         SharedPreferences.Editor e = p.edit();
@@ -344,6 +416,7 @@ final class Apps {
             e.putBoolean("pin_" + pkg, true);
         }
         StringBuilder sb = new StringBuilder();
+        clean = withAway(clean, p.getString(U.P_DOCK_ORDER, null), pkg -> U.isInstalled(c.getPackageManager(), pkg));
         for (String pkg : clean) { if (sb.length() > 0) sb.append(','); sb.append(pkg); }
         e.putString(U.P_DOCK_ORDER, sb.toString()).apply();
     }
@@ -425,6 +498,7 @@ final class Apps {
         if (HIDDEN.contains(pkg)) return;
         PackageManager pm = c.getPackageManager();
         if (pm.getLeanbackLaunchIntentForPackage(pkg) == null && pm.getLaunchIntentForPackage(pkg) == null) return; // not an app you open
+        if (!pkg.equals(c.getPackageName()) && !HomeButtonService.homeUp) LastLists.front(LastLists.prefs(c), pkg);
         U.prefs(c).edit().putLong("last_" + pkg, System.currentTimeMillis()).apply();
     }
 
@@ -464,22 +538,29 @@ final class Apps {
 
     /**
      * Every app Vesper opens starts here. A Nuvio app someone else opened last starts fresh, so it asks who's watching
-     * (1.10); not where Vesper only brings you back into your app ({@link HomeButtonService}): that would close your film.
+     * (1.10), and so does one that still has another title open (after 1.10.1, {@link LastLists#otherPage}); not where Vesper only brings you back into your app ({@link HomeButtonService}): that would close your film.
      */
     private static void go(Context c, Intent i, Bundle grow) {
-        String nuvio = LastLists.nuvioIn(i);
-        if (nuvio != null && LastLists.fresh(c, nuvio)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        String nuvio = LastLists.nuvioIn(i), page = nuvio == null ? null : LastLists.page(i);
+        boolean fresh = nuvio != null && (LastLists.fresh(c, nuvio) || LastLists.otherPage(LastLists.prefs(c), nuvio, page));
+        if (fresh) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         if (grow != null) c.startActivity(i, grow);
         else c.startActivity(i);
         if (nuvio != null) LastLists.openedBy(c, nuvio);
+        LastLists.went(LastLists.prefs(c), LastLists.appIn(i), page, fresh);
         NuvioConnect.opening(c, LastLists.appIn(i));
     }
 
-    /** What makes a screen grow out of its tile (1.9.1), or null: no tile, Reduced motion, or the TV can't. */
+    /**
+     * What makes a screen come up softly when you press its tile, or null: no tile, Reduced motion, or the TV can't. It fades
+     * in over the whole screen: when it grew out of the tile (1.9.1), an app's black first screen was a black square over its
+     * icon for a moment (1.10.2).
+     */
     static Bundle grow(View tile, boolean reduced) {
         if (tile == null || reduced || tile.getWidth() <= 0 || tile.getHeight() <= 0) return null;
         try {
-            return ActivityOptions.makeClipRevealAnimation(tile, 0, 0, tile.getWidth(), tile.getHeight()).toBundle();
+            View all = tile.getRootView();
+            return ActivityOptions.makeScaleUpAnimation(all, 0, 0, all.getWidth(), all.getHeight()).toBundle();
         } catch (Throwable t) {
             return null;
         }
@@ -807,6 +888,9 @@ final class Apps {
     static boolean plainBanner(Drawable d) {
         return d instanceof ColorDrawable || d instanceof GradientDrawable;
     }
+
+    /** A "banner" that's as good as square, like Amazon miniTV's: over a whole tile its name would be cut off (1 January 2027). */
+    static boolean square(int w, int h) { return w > 0 && h > 0 && w <= h * 1.45f; }
 
     static int dominant(Drawable d) {
         if (d == null) return 0xFF2A2F3A;

@@ -72,6 +72,8 @@ final class Playlist {
 
     static final long REFRESH_MS = 24 * 3600_000L;
     private static final long RETRY_MS = 30 * 60_000L;
+    /** With no list saved there's nothing to look at meanwhile: then it's a minute. */
+    private static final long EMPTY_RETRY_MS = 60_000L;
     /** A guide that broke off, or a download the app didn't survive, is tried again after this long. */
     private static final long CUT_RETRY_MS = 3 * 3600_000L;
     /** Guide window kept on disk: what's on now through the next 30 hours (refreshed daily). */
@@ -84,7 +86,7 @@ final class Playlist {
      * Guide downloads can take a minute on a big list, so they get their own thread instead of the shared pool: one for
      * all playlists, one download after the other, as a small TV hasn't the memory for two big ones.
      */
-    static final java.util.concurrent.ExecutorService BG = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+    static final java.util.concurrent.ExecutorService BG = Lanes.of(1, r -> {
         Thread t = new Thread(r, "vesper-playlist");
         t.setDaemon(true);
         return t;
@@ -104,6 +106,8 @@ final class Playlist {
     /** When this process started using the playlist: a guide attempt marked before this one didn't finish. */
     private static final long STARTED = System.currentTimeMillis();
     private volatile long chFailAt, guideFailAt;
+    /** The list's last failure was one that passes ({@link Failure#soon}). */
+    private volatile boolean chSoon;
     /** The channels last read, kept while all playlists' together aren't more than one may have ({@link #keep}). */
     private volatile PlaylistParser.Result memo;
     private volatile String memoTag;
@@ -159,7 +163,14 @@ final class Playlist {
     static final class Failure extends Exception {
         /** Temporary (offline, timeout, server error): worth keeping the link and trying again later. */
         final boolean temporary;
-        Failure(String msg, boolean temporary) { super(msg); this.temporary = temporary; }
+        /** Worth trying again in a minute: what doesn't get better by itself (an ended subscription, a wrong link) isn't. */
+        final boolean soon;
+        Failure(String msg, boolean temporary) { this(msg, temporary, temporary); }
+        Failure(String msg, boolean temporary, boolean soon) {
+            super(msg);
+            this.temporary = temporary;
+            this.soon = soon;
+        }
     }
 
     boolean configured(Context c) { return !url(c).isEmpty(); }
@@ -335,6 +346,22 @@ final class Playlist {
         }
     }
 
+    /** The internet is back: what couldn't be had without it is tried now, not half an hour later. */
+    static void again() {
+        for (Playlist p : ALL) {
+            p.chFailAt = 0;
+            p.guideFailAt = 0;
+        }
+    }
+
+    /** From when a download that just failed counts: without a network it says nothing about the playlist, so it needn't rest. */
+    private static long failedNow(Context c) {
+        try {
+            if (((android.net.ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE)).getActiveNetwork() == null) return 0;
+        } catch (Throwable ignored) {}
+        return System.currentTimeMillis();
+    }
+
     /**
      * "Reload now" in Settings: fetches the channels and the guide again, ignoring the daily schedule, and says
      * "412 channels · 380 with guide" (playlist thread). Throws when the list can't be downloaded (the saved
@@ -350,7 +377,8 @@ final class Playlist {
                 r = download(c, url, listGen, mine);
             } catch (Failure f) {
                 if (mine == listGen.get()) { // not one stopped by a new link or Remove
-                    chFailAt = System.currentTimeMillis();
+                    chFailAt = failedNow(c);
+                    chSoon = f.soon;
                     note(c, url, k(P_ERR), f.getMessage());
                 }
                 throw f;
@@ -395,17 +423,21 @@ final class Playlist {
             synchronized (FETCH_LOCK) {
                 long now = System.currentTimeMillis();
                 int mine = listGen.get();
-                if (stale(c, url) && url.equals(url(c)) && now - chFailAt > RETRY_MS) {
+                if (listDue(c) && url.equals(url(c))) {
                     try {
                         PlaylistParser.Result r = download(c, url, listGen, mine);
                         if (writeChannels(c, url, r)) { chFailAt = 0; return r; }
                         if (!url.equals(url(c))) throw new Failure(Tr.s(R.string.pl_changed), false);
                         chFailAt = now; // a full disk: don't download again right away, but show what came in
+                        chSoon = false;
+                        unsaved = new java.lang.ref.SoftReference<>(r);
+                        unsavedFor = url;
                         return r;
                     } catch (Failure e) {
                         // a download stopped by a new link or Remove says nothing about the new one
                         if (mine == listGen.get()) {
-                            chFailAt = now;
+                            chFailAt = failedNow(c);
+                            chSoon = e.soon;
                             note(c, url, k(P_ERR), e.getMessage());
                         }
                         failed = e;
@@ -415,8 +447,15 @@ final class Playlist {
         }
         PlaylistParser.Result m = cached(c, url);
         if (m != null) return m;
-        throw failed != null ? failed : new Failure(Tr.s(R.string.pl_not_loaded_yet), true);
+        PlaylistParser.Result r = url.equals(unsavedFor) ? unsaved.get() : null;
+        if (r != null) return r;
+        String why = chFailAt == 0 || chSoon ? "" : lastError(c); // it rests: what it said
+        throw failed != null ? failed : new Failure(why.isEmpty() ? Tr.s(R.string.pl_not_loaded_yet) : why, true, chSoon || chFailAt == 0);
     }
+
+    /** What came in and couldn't be saved, on a TV that's full: still there when you open the guide again, unless the memory is needed. */
+    private java.lang.ref.SoftReference<PlaylistParser.Result> unsaved;
+    private volatile String unsavedFor;
 
     /** The saved copy of the current list without downloading anything, or null when there is none yet. */
     PlaylistParser.Result cached(Context c) {
@@ -433,18 +472,27 @@ final class Playlist {
         String url = url(c);
         if (url.isEmpty()) return false;
         if (listDue(c)) return true;
-        if (guideRests(c) || guideFresh(c)) return false;
+        if (!hasCopy(c, url) || guideRests(c) || guideFresh(c)) return false; // without a list there's nothing to have a guide for
         return !guideUrl(c).isEmpty() || !tag(PlaylistParser.fingerprint(url), updatedAt(c)).equals(noGuide);
     }
 
     /** The same for the list only: when it's just the guide's turn, the saved list needn't be read for it twice. */
     boolean listDue(Context c) {
         String url = url(c);
-        return !url.isEmpty() && stale(c, url) && System.currentTimeMillis() - chFailAt > RETRY_MS;
+        return !url.isEmpty() && stale(c, url) && !rests(chFailAt, System.currentTimeMillis(), hasCopy(c, url) || !chSoon ? RETRY_MS : EMPTY_RETRY_MS);
+    }
+
+    /** Whether something of {@code at} is younger than {@code ms}. One from the future isn't: the clock was wrong then, or is now. Plain Java. */
+    static boolean rests(long at, long now, long ms) { return at > 0 && now >= at && now - at < ms; }
+
+    /** One of them couldn't be had, and is left alone for a while ({@link #again}). */
+    static boolean resting() {
+        for (Playlist p : ALL) if (p.chFailAt > 0 || p.guideFailAt > 0) return true;
+        return false;
     }
 
     private boolean stale(Context c, String url) {
-        return !hasCopy(c, url) || System.currentTimeMillis() - U.prefs(c).getLong(k(P_AT), 0) > REFRESH_MS;
+        return !hasCopy(c, url) || !rests(U.prefs(c).getLong(k(P_AT), 0), System.currentTimeMillis(), REFRESH_MS + 1);
     }
 
     private boolean hasCopy(Context c, String url) {
@@ -514,7 +562,7 @@ final class Playlist {
                 try {
                     PlaylistParser.Result r = p.channels(app, true);
                     String g = p.guideLink(app, r);
-                    if (guide || g == null || p.skipGuide(app, p.guideFp(app, g))) continue;
+                    if (guide || g == null || p.skipGuide(app, p.guideFp(app, g, r))) continue;
                     guide = true;
                     p.ensureGuide(app, r, g, false, false);
                 } catch (Failure ignored) {
@@ -548,7 +596,7 @@ final class Playlist {
             SharedPreferences.Editor ed = U.prefs(c).edit().putString(k(P_FP), fp).putLong(k(P_AT), at).putInt(k(P_COUNT), r.channels.size()).remove(k(P_ERR));
             String g = guideLink(c, r);
             if (g == null) ed.remove(k(P_GUIDE_N)).remove(k(P_GUIDE_ERR)); // the provider dropped its guide
-            else if (!guideFp(c, g).equals(U.prefs(c).getString(k(P_GUIDE_FP), ""))) ed.putLong(k(P_GUIDE_AT), 0); // or names another one
+            else if (!guideFp(c, g, r).equals(U.prefs(c).getString(k(P_GUIDE_FP), ""))) ed.putLong(k(P_GUIDE_AT), 0); // or names another one
             ed.commit();
             keep(r, tag(fp, at));
             return true;
@@ -592,11 +640,11 @@ final class Playlist {
         if ("aborted".equals(m)) return new Failure(Tr.s(R.string.pl_changed), false);
         if (e instanceof MalformedURLException) return new Failure(Tr.s(R.string.pl_bad_address), false);
         if (e instanceof UnknownHostException) {
-            return online(c) ? new Failure(Tr.s(R.string.pl_no_server), false)
+            return online(c) ? new Failure(Tr.s(R.string.pl_no_server), false, true) // or the internet behind the Wi-Fi isn't there yet
                     : new Failure(Tr.s(R.string.pl_offline), true);
         }
         if (e instanceof javax.net.ssl.SSLException && !dropped(e)) {
-            return new Failure(Tr.s(R.string.pl_secure_failed), false);
+            return new Failure(Tr.s(R.string.pl_secure_failed), false, true); // or the TV's clock isn't right yet
         }
         return new Failure(Tr.s(R.string.pl_unreachable), true);
     }
@@ -713,7 +761,7 @@ final class Playlist {
         String gUrl = guideLink(c, r);
         if (gUrl == null) return Collections.emptyMap();
         if (allowFetch) ensureGuide(c, r, gUrl, wait, false);
-        String fp = guideFp(c, gUrl);
+        String fp = guideFp(c, gUrl, r);
         File f = guideFile(c);
         if (!fp.equals(U.prefs(c).getString(k(P_GUIDE_FP), "")) || !f.exists()) return Collections.emptyMap();
         try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8), 65536)) {
@@ -729,8 +777,10 @@ final class Playlist {
         return r != null && !u.isEmpty() && PlaylistParser.fingerprint(u).equals(r.srcFp);
     }
 
-    /** Which guide of which list a saved one is. */
-    private String guideFp(Context c, String gUrl) { return PlaylistParser.fingerprint(gUrl + "\n" + url(c)); }
+    /** Which guide of which list a saved one is; one from before a channel's shift counted (1.10.1) isn't it. */
+    private String guideFp(Context c, String gUrl, PlaylistParser.Result r) {
+        return PlaylistParser.fingerprint(gUrl + "\n" + url(c) + PlaylistParser.shifts(r));
+    }
 
     /** The guide link set in phone setup, else the one named inside the playlist, else null. */
     private String guideLink(Context c, PlaylistParser.Result r) {
@@ -746,13 +796,13 @@ final class Playlist {
     private String ensureGuide(Context c, PlaylistParser.Result r, String gUrl, boolean wait, boolean force) {
         int gen = guideGen.get();
         if (!current(c, r)) return null;
-        String fp = guideFp(c, gUrl);
+        String fp = guideFp(c, gUrl, r);
         if (!force && skipGuide(c, fp)) return null;
         if (!(wait ? lock() : GUIDE_LOCK.tryLock())) return null;
         try {
             if (gen != guideGen.get() || !current(c, r)) return null;
             if (!force && skipGuide(c, fp)) return null;
-            U.prefs(c).edit().putLong(k(P_GUIDE_TRY), System.currentTimeMillis()).commit();
+            U.prefs(c).edit().putLong(k(P_GUIDE_TRY), trying(U.prefs(c).getLong(k(P_GUIDE_TRY), 0), System.currentTimeMillis())).commit();
             String why;
             try {
                 why = downloadGuide(c, gUrl, fp, r, gen);
@@ -768,7 +818,7 @@ final class Playlist {
                 why = Tr.s(R.string.pl_guide_unreadable); // nothing logged: the message could name the link
             }
             if (gen == guideGen.get()) { // not one stopped by a new link or Remove
-                guideFailAt = System.currentTimeMillis();
+                guideFailAt = failedNow(c);
                 if (current(c, r)) note(c, url(c), k(P_GUIDE_ERR), why);
             }
             return why;
@@ -785,14 +835,20 @@ final class Playlist {
     /** Its guide isn't tried now: it just failed. */
     private boolean guideRests(Context c) {
         long now = System.currentTimeMillis();
-        if (now - guideFailAt < RETRY_MS) return true;
-        // the app didn't survive the last attempt (out of memory, say): don't crash-loop on it
+        if (rests(guideFailAt, now, RETRY_MS)) return true;
+        // the app didn't survive the last two attempts (out of memory, say): don't crash-loop on it
         long tried = U.prefs(c).getLong(k(P_GUIDE_TRY), 0);
-        return tried > 0 && tried < STARTED && now - tried < CUT_RETRY_MS;
+        return tried < STARTED && rests(tried, now, CUT_RETRY_MS);
     }
 
+    /**
+     * What's noted while a guide downloads, {@code before}: what an attempt that never ended left. Once is no crash: the TV was
+     * unplugged, or Android closed Vesper behind a film. Below 0 it says so, and only the next one that doesn't end makes it rest.
+     */
+    static long trying(long before, long now) { return before == 0 ? -now : now; }
+
     private boolean guideFresh(Context c) {
-        return guideFile(c).exists() && System.currentTimeMillis() - guideAt(c) < REFRESH_MS;
+        return guideFile(c).exists() && rests(guideAt(c), System.currentTimeMillis(), REFRESH_MS);
     }
 
     private static boolean lock() {
@@ -835,7 +891,7 @@ final class Playlist {
                 PlaylistParser.writeGuide(g, w);
             }
             synchronized (CH_LOCK) {
-                if (gen != guideGen.get() || !current(c, r) || !fp.equals(guideFp(c, gUrl))) return null;
+                if (gen != guideGen.get() || !current(c, r) || !fp.equals(guideFp(c, gUrl, r))) return null;
                 if (!tmp.renameTo(guideFile(c))) throw new IOException("rename");
                 // a guide that broke off is kept and tried again in a few hours, once; one over the size cap
                 // or that broke off twice in a row waits the usual day (or Reload now)

@@ -85,15 +85,9 @@ final class Room {
 
     /** The files to look at: {@code now} (today's) and the {@link #OTHERS} after it, in the order Ambient takes them. */
     static List<String> files(List<FilmPictures.Backdrop> all, String now) {
-        List<FilmPictures.Backdrop> left = new ArrayList<>(all);
         List<String> out = new ArrayList<>();
         out.add(now);
-        while (out.size() <= OTHERS) {
-            String next = FilmPictures.choose(left, Streaming.Art.backdrop(now));
-            if (next == null) break;
-            out.add(next);
-            left.removeIf(b -> b != null && next.equals(b.file));
-        }
+        for (String next : FilmPictures.fitting(all)) if (out.size() <= OTHERS && !next.equals(now)) out.add(next);
         return out;
     }
 }

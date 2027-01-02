@@ -16,7 +16,6 @@ import android.view.View;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -111,7 +110,7 @@ final class AvatarArt {
     static final int PHOTO_PX = 512;
 
     /** Decodes an uploaded PNG/JPG/WebP, center-crops square, scales to PHOTO_PX, and stores locally. */
-    static boolean savePhoto(Context c, String profileId, byte[] raw) {
+    static synchronized boolean savePhoto(Context c, String profileId, byte[] raw) {
         if (c == null || !Profiles.Model.isValidId(profileId) || raw == null || raw.length < 32) {
             return false;
         }
@@ -133,9 +132,9 @@ final class AvatarArt {
             if (out != cropped) cropped.recycle();
             File f = photoFile(c, profileId);
             if (f == null) return false;
-            try (FileOutputStream fos = new FileOutputStream(f)) {
-                out.compress(Bitmap.CompressFormat.PNG, 95, fos);
-            }
+            java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
+            if (!out.compress(Bitmap.CompressFormat.PNG, 95, png)) return false;
+            Whole.write(f, png.toByteArray());
             out.setHasMipMap(true);
             synchronized (photoMem) { photoMem.put(profileId, out); }
             return true;

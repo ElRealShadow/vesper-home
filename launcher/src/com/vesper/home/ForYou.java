@@ -169,6 +169,12 @@ final class ForYou {
         static List<Cand> select(List<Seed> seeds, List<Cand> candidates,
                                  Set<String> excludeKeys, Set<String> excludeTitles,
                                  long dayIndex, String todayIso, int currentYear) {
+            return select(seeds, candidates, excludeKeys, excludeTitles, dayIndex, todayIso, currentYear, MAX_ITEMS);
+        }
+
+        static List<Cand> select(List<Seed> seeds, List<Cand> candidates,
+                                 Set<String> excludeKeys, Set<String> excludeTitles,
+                                 long dayIndex, String todayIso, int currentYear, int most) {
             List<Cand> out = new ArrayList<>();
             if (seeds == null || seeds.isEmpty() || candidates == null || candidates.isEmpty()) return out;
 
@@ -239,16 +245,116 @@ final class ForYou {
                 }
             }
             for (Cand c : primary) {
-                if (out.size() >= MAX_ITEMS) break;
+                if (out.size() >= most) break;
                 out.add(c);
             }
             for (Cand c : overflow) {
-                if (out.size() >= MAX_ITEMS) break;
+                if (out.size() >= most) break;
                 out.add(c);
             }
             return out;
         }
     }
+
+    /**
+     * Suggestions you keep passing by (1.10.1): on screen while you were in the row on five days, two weeks or more apart, and never
+     * opened. They stay away for three months. Per title the first day, the last one and how many. Plain Java, for the host checks.
+     */
+    static final class Passed {
+        static final int DAYS = 5, OVER = 14, REST = 90, MOST = 300;
+
+        private Passed() {}
+
+        static Map<String, long[]> read(String raw) {
+            Map<String, long[]> out = new LinkedHashMap<>();
+            for (String line : raw.split("\n")) {
+                int eq = line.indexOf('=');
+                String[] n = line.substring(eq + 1).split(",");
+                if (eq > 0 && n.length == 3) try {
+                    out.put(line.substring(0, eq), new long[] {Long.parseLong(n[0]), Long.parseLong(n[1]), Long.parseLong(n[2])});
+                } catch (NumberFormatException ignored) {}
+            }
+            return out;
+        }
+
+        /** The newest first, and none that's long gone. */
+        static String text(Map<String, long[]> all, long today) {
+            List<Map.Entry<String, long[]>> l = new ArrayList<>(all.entrySet());
+            Collections.sort(l, (a, b) -> Long.compare(b.getValue()[1], a.getValue()[1]));
+            StringBuilder b = new StringBuilder();
+            int n = 0;
+            for (Map.Entry<String, long[]> e : l) {
+                long[] v = e.getValue();
+                if (today - v[1] > 2 * REST || n++ == MOST) break;
+                b.append(b.length() == 0 ? "" : "\n").append(e.getKey()).append('=').append(v[0]).append(',').append(v[1]).append(',').append(v[2]);
+            }
+            return b.toString();
+        }
+
+        private static boolean enough(long[] v) { return v[2] >= DAYS && v[1] - v[0] >= OVER; }
+
+        static boolean rests(long[] v, long today) { return enough(v) && today >= v[1] && today - v[1] < REST; }
+
+        /** On screen today. True when that's new; after its rest, or with a clock that was ahead, it starts over. */
+        static boolean saw(Map<String, long[]> all, String key, long today) {
+            long[] v = all.get(key);
+            if (v != null && v[1] == today) return false;
+            if (v == null || v[1] > today || enough(v) && !rests(v, today)) all.put(key, new long[] {today, today, 1});
+            else all.put(key, new long[] {v[0], today, v[2] + 1});
+            return true;
+        }
+    }
+
+    /** These were on screen with you in the row. True when one of them rests from now on. On the main thread. */
+    static boolean saw(Context c, List<String> keys) {
+        final long today = currentDayIndex();
+        final SharedPreferences p = U.prefs(c);
+        Map<String, long[]> all = Passed.read(p.getString(U.P_FY_SHOWN, ""));
+        boolean changed = false, rests = false;
+        for (String k : keys) if (!k.isEmpty() && Passed.saw(all, k, today)) {
+            changed = true;
+            rests |= Passed.rests(all.get(k), today);
+        }
+        if (changed) p.edit().putString(U.P_FY_SHOWN, Passed.text(all, today)).apply();
+        return rests;
+    }
+
+    /** You opened it: it wasn't passed by. */
+    static void opened(Context c, Nuvio.Item it) {
+        final SharedPreferences p = U.prefs(c);
+        final String raw = p.getString(U.P_FY_SHOWN, ""), k = itemKey(it);
+        if (k.isEmpty() || !raw.contains(k + "=")) return;
+        Map<String, long[]> all = Passed.read(raw);
+        if (all.remove(k) != null) p.edit().putString(U.P_FY_SHOWN, Passed.text(all, currentDayIndex())).apply();
+    }
+
+    /**
+     * The first {@code most} of these that aren't among {@code seen} ({@link NuvioConnect#seen}). A suggestion has TMDB's number, an
+     * account mostly IMDb's: that one is looked up for as many as are needed. Those without an answer ({@code unsure}) only fill
+     * what's left. Off the main thread.
+     */
+    static List<Nuvio.Item> unseen(Context c, List<Nuvio.Item> from, Set<String> seen, int most, List<Nuvio.Item> unsure, Streaming.Look look) {
+        if (seen.isEmpty()) return from;
+        List<Nuvio.Item> out = new ArrayList<>(), some = new ArrayList<>();
+        for (int i = 0; i < from.size() && out.size() < most; ) {
+            some.clear();
+            for (; i < from.size() && some.size() < most - out.size(); i++) {
+                Nuvio.Item it = from.get(i);
+                if (!seen.contains(kind(it) + "tmdb:" + it.tmdbId)) some.add(it);
+            }
+            String[] imdb = Streaming.imdbNumbers(c, some, look);
+            int silent = 0;
+            for (int n = 0; n < imdb.length; n++) {
+                if (imdb[n] == null) { unsure.add(some.get(n)); silent++; }
+                else if (!seen.contains(kind(some.get(n)) + imdb[n])) out.add(some.get(n));
+            }
+            if (silent > 0 && silent == imdb.length) break; // TMDB doesn't answer: don't ask for the rest as well
+        }
+        for (int i = 0; i < unsure.size() && out.size() < most; i++) out.add(unsure.get(i));
+        return out;
+    }
+
+    private static String kind(Nuvio.Item it) { return "series".equals(it.type) ? "series|" : "movie|"; }
 
     private ForYou() {}
 
@@ -368,7 +474,7 @@ final class ForYou {
         final boolean fyOn;
         final String lang;
         final String hiddenRaw;
-        final String cachedRaw;
+        final String cachedRaw, passedRaw;
         synchronized (Profiles.class) {
             if (!still(c, expectedProfileRev, expectedProfileId, turn)) {
                 return empty;
@@ -377,6 +483,7 @@ final class ForYou {
             lang = Streaming.contentLanguage(c);
             hiddenRaw = p.getString(U.P_FY_HIDDEN, "");
             cachedRaw = p.getString(U.P_FY_CACHE, "");
+            passedRaw = p.getString(U.P_FY_SHOWN, "");
         }
         if (!fyOn) return empty;
         String k = Streaming.tmdbKey(c);
@@ -388,14 +495,24 @@ final class ForYou {
         Set<String> excludeTitles = new HashSet<>();
 
         if (watchlist != null) {
-            int wlCount = 0;
+            int wlCount = 0, asked = 0;
             for (Nuvio.Item it : watchlist) {
-                String ik = itemKey(it);
+                String ik = itemKey(it), kind = HomeActivity.mediaType(it);
+                long id = it.tmdbId;
+                if (ik.isEmpty() && asked < 6 && wlCount < 6 && seeds.size() < 8 && Addons.imdbOf(it.imdbId) != null) { // saved with only an IMDb number (1.10.2)
+                    String path = Streaming.certainPath(c, k, it);
+                    asked = path == null ? 6 : asked + 1; // no answer: one wait, not six
+                    if (!TextUtils.isEmpty(path)) {
+                        id = Long.parseLong(path.substring(path.indexOf('/') + 1));
+                        kind = path.startsWith("tv/") ? "series" : "movie";
+                        ik = kind + ":" + id;
+                    }
+                }
                 if (!ik.isEmpty()) excludeKeys.add(ik);
                 if (!TextUtils.isEmpty(it.title)) excludeTitles.add(it.title.trim().toLowerCase(Locale.ROOT));
                 if (!TextUtils.isEmpty(it.origTitle)) excludeTitles.add(it.origTitle.trim().toLowerCase(Locale.ROOT));
-                if (wlCount < 6 && it.tmdbId > 0 && seeds.size() < 8 && seedKeys.add(ik)) {
-                    seeds.add(new Seed(HomeActivity.mediaType(it), it.tmdbId, it.title, true, it.kids));
+                if (wlCount < 6 && id > 0 && seeds.size() < 8 && seedKeys.add(ik)) {
+                    seeds.add(new Seed(kind, id, it.title, true, it.kids));
                     wlCount++;
                 }
             }
@@ -424,7 +541,10 @@ final class ForYou {
         }
 
         long dayIndex = currentDayIndex();
-        String sig = Rank.signature(seeds, lang, hiddenRaw, dayIndex);
+        final Set<String> seen = NuvioConnect.seen(c, expectedProfileId);
+        final Set<String> resting = new java.util.TreeSet<>();
+        for (Map.Entry<String, long[]> e : Passed.read(passedRaw).entrySet()) if (Passed.rests(e.getValue(), dayIndex)) resting.add(e.getKey());
+        String sig = Rank.signature(seeds, lang, hiddenRaw + (seen.isEmpty() ? "" : "|" + seen.hashCode()) + (resting.isEmpty() ? "" : "|" + resting), dayIndex);
 
         // Return saved result immediately if signature matches and cache is under 24h old.
         if (!TextUtils.isEmpty(cachedRaw)) {
@@ -444,6 +564,7 @@ final class ForYou {
 
         Map<String, HiddenEntry> hiddenMap = Rank.parseHidden(hiddenRaw);
         excludeKeys.addAll(hiddenMap.keySet());
+        excludeKeys.addAll(resting);
 
         String[] recUrls = new String[seeds.size()];
         for (int i = 0; i < seeds.size(); i++) {
@@ -482,12 +603,13 @@ final class ForYou {
         int currentYear = Integer.parseInt(todayIso.substring(0, 4));
 
         List<Cand> winners = Rank.select(seeds, new ArrayList<>(byKey.values()),
-                excludeKeys, excludeTitles, dayIndex, todayIso, currentYear);
+                excludeKeys, excludeTitles, dayIndex, todayIso, currentYear, seen.isEmpty() ? MAX_ITEMS : 3 * MAX_ITEMS);
 
         Result out = new Result();
         out.sig = sig;
         out.dayIndex = dayIndex;
         if (winners.size() >= MIN_ITEMS) {
+            List<Nuvio.Item> all = new ArrayList<>();
             for (Cand w : winners) {
                 Nuvio.Item it = new Nuvio.Item();
                 it.pkg = U.NUVIO;
@@ -505,8 +627,12 @@ final class ForYou {
                 it.rating = w.rating;
                 it.genre = w.genre;
                 it.channel = w.reason;
-                out.items.add(it);
+                all.add(it);
             }
+            List<Nuvio.Item> unsure = new ArrayList<>();
+            all = unseen(c, all, seen, MAX_ITEMS, unsure, new Streaming.Look(true));
+            if (!unsure.isEmpty()) out.sig += "?"; // made again the next time, or a film you've seen could stay all day
+            if (all.size() >= MIN_ITEMS) out.items.addAll(all);
         }
         // Only into the profile this was built for. A switch (or restore) while queued or while TMDB answered would
         // otherwise put these picks into the next profile's cache; switches and restores hold the Profiles lock.

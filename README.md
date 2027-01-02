@@ -49,9 +49,9 @@ You can try it as a normal app first, before you replace your TV's Home screen. 
 <br>
 
 <p align="center">
-  <img src="screenshots/v13-film-page.jpg" alt="The page of GoodFellas: the film's picture, a few lines about it, Open, Watch Trailer and Saved, the cast and More like this" width="100%">
+  <img src="screenshots/v15-film-page.jpg" alt="The page of a film called The Last Aurora: northern lights over a lake across the whole screen, and on the left its name, a few lines about it, Open in Nuvio, Watch Trailer, Saved and Close" width="100%">
   <br>
-  <sub><b>Press OK for its page.</b> Pick an actor or the director to see what else they made.</sub>
+  <sub><b>Press OK for its page.</b> Press <b>Down</b> for the cast and films like it, and pick an actor or the director to see what else they made. Don't like a film's picture? Hold <b>OK</b> on it on Home and choose another one.</sub>
 </p>
 
 <br>

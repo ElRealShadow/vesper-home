@@ -61,6 +61,8 @@ final class NuvioAccount {
         final String id, name;
         final int place, color;
         final boolean pin;
+        /** The place whose add-ons they use: their own, or the first one's. */
+        int addons;
 
         Person(String id, int place, String name, int color, boolean pin) {
             this.id = id;
@@ -68,6 +70,7 @@ final class NuvioAccount {
             this.name = name;
             this.color = color;
             this.pin = pin;
+            addons = place;
         }
     }
 
@@ -172,7 +175,9 @@ final class NuvioAccount {
         for (int i = 0; i < l.length(); i++) {
             JSONObject o = l.optJSONObject(i);
             if (o == null || text(o, "id").isEmpty() || o.optInt("profile_index") < 1) continue;
-            out.add(new Person(text(o, "id"), o.optInt("profile_index"), Profiles.Model.sanitizeName(text(o, "name")), color(text(o, "avatar_color_hex")), o.optBoolean("pin_enabled")));
+            Person p = new Person(text(o, "id"), o.optInt("profile_index"), Profiles.Model.sanitizeName(text(o, "name")), color(text(o, "avatar_color_hex")), o.optBoolean("pin_enabled"));
+            if (o.optBoolean("uses_primary_addons")) p.addons = 1;
+            out.add(p);
         }
         return out;
     }
@@ -262,6 +267,20 @@ final class NuvioAccount {
         throw new IOException(); // it never ends
     }
 
+    /**
+     * The addresses of the add-ons at {@code place}, in their order there, without the ones switched off. They can hold someone's
+     * own keys: only for {@link NuvioLists}, which keeps them to itself.
+     */
+    static List<String> addons(Context c, int place) throws Exception {
+        List<String> out = new ArrayList<>();
+        JSONArray l = ask(c, "addons?select=url,enabled&order=sort_order&profile_id=eq." + place, null).list();
+        for (int i = 0; i < l.length(); i++) {
+            JSONObject o = l.optJSONObject(i);
+            if (o != null && !text(o, "url").isEmpty() && o.optBoolean("enabled", true)) out.add(text(o, "url"));
+        }
+        return out;
+    }
+
     /** Saves these in someone's library. {@code user}: only in this account, also when someone else signed in just now. {@code who}: the name of who did it. Not for what's there already: that would be written over. */
     static void save(Context c, String user, int place, List<JSONObject> what, String who) throws Exception {
         ask(c, user, "sync_push_library_items", of(place).put("p_items", new JSONArray(what)).put("p_origin_client_id", who));
@@ -283,15 +302,17 @@ final class NuvioAccount {
     /** Asks as whoever is signed in: with a new pass when this one is about to end, or when Nuvio says it has. */
     private static SignIn.Answer ask(Context c, String what, JSONObject with) throws Exception { return ask(c, null, what, with); }
 
-    /** The same, only when that's {@code user}; null: whoever it is. */
+    /** The same, only when that's {@code user}; null: whoever it is. {@code with} null: {@code what} is one of its lists, only read. */
     private static SignIn.Answer ask(Context c, String user, String what, JSONObject with) throws Exception {
         Pass p = pass(c);
+        if (p == null && !read) throw new IOException(); // it can't be opened right now: not signed out
         if (p == null || !p.works() || user != null && !user.equals(p.user)) throw new SignedOut();
         if (SystemClock.elapsedRealtime() < quiet) throw new IOException(); // it asked for some rest: whoever wants something waits
         if (p == unsaved) again(c, p);
         if (System.currentTimeMillis() > p.until - 60_000) p = renewed(c, p);
-        SignIn.Answer a = send("/rest/v1/rpc/" + what, with, p.access);
-        if (a.code == 401) a = send("/rest/v1/rpc/" + what, with, renewed(c, p).access);
+        final String path = (with == null ? "/rest/v1/" : "/rest/v1/rpc/") + what;
+        SignIn.Answer a = send(path, with, p.access);
+        if (a.code == 401) a = send(path, with, renewed(c, p).access);
         if (a.code != 200 && a.code != 204) throw a.bad(); // 204: done, with nothing to say
         return a;
     }
@@ -306,7 +327,7 @@ final class NuvioAccount {
     private static volatile long quiet;
 
     private static SignIn.Answer send(String path, JSONObject what, String access) throws IOException {
-        SignIn.Answer a = SignIn.send(HOST + path, what.toString(), "Content-Type", "application/json", "apikey", APP_KEY, "Authorization", access == null ? null : "Bearer " + access);
+        SignIn.Answer a = SignIn.send(HOST + path, what == null ? null : what.toString(), "Content-Type", "application/json", "apikey", APP_KEY, "Authorization", access == null ? null : "Bearer " + access);
         if (a.rest > 0) quiet = SystemClock.elapsedRealtime() + a.rest;
         return a;
     }
@@ -333,13 +354,20 @@ final class NuvioAccount {
     /** Whether it's known already, so {@link #pass} answers at once. */
     static boolean known() { return read; }
 
+    /** When it couldn't be opened for a moment ({@link SignIn#lost}): tried again after ten seconds. */
+    private static long shut;
+
     private static synchronized void first(Context c) {
-        if (read) return;
+        if (read || shut > 0 && SystemClock.elapsedRealtime() - shut < 10_000) return;
         try {
             JSONObject o = SignIn.read(c, FILE);
             pass = new Pass(o.optString("a"), o.optString("r"), o.optLong("t"), o.optString("u"), o.optString("e"));
         } catch (Exception e) {
             pass = null; // none, or nothing this TV can read
+            if (!SignIn.lost(FILE, e)) {
+                shut = Math.max(1, SystemClock.elapsedRealtime());
+                return;
+            }
         }
         read = true;
     }

@@ -15,7 +15,7 @@ exec(checks, space)
 PROBE, at2, main = space["PROBE"].partition("    // ================================================================ the checks\n")
 start = main.index("    public static void main(")
 main = main[start:]
-if not at or not at2 or main.count("titles(); rule(); history(); asking(); passes(); turns(); people(); opening();") != 1:
+if not at or not at2 or main.count("titles(); rule(); history(); seasons(); seen(); asking(); passes(); turns(); people(); opening(); yourLists();") != 1:
     raise SystemExit("FAILED: nuvio_connect_probe isn't as it was")
 
 SIMKL = r"""    // ---------------------------------------------------------------- the pretend Simkl, as its pages describe it
@@ -169,9 +169,11 @@ SIMKL = r"""    // -------------------------------------------------------------
         tv(""); lasts = 30; stop("tt1", 0, 0, 40, 5 * MIN); on(""); asked.clear(); lasts = 604800; later(); eq("[/oauth2/token refresh_token, /sync/activities]", "" + asked, "about to end: renewed first");
         sPass = "another"; meantime.put("/oauth2/token", () -> sDown = 503); eq(NuvioConnect.NO_ANSWER, later(), "down just when it's renewed"); sDown = 0; eq(NuvioConnect.ON, S.status(c, "p1"), "down isn't the end"); eq(NuvioConnect.SAME, look(), "and goes on");
         full = true; sPass = "yet another"; eq(NuvioConnect.SAME, later(), "a full TV: it works"); full = false; again2(); eq(NuvioConnect.SAME, later(), "and after a restart it's renewed again, with what was kept");
+        full = true; sPass = "one more"; eq(NuvioConnect.SAME, later(), "full again"); full = false; asked.clear(); eq(NuvioConnect.SAME, later(), "there's room"); eq("[/sync/activities]", "" + asked, "nothing to renew"); again2(); asked.clear(); eq(NuvioConnect.SAME, later(), "started again"); eq("[/sync/activities]", "" + asked, "the one it had is written down by then");
+        again2(); keyless = true; eq(NuvioConnect.NO_ANSWER, later(), "Android's keys aren't there yet, just after a start"); eq(NuvioConnect.ON, S.status(c, "p1"), "that's no sign-out"); eq("Film One", row(), "and the list stays"); keyless = false; eq(NuvioConnect.SAME, later(), "there they are");
         // Simkl ended it
         sPass = sAgain = "gone"; eq(NuvioConnect.NO_ANSWER, later(), "ended"); eq(NuvioConnect.SIGN_IN, S.status(c, "p1"), "sign in again"); eq("Film One", row(), "the last list stays"); asked.clear(); later(); eq("[]", "" + asked, "nothing to ask with"); again2(); eq(NuvioConnect.SIGN_IN, S.status(c, "p1"), "also after a restart"); on(""); eq(NuvioConnect.ON, S.status(c, "p1"), "back"); eq("Film One", row(), "again");
-        KEYS.clear(); again2(); eq(NuvioConnect.NO_ANSWER, later(), "the TV lost the key"); eq(NuvioConnect.SIGN_IN, S.status(c, "p1"), "sign in again");
+        KEYS.clear(); again2(); eq(NuvioConnect.NO_ANSWER, later(), "the TV has no key to it"); eq(false, NuvioConnect.SIGN_IN == S.status(c, "p1"), "Android may not be awake yet"); for (int i = 0; i < SignIn.GIVE_UP; i++) later(); eq(NuvioConnect.SIGN_IN, S.status(c, "p1"), "sign in again");
         for (int i = 0; i < 3; i++) { tv(""); keyless = i == 0; full = i == 1; stuck = i == 2; NuvioAccount.Pass p = yes(); eq(false, join("p1", p), "it can't be kept safe"); keyless = full = stuck = false; settle(); again2(); eq("0 []", box(), "so nothing is: " + i); eq(NuvioConnect.OFF, S.status(c, "p1"), "off"); eq("[" + p.refresh + "]", "" + ended, "and Simkl ends it"); }
     }
 
@@ -216,6 +218,75 @@ SIMKL = r"""    // -------------------------------------------------------------
         tv(""); eq("0 []", box(), "never connected"); NuvioConnect.clear(c); S.forget(c, "p1"); settle(); eq(0, asked.size(), "nothing is asked, or written");
     }
 
+    static final String FY = "casa.nuviofy.tv", BEACON = "com.nuvio.livetv", WUPLAY = "app.wuplay.androidtv", STRMR = "com.strmr.tv";
+    /** A TV with a player that isn't a Nuvio app, and a Nuvio app next to it that has titles too (Nuviofy and Beacon, Reddit, 31 December). */
+    static void beside(String names, String player, boolean fill) throws Exception {
+        tv(names); c.pm.has.clear(); c.pm.has.addAll(Arrays.asList(player, BEACON)); U.prefs(c).edit().putString(U.P_NUVIO_PKG, BEACON).putBoolean(U.P_HERO_FILL, fill).apply();
+        U.choosePlayer(c, player); eq(player + " " + BEACON, U.playerPkg(c) + " " + U.nuvioPkg(c), "the player, and the Nuvio app");
+    }
+    /** What "Apps that fill in" lists. */
+    static String others() { always = true; try { return "" + Nuvio.otherApps(c); } finally { always = false; asks = 0; } }
+    static void off(String pkg) { U.prefs(c).edit().putString(U.P_FILL_OFF, pkg).apply(); }
+    static void fill(boolean on) { U.prefs(c).edit().putBoolean(U.P_HERO_FILL, on).apply(); }
+    /** The row as Home reads it, each with the app it opens in: f(uviofy), b(eacon), or its name. */
+    static String where() { last = HomeActivity.readContinue(c, U.nuvioPkg(c), U.prefs(c).getBoolean(U.P_HERO_FILL, true), new Streaming.Look(true)); return where(last); }
+    static String where(Nuvio.Result r) { List<String> s = new ArrayList<>(); for (Nuvio.Item it : r.continueWatching) s.add((it.pkg.equals(FY) ? "f" : it.pkg.equals(BEACON) ? "b" : it.pkg.equals(OTHER) ? "o" : it.pkg) + ":" + it.title); return String.join(", ", s); }
+    /** What Settings says it comes from. */
+    static String from() { List<String> s = new ArrayList<>(); for (Nuvio.Source x : Nuvio.sources(c, Nuvio.load(c, U.prefs(c).getBoolean(U.P_HERO_FILL, true)))) s.add((x.pkg == null ? x.name : x.pkg.equals(FY) ? "f" : x.pkg.equals(BEACON) ? "b" : "o") + " " + x.titles); Collections.sort(s); return String.join(", ", s); }
+
+    static void notANuvio() throws Exception {
+        // the report: Nuviofy, Simkl, Fill in off, and Beacon on the same TV
+        beside("", FY, false); onTv(BEACON, "In Beacon", 2 * MIN); onTv(BEACON, "Film One", MIN); onTv(OTHER, "From another app", 3 * MIN); stop("tt1", 0, 0, 40, 5 * MIN); on("");
+        eq("f:Film One", where(), "only Simkl's, and it opens in Nuviofy"); eq("Simkl 1", from(), "Settings says the same");
+        fill(true); eq("b:In Beacon, o:From another app, f:Film One", where(), "Fill in on: Beacon's too, as any other app's, but what's on both lists opens in Nuviofy");
+        eq("Simkl 1, b 1, o 1", from(), "in Settings too"); eq("[" + BEACON + ", " + OTHER + "]", others(), "and it can be turned off there");
+        off(BEACON); eq("o:From another app, f:Film One", where(), "turned off there"); eq("Simkl 1, o 1", from(), "not in Settings either"); off(""); fill(false); eq("Simkl 1", from(), "nor with Fill in off"); fill(true);
+        stopped.clear(); stop("tt1", 0, 0, 97, 5 * MIN); look(true); eq("b:Film One, b:In Beacon, o:From another app", where(), "finished in Simkl: that takes nothing away"); stopped.clear(); stop("tt1", 0, 0, 40, 5 * MIN); look(true);
+        where(); Nuvio.Item film = last.continueWatching.get(2); U.prefs(c).edit().putString(U.P_CW_HIDDEN, HomeActivity.cwHideKey(film) + "=" + (NOW - 2 * MIN)).apply(); eq("b:Film One, b:In Beacon, o:From another app", where(), "taken off Home, and watched in Beacon since: it's back, from there"); fill(false); eq("", where(), "but not with Fill in off");
+        stopped.clear(); sEmpty = true; look(true); eq("", where(), "nothing in Simkl: nothing of Beacon's either"); sEmpty = false; S.forget(c, "p1"); settle(); eq("", where(), "no Simkl any more: Fill in off still means off"); eq("", from(), "as Settings says"); fill(true); eq("b:Film One, b:In Beacon, o:From another app", where(), "on: they come"); eq("b 2, o 1", from(), "as Settings says");
+
+        // without Simkl, every player that isn't a Nuvio app: its own titles on the TV
+        for (String player : new String[] {FY, OTHER, WUPLAY, STRMR, U.VESPERTV}) for (boolean fill : new boolean[] {false, true}) {
+            beside("", player, fill); String its = (player.equals(FY) ? "f" : player.equals(OTHER) ? "o" : player) + ":"; onTv(BEACON, "In Beacon", 2 * MIN); onTv(BEACON, "On both", MIN); onTv("tv.tubi", "On Tubi", 9 * MIN);
+            eq(fill ? "b:On both, b:In Beacon, tv.tubi:On Tubi" : "", where(), player + " puts nothing on the TV: Beacon's fill in, or not"); eq(true, NuvioConnect.aside(c), "Beacon is one of the other apps");
+            onTv(player, "Its own", 3 * MIN); onTv(player, "On both", 4 * MIN);
+            eq(fill ? "b:In Beacon, " + its + "Its own, " + its + "On both, tv.tubi:On Tubi" : its + "Its own, " + its + "On both", where(), player + " has titles of its own: they come either way, and open there");
+            tv.removeIf(r -> player.equals(r.get("package_name"))); eq(fill ? "b:On both, b:In Beacon, tv.tubi:On Tubi" : "", where(), "all finished there: Beacon's don't come in their place");
+            onTv(player, "Its own", 3 * MIN); off(player); eq(fill ? "b:On both, b:In Beacon, tv.tubi:On Tubi" : "", where(), player + " turned off under the apps that fill in"); off("");
+            U.choosePlayer(c, BEACON); eq("b:On both, b:In Beacon" + (fill ? ", " + its + "Its own, tv.tubi:On Tubi" : ""), where(), "Beacon picked: its own row again"); off(BEACON); truth(where().contains("b:On both"), "also when it was turned off before");
+        }
+        // Simkl goes before all of them, and a Nuvio app as player stays as it was
+        for (String player : new String[] {FY, U.STREMIO, OTHER, WUPLAY, STRMR, U.VESPERTV}) { beside("", player, false); onTv(BEACON, "In Beacon", MIN); onTv(player, "Its own", 2 * MIN); stop("tt1", 0, 0, 40, 5 * MIN); on(""); where(); eq("Film One in " + player, names(last) + " in " + last.continueWatching.get(0).pkg, "only Simkl's"); }
+        beside("", FY, false); U.choosePlayer(c, BEACON); onTv(BEACON, "In Beacon", MIN); onTv(FY, "In Nuviofy", 2 * MIN); stop("tt1", 0, 0, 40, 5 * MIN); on(""); eq("b:Film One", where(), "Beacon picked: Simkl's open there"); fill(true); eq("f:In Nuviofy, b:Film One", where(), "and Nuviofy's fill in");
+
+        // Vesper picks the Nuvio app itself, and another stands in for it
+        beside("", FY, false); U.prefs(c).edit().putString(U.P_NUVIO_PKG, "").apply(); c.pm.has.add(NUVIO); U.clearNuvioCache(); onTv(BEACON, "In Beacon", MIN); onTv(FY, "In Nuviofy", 2 * MIN); eq("f:In Nuviofy", where(), "neither of them"); fill(true); eq("b:In Beacon, f:In Nuviofy", where(), "the one with titles fills in"); eq("[" + FY + ", " + BEACON + "]", others(), "and is the one to turn off");
+
+        // one film under two names: someone else's in the player pushes nothing of yours aside
+        for (boolean sams : new boolean[] {false, true}) {
+            beside("Alex Sam", FY, true); see("Alex"); Nuvio.Result r = new Nuvio.Result(); r.from = BEACON; r.read = true;
+            for (String[] t : new String[][] {{FY, "De Film"}, {BEACON, "Film One"}}) { Nuvio.Item it = new Nuvio.Item(); it.pkg = t[0]; it.title = t[1]; it.type = "movie"; it.imdbId = "tt1"; it.watchNext = true; it.engaged = NOW; it.positionMs = 30 * MIN; it.durationMs = 100 * MIN; r.continueWatching.add(it); if (sams && t[0].equals(FY)) Profiles.markCwNotMine(c, it); }
+            NuvioConnect.atSwitch(c, r); Profiles.filterCwForActive(c, r.continueWatching); eq(sams ? "b:Film One" : "f:De Film", where(r), sams ? "Nuviofy's is Sam's: Beacon's stays for Alex" : "both Alex's: the one in Nuviofy");
+        }
+
+        // everyone their own: Alex with Simkl, Sam without, Mila with Nuvio Connect
+        for (boolean fill : new boolean[] {false, true}) {
+            beside("Alex Sam", FY, fill); see("Alex"); onTv(BEACON, "Of both", 9 * MIN); where(); onTv(BEACON, "In Beacon", 2 * MIN); where(); stop("tt1", 0, 0, 40, 5 * MIN); on("Alex");
+            String alex = fill ? "b:In Beacon, f:Film One, b:Of both" : "f:Film One", sam = fill ? "b:Sam's, b:Of both" : ""; eq(alex, where(), "Alex's: Simkl's, and Beacon's only with Fill in on"); see("Sam"); eq(fill ? "b:Of both" : "", where(), "Sam has no Simkl, nor what came while Alex was on"); onTv(BEACON, "Sam's", MIN); eq(sam, where(), "Sam's, from Beacon");
+            Nuvio.Result r = last; Profiles.switchTo(c, ids.get("Alex")); LastLists.atSwitch(c, r); eq(alex, where(r), "a switch: at once Alex's"); eq(alex, where(), "and when it's read"); r = last; Profiles.switchTo(c, ids.get("Sam")); LastLists.atSwitch(c, r); eq(sam, where(r), "back to Sam: at once"); eq(sam, where(), "and when it's read");
+            tv.clear(); eq(fill ? "b:Sam's" : "", where().replace(", b:Of both", ""), "Beacon's row empty: Sam's own stays, kept for Sam, but not with Fill in off"); see("Alex"); eq(fill ? "b:In Beacon, f:Film One" : "f:Film One", where().replace(", b:Of both", ""), "the same for Alex");
+        }
+        // TMDB says nothing at all, and you watch on: where you are now, and nothing goes
+        beside("", FY, false); stop("tt1", 0, 0, 40, 9 * MIN); watching("tt101", "S01E05", "S01E06", 7 * MIN); on(""); eq("f:Ended, f:Film One", where(), "before"); eq("E6", last.continueWatching.get(0).episode.replaceAll(".*(E\\d+).*", "$1"), "its next one");
+        U.prefs(c).edit().remove("tmdb_key").apply(); stopped.clear(); shows.clear(); stop("tt1", 0, 0, 60, 5 * MIN); watching("tt101", "S01E06", "S01E07", 3 * MIN); eq(NuvioConnect.CHANGED, look(true), "watched on"); eq("f:Ended, f:Film One", where(), "both still there without TMDB");
+        eq("E7", last.continueWatching.get(0).episode.replaceAll(".*(E\\d+).*", "$1"), "the one after that"); eq("7 of tt101", last.continueWatching.get(0).account.episode + " of " + last.continueWatching.get(0).account.id, "and OK opens that one"); eq(60, Math.round(100 * last.continueWatching.get(1).progress()), "the film's line too"); eq((NOW - 5 * MIN) / 1000, last.continueWatching.get(1).engaged / 1000, "and when");
+        shows.clear(); watching("tt101", "S01E07", "E8", 2 * MIN); look(true); eq("f:Ended, f:Film One", where(), "an episode without its season: it stays"); eq("null 0", last.continueWatching.get(0).episode + " " + last.continueWatching.get(0).account.episode, "and its own page opens"); shows.clear(); watching("tt101", "S01E06", "S01E07", MIN); look(true);
+        where(); eq("E7", last.continueWatching.get(0).episode.replaceAll(".*(E\\d+).*", "$1"), "kept so"); U.prefs(c).edit().putString("tmdb_key", "k").apply(); eq("f:Ended, f:Film One", where(), "TMDB back: the same");
+
+        beside("Alex", FY, false); onTv(BEACON, "In Beacon", 2 * MIN); onTv(FY, "In Nuviofy", 3 * MIN); watch(1, "tt2", 0, 0, 0.5, MIN); connect("Alex=n-alex"); see("Alex"); eq("f:Film Two", where(), "Nuvio Connect: Nuviofy goes by that account too, so they open there, in the place of what either puts on the TV");
+        U.choosePlayer(c, OTHER); c.pm.has.add(OTHER); onTv(OTHER, "In Jellyfin", 4 * MIN); eq("b:Film Two, o:In Jellyfin", where(), "Jellyfin picked: what you asked for stays and opens in the Nuvio app, where your place is");
+    }
+
     /** The same title in two apps (for everyone): by its number, else by its name. */
     static Nuvio.Item card(String pkg, String title, String kind, String imdb, long tmdb, boolean guessed, long ago) { Nuvio.Item it = new Nuvio.Item(); it.pkg = pkg; it.title = title; it.imdbId = imdb; it.engaged = NOW - ago; if (tmdb > 0) it.matched(tmdb, kind.equals("series")); else it.type = kind; it.guessed = guessed; if (kind.equals("series")) { it.episode = "S1 E1"; it.numbered = true; } return it; }
     static String tidy(Nuvio.Item... all) { List<Nuvio.Item> l = new ArrayList<>(Arrays.asList(all)); HomeActivity.tidyContinue(l); List<String> s = new ArrayList<>(); for (Nuvio.Item it : l) s.add(it.pkg + ":" + it.title); return String.join(" ", s); }
@@ -234,7 +305,7 @@ SIMKL = r"""    // -------------------------------------------------------------
     }
 
 """
-main = main.replace("titles(); rule(); history(); asking(); passes(); turns(); people(); opening();", "titles(); codes(); row2(); cartoons(); asking2(); passes2(); waiting(); leaving(); people2(); same();") \
+main = main.replace("titles(); rule(); history(); seasons(); seen(); asking(); passes(); turns(); people(); opening(); yourLists();", "titles(); codes(); row2(); cartoons(); asking2(); passes2(); waiting(); leaving(); people2(); same(); notANuvio();") \
     .replace("everything asked the way Nuvio's page says", "everything asked the way Simkl's pages say") \
     .replace("Nuvio Connect, against a pretend Nuvio and a pretend TMDB", "Simkl, against a pretend Simkl and a pretend TMDB") \
     .replace("i < 2; i++) {\n            final boolean n = i == 0;", "i < 3; i++) {\n            final int n = i;").replace("if (n) nuvio(x); else tmdb(x);", "if (n == 0) nuvio(x); else if (n == 1) tmdb(x); else simkl(x);")

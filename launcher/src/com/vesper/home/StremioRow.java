@@ -312,7 +312,7 @@ final class StremioRow {
             while (row < 0 && cur.moveToNext()) if (U.STREMIO.equals(cur.getString(1)) && ROW.equals(cur.getString(2))) row = cur.getLong(0);
             if (row < 0) return out;
             cur.close();
-            cur = c.getContentResolver().query(TvContract.buildPreviewProgramsUriForChannel(row), null, null, null, null);
+            cur = c.getContentResolver().query(TvContract.buildPreviewProgramsUriForChannel(row), Nuvio.CARD, null, null, null);
             if (cur == null) return null;
             while (cur.moveToNext()) {
                 Nuvio.Item it = Nuvio.read(cur, true);

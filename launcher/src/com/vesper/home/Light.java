@@ -48,6 +48,24 @@ final class Light {
     /** Its lit screen: the artwork's colour, this much darker, and darker still until its white star reads on it. */
     static final float SCREEN_DARK = 0.16f, SCREEN_CONTRAST = 2.5f;
 
+    /** A film is saved: a star in the button for a second, then the tick. */
+    static final int SAVED_MS = 1300;
+    /** How far its soft light reaches, in its own size; how strong it is in the middle. */
+    static final float SAVED_GLOW = 2.6f, SAVED_LIGHT = 0.6f;
+
+    /** {@code ms} after it: the star's size (1: the tick's), its turn, how much of "Saved" and of the tick is there, and the button's size. */
+    static float[] saved(float ms) {
+        float s = ms / 1000f;
+        float size = s < 0.32f ? 1.35f * out(s / 0.32f) : s < 0.95f ? 1.35f - 0.35f * slow((s - 0.32f) / 0.3f) : 1 - slow((s - 0.95f) / 0.3f);
+        return new float[] {size, 90 * out(s / 0.9f), slow((s - 0.16f) / 0.25f), slow((s - 1.05f) / 0.25f),
+                1 - 0.05f * (float) Math.sin(Math.PI * Math.max(0, Math.min(1, s / 0.2f)))};
+    }
+
+    private static float out(float t) {
+        float left = 1 - Math.max(0, Math.min(1, t));
+        return 1 - left * left * left;
+    }
+
     /** Fast start, gentle landing. */
     static float ease(float t) {
         if (t <= 0f) return 0f;

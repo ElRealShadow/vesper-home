@@ -45,6 +45,7 @@ public class CardLinks {
         static final int URI_INTENT_SCHEME = 1;
         static final String ACTION_VIEW = "android.intent.action.VIEW";
         String action, pkg; Uri data; ComponentName to; Intent selector; int flags; Map<String, String> extras = new TreeMap<>();
+        String getStringExtra(String k) { return extras.get(k); }
         Intent(String a) { action = a; } Intent(String a, Uri d) { action = a; data = d; } Intent(Intent o) { action = o.action; pkg = o.pkg; data = o.data; to = o.to; selector = o.selector; flags = o.flags; extras.putAll(o.extras); }
         /** As Android does it: without a word about the action it's VIEW, what comes after SEL is the second target, and rights to files don't come through (seen on the pretend TV). */
         static Intent parseUri(String s, int how) throws java.net.URISyntaxException {
@@ -80,11 +81,11 @@ public class CardLinks {
     static final String TAG = "";
 
     // ------------------------------------------------------------------ the rest of Vesper
-    static class Item { String intentUri, pkg, imdbId, title = "A film"; Object account; Item(String l, String p) { intentUri = l; pkg = p; } }
-    static class Streaming { static boolean open(Context c, Item i) { got = "player"; return true; } static void dropOpening() {} static boolean openApp(Context c, String p, String t) { got = "app " + p; return true; } }
+    static class Item { String intentUri, pkg, imdbId, title = "A film"; long tmdbId, matchId; boolean guess() { return false; } Object account; Item(String l, String p) { intentUri = l; pkg = p; } }
+    static class Streaming { static void withPictures(Intent i, Item it) { pictured = true; } static boolean open(Context c, Item i) { got = "account"; return true; } static boolean openThere(Context c, Item i) { got = "player"; return true; } static void dropOpening() {} static boolean openApp(Context c, String p, String t) { got = "app " + p; return true; } }
     static class Profiles { static void claimCwOnOpen(Context c, Item i) {} }
     static class Resume { static boolean mayUsePlayerLink(String p, boolean n, boolean s) { return n || s; } }
-    static class U { static boolean isNuvioPkg(String p) { return p != null && p.startsWith("com.nuvio."); } static boolean isStremioPkg(String p) { return "com.stremio.one".equals(p); } static String playerPkg(Context c) { return "com.nuvio.tv"; } }
+    static class U { static final String VESPERTV = "com.nox.nox_iptv"; static class Forks { static String scheme(String p) { return null; } } static boolean isNuvioPkg(String p) { return p != null && p.startsWith("com.nuvio."); } static boolean isStremioPkg(String p) { return "com.stremio.one".equals(p); } static String playerPkg(Context c) { return "com.nuvio.tv"; } }
     static class Events { static class What { static final Object OPENED = null; } static void note(Object c, Object what) {} }
     static class Apps {
 //PAGE
@@ -98,14 +99,14 @@ public class CardLinks {
             sent = i; got = "" + at; return true;
         }
     }
-    static String got; static Intent sent;
+    static String got; static Intent sent; static boolean pictured;
 //OWN
 
     // ------------------------------------------------------------------ the cards
     static int checks; static final List<String> wrong = new ArrayList<>();
     static void eq(Object want, Object is, String what) { checks++; if (!Objects.equals(want, is)) wrong.add(what + ": " + is + ", not " + want); }
     static String ok(String link, String pkg) { return ok(link, pkg, null); }
-    static String ok(String link, String pkg, String imdb) { got = null; sent = null; Apps.noted = null; Item it = new Item(link, pkg); it.imdbId = imdb; eq(true, open(new Context(), it), "something opens"); return got; }
+    static String ok(String link, String pkg, String imdb) { got = null; sent = null; pictured = false; Apps.noted = null; Item it = new Item(link, pkg); it.imdbId = imdb; eq(true, open(new Context(), it), "something opens"); return got; }
     static final String N = "com.nuvio.tv", EVIL = "evil.app";
 
     public static void main(String[] a) {
@@ -116,6 +117,9 @@ public class CardLinks {
         eq("com.stremio.one/Main", ok("intent:///detail/movie/tt1#Intent;scheme=stremio;package=com.stremio.one;end", "com.stremio.one"), "or one that names it");
         eq("org.smarttube/Main", ok("https://www.youtube.com/watch?v=1", "org.smarttube"), "a web link its own app opens, not the browser");
         eq("org.jellyfin/Main", ok("intent:#Intent;action=org.jellyfin.PLAY;component=org.jellyfin/Main;S.id=7;end", "org.jellyfin"), "an app's own way of asking");
+        // the pictures its card left out (1.10.2, GitHub #35): only for a Nuvio app that goes to a film's streams
+        ok("intent:#Intent;component=com.nuvio.tv/Main;S.contentId=tt1;S.launchMode=stream;end", N); eq(true, pictured, "Nuvio's streams get them"); ok("intent:#Intent;component=com.nuvio.tv/Main;S.contentId=tt1;end", N); eq(false, pictured, "its page doesn't need them");
+        ok("intent:#Intent;component=evil.app/Main;S.launchMode=stream;end", EVIL); eq(false, pictured, "another app isn't told anything");
         // for another app: an ordinary link
         eq("com.netflix.ninja/Main", ok("intent://www.netflix.com/watch/1#Intent;scheme=https;package=com.netflix.ninja;end", "a.helper"), "a helper's card for Netflix"); eq("a.helper", Apps.noted, "the helper's");
         eq("com.netflix.ninja/Main", ok("intent://www.netflix.com/watch/1#Intent;scheme=https;component=com.netflix.ninja/Main;end", "a.helper"), "by its page too");

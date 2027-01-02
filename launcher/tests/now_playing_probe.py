@@ -23,9 +23,27 @@ public class Build { public static class VERSION { public static int SDK_INT = 3
 import java.util.*;
 public class Handler {
     public final ArrayDeque<Runnable> queue = new ArrayDeque<>();
+    public final List<Object[]> later = new ArrayList<>();
     public boolean post(Runnable r) { queue.add(r); return true; }
+    public boolean postDelayed(Runnable r, long ms) { later.add(new Object[] {SystemClock.now + ms, r}); return true; }
+    public void removeCallbacks(Runnable r) { queue.remove(r); later.removeIf(o -> o[1] == r); }
+    /** So much later: whatever is due by then, in its turn. */
+    public void pass(long ms) {
+        final long end = SystemClock.now + ms;
+        for (;;) {
+            Object[] next = null;
+            for (Object[] o : later) if ((Long) o[0] <= end && (next == null || (Long) o[0] < (Long) next[0])) next = o;
+            if (next == null) break;
+            later.remove(next);
+            SystemClock.now = (Long) next[0];
+            ((Runnable) next[1]).run();
+        }
+        SystemClock.now = end;
+    }
     public void runAll() { while (!queue.isEmpty()) queue.poll().run(); }
 }""",
+"android/os/SystemClock.java": """package android.os;
+public class SystemClock { public static long now = 5_000_000; public static long elapsedRealtime() { return now; } }""",
 "android/content/ComponentName.java": """package android.content;
 public class ComponentName {
     final String p, c;
@@ -89,7 +107,7 @@ import java.util.*;
 public class MediaMetadata {
     public static final String METADATA_KEY_TITLE = "title", METADATA_KEY_DISPLAY_TITLE = "display_title", METADATA_KEY_ARTIST = "artist",
             METADATA_KEY_ALBUM_ARTIST = "album_artist", METADATA_KEY_DISPLAY_SUBTITLE = "display_subtitle",
-            METADATA_KEY_ALBUM_ART = "album_art", METADATA_KEY_ART = "art";
+            METADATA_KEY_ALBUM_ART = "album_art", METADATA_KEY_ART = "art", METADATA_KEY_DISPLAY_ICON = "icon";
     public final Map<String, Object> m = new HashMap<>();
     public CharSequence getText(String k) { Object o = m.get(k); return o instanceof CharSequence ? (CharSequence) o : null; }
     public android.graphics.Bitmap getBitmap(String k) { Object o = m.get(k); return o instanceof android.graphics.Bitmap ? (android.graphics.Bitmap) o : null; }
@@ -105,7 +123,13 @@ public class MediaMetadata {
     }
 }""",
 "android/media/session/PlaybackState.java": """package android.media.session;
-public class PlaybackState { final int s; public PlaybackState(int s) { this.s = s; } public int getState() { return s; } }""",
+public class PlaybackState {
+    public static final long ACTION_PAUSE = 2, ACTION_PLAY = 4, ACTION_SKIP_TO_NEXT = 32, ACTION_SKIP_TO_PREVIOUS = 16, ACTION_PLAY_PAUSE = 512;
+    final int s; long at, can;
+    public PlaybackState(int s) { this.s = s; }
+    public PlaybackState(int s, long at, long can) { this.s = s; this.at = at; this.can = can; }
+    public int getState() { return s; } public long getLastPositionUpdateTime() { return at; } public long getActions() { return can; }
+}""",
 "android/media/session/MediaSession.java": """package android.media.session;
 public class MediaSession { public static class Token { } }""",
 "android/media/session/MediaController.java": """package android.media.session;
@@ -131,7 +155,12 @@ public class MediaController {
     public void registerCallback(Callback c, android.os.Handler h) { callbacks.add(c); }
     public void unregisterCallback(Callback c) { callbacks.remove(c); }
     public android.media.MediaMetadata getMetadata() { detailsAsked++; return meta.copy(); }
-    public PlaybackState getPlaybackState() { stateAsked++; return new PlaybackState(state); }
+    /** When its app last said where it is, and what it can do. */
+    public long at, can;
+    public final List<String> told = new ArrayList<>();
+    public PlaybackState getPlaybackState() { stateAsked++; return new PlaybackState(state, at, can); }
+    public class TransportControls { public void play() { told.add("play"); } public void pause() { told.add("pause"); } public void skipToNext() { told.add("next"); } public void skipToPrevious() { told.add("previous"); } }
+    public TransportControls getTransportControls() { return new TransportControls(); }
     public String getPackageName() { return pkg; }
     public PlaybackInfo getPlaybackInfo() { kindAsked++; PlaybackInfo i = new PlaybackInfo(); i.a = new android.media.AudioAttributes(); i.a.type = kind; return i; }
     public MediaSession.Token getSessionToken() { return token; }
@@ -168,6 +197,7 @@ final class U {
 import android.app.NotificationManager;
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.os.SystemClock;
 import android.media.MediaMetadata;
 import android.media.session.*;
 import java.lang.reflect.Field;
@@ -192,6 +222,7 @@ public class Probe {
 
     static void fresh() {
         U.MAIN.queue.clear();
+        U.MAIN.later.clear();
         U.IMG.queue.clear();
         access = new NotificationManager();
         access.granted = true;
@@ -222,7 +253,9 @@ public class Probe {
         return s;
     }
 
-    static void played(MediaController s) { for (MediaController.Callback cb : new ArrayList<>(s.callbacks)) cb.onPlaybackStateChanged(new PlaybackState(s.state)); }
+    static void played(MediaController s) { for (MediaController.Callback cb : new ArrayList<>(s.callbacks)) cb.onPlaybackStateChanged(new PlaybackState(s.state, s.at, s.can)); }
+    static void pause(MediaController s) { s.state = NowPlaying.PAUSED; s.at = SystemClock.now; played(s); }
+    static void play(MediaController s) { s.state = NowPlaying.PLAYING; s.at = SystemClock.now; played(s); }
     static void newSong(MediaController s) { for (MediaController.Callback cb : new ArrayList<>(s.callbacks)) cb.onMetadataChanged(s.meta.copy()); }
     static void covers() { while (!U.IMG.queue.isEmpty()) U.IMG.queue.poll().run(); U.MAIN.runAll(); }
 
@@ -404,6 +437,155 @@ public class Probe {
         newSong(music);
         truth("Track C".equals(shown) && shownCover == null, "a song without a cover: the words");
         truth(music.detailsAsked <= asked + 1, "and its details read again once at most, not over and over");
+
+        // 9. Home keeps a song you paused for ten minutes (1.10.1), of an app that played with Home in front; Ambient doesn't
+        for (boolean home : new boolean[] {false, true}) {
+            fresh();
+            NowPlaying.MUSIC.clear();
+            if (home) np.keep();
+            music = session("music.app", "Harbour Lights", PLAYING, 0, false);
+            music.can = 2 | 32;
+            android.active.add(music);
+            np.start();
+            U.MAIN.pass(9_000);
+            pause(music);
+            truth(shown == null && NowPlaying.MUSIC.isEmpty(), "paused within ten seconds: it can be a film Home stopped");
+            play(music);
+            U.MAIN.pass(9_000);
+            truth(NowPlaying.MUSIC.isEmpty(), "a pause starts the ten seconds again");
+            U.MAIN.pass(1_000);
+            truth(NowPlaying.MUSIC.toString().equals(home ? "{music.app=Harbour Lights}" : "{}"), "ten on end: music. Its app and that song are remembered, and only by Home: " + NowPlaying.MUSIC);
+            pairs.clear();
+            pause(music);
+            truth(home ? "Harbour Lights".equals(shown) && np.paused() && pairs.size() == 1 : shown == null && !np.paused(), "paused: still there, and Home is told once");
+            U.MAIN.pass(5 * 60_000);
+            played(music); // its app says so again, as some do every minute
+            U.MAIN.pass(5 * 60_000 - 1);
+            truth(!home || "Harbour Lights".equals(shown), "for ten minutes");
+            U.MAIN.pass(1);
+            truth(shown == null && np.app() == null && !np.paused(), "and then it goes by itself, however often it was said");
+            play(music);
+            truth("Harbour Lights".equals(shown) && !np.paused(), "it plays again");
+            truth("music.app".equals(np.app()) && np.canPause() && np.canNext(), "what can be done with it");
+            np.next();
+            music.can = 0;
+            music.state = 0; // between two songs
+            truth(np.canPause() && np.canNext(), "its buttons don't come and go with every song");
+            pairs.clear();
+            music.can = 2;
+            play(music);
+            music.told.clear();
+            truth(!np.skip(1) && !np.skip(-1) && music.told.isEmpty(), "Left and Right under the cover: its app can't be told");
+            truth(np.canPause() && !np.canNext() && (!home || pairs.size() == 1), "it can't go to the next one any more: Home hears of it");
+            music.can = 4 | 32;
+            played(music);
+            truth(!np.canPause() && np.canNext(), "it can only be told to play: nothing to pause");
+            truth(np.skip(1) && !np.skip(-1) && "[next]".equals(music.told.toString()), "Right under the cover: the next song; this one can't go back");
+            music.can = 16;
+            played(music);
+            truth(np.skip(-1) && !np.skip(1) && "[next, previous]".equals(music.told.toString()), "Left: the song before");
+            music.told.clear();
+            music.told.add("next"); // as before these
+            music.can = 2 | 4 | 32;
+            played(music);
+            np.pauseOrPlay();
+            pause(music);
+            np.pauseOrPlay();
+            truth(music.told.equals(home ? Arrays.asList("next", "pause", "play") : Arrays.asList("next", "pause")), "each asks its app: " + music.told);
+            np.stop();
+            truth(shown == null && U.MAIN.later.isEmpty() && np.app() == null && !np.canPause() && !np.canNext(), "Home is gone: nothing waits");
+            np.next();
+            np.pauseOrPlay();
+            truth(music.told.size() == (home ? 3 : 2), "and nothing is asked");
+        }
+        fresh();
+        np.keep();
+        MediaController both = session("both.app", "A Song", PLAYING, 0, false);
+        both.can = 2 | 4;
+        android.active.add(both);
+        np.start();
+        U.MAIN.pass(10_000);
+        both.meta.m.put(MediaMetadata.METADATA_KEY_TITLE, "The Next Song");
+        newSong(both);
+        pause(both);
+        truth("The Next Song".equals(shown) && np.paused(), "its next song is music too");
+        np.stop();
+        np.start();
+        truth("The Next Song".equals(shown) && np.paused(), "also when you come back to it");
+        play(both);
+        int heard = pairs.size();
+        pause(both);
+        truth(pairs.size() == heard + 1, "the menu hears of the pause, though the song is the same");
+        U.MAIN.pass(5 * 60_000);
+        both.at = SystemClock.now;
+        played(both);
+        U.MAIN.pass(5 * 60_000 + 1_000);
+        truth(shown == null, "an app that says it again doesn't start the ten minutes over");
+        both.state = PAUSED;
+        np.stop();
+        both.meta.m.put(MediaMetadata.METADATA_KEY_TITLE, "A Film");
+        newSong(both);
+        both.at = SystemClock.now;
+        np.start();
+        truth(shown == null, "a film in the same app, stopped by coming Home: no song");
+        play(both);
+        pause(both);
+        truth(shown == null, "nor when it played on for a moment");
+        play(both);
+        np.pauseOrPlay();
+        pause(both);
+        truth("A Film".equals(shown) && np.paused(), "what you pause from Home's own menu stays, however short it played");
+        fresh();
+        np.keep(); // Home made again: the song is still known
+        music = session("music.app", "Harbour Lights", PAUSED, 0, false);
+        music.at = SystemClock.now - 4 * 60_000;
+        MediaController film = session("film.app", "A Film", PAUSED, 0, false);
+        film.at = SystemClock.now;
+        android.active.addAll(Arrays.asList(film, music));
+        np.start();
+        truth("Harbour Lights".equals(shown) && np.paused(), "back on Home with it paused: the music, never an app that wasn't seen playing here");
+        truth(!np.canPause() && !np.canNext(), "an app that can't be told: no such rows");
+        U.MAIN.pass(6 * 60_000);
+        truth(shown == null, "ten minutes after its own pause");
+        fresh();
+        np.keep();
+        music.at = 0;
+        android.active.add(music);
+        np.start();
+        truth(shown == null, "nobody knows since when: not shown");
+        fresh();
+        np.keep();
+        music.at = SystemClock.now;
+        MediaController other = session("other.app", "Night Drive", PLAYING, 0, false);
+        android.active.addAll(Arrays.asList(music, other));
+        np.start();
+        truth("Night Drive".equals(shown) && !np.paused(), "what plays goes before what's paused");
+        fresh();
+        np.keep();
+        music.kind = MOVIE;
+        android.active.add(music);
+        np.start();
+        truth(shown == null, "a video of a music app isn't kept either");
+        fresh();
+        np.keep();
+        MediaController quick = session("quick.app", "Blue Hour", PLAYING, 0, false);
+        android.active.add(quick);
+        np.start();
+        U.MAIN.pass(4_000);
+        np.stop(); // Home left after four seconds, and back
+        U.MAIN.pass(60_000);
+        truth(!NowPlaying.MUSIC.containsKey("quick.app"), "not while Home is away");
+        np.start();
+        U.MAIN.pass(10_000);
+        truth(NowPlaying.MUSIC.containsKey("quick.app"), "the ten seconds start again");
+
+        fresh();
+        music = session("music.app", "Harbour Lights", PAUSED, 0, false);
+        music.at = SystemClock.now;
+        NowPlaying.MUSIC.put("music.app", "Harbour Lights");
+        android.active.add(music);
+        np.start();
+        truth(shown == null && !np.paused(), "Ambient knows nothing of a paused song");
 
         System.out.println("PASS: the song at the top, " + checks + " checks on a pretend Android");
     }

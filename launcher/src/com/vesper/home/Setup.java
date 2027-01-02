@@ -35,8 +35,8 @@ final class Setup {
         WHO, ADD, RIGHT,
         /** It's connected: who has no profile in Nuvio yet, or that someone else can come too. */
         SOMEONE,
-        /** One Watchlist. */
-        ONE,
+        /** One Watchlist; and the lists of your add-ons there. */
+        ONE, LISTS,
         /** What you're watching in Stremio, and what it shares. */
         STREMIO, FOUND,
         /** Should films open in Jellyfin? */
@@ -47,7 +47,9 @@ final class Setup {
         SITES, SITE,
         /** The Home button: do you want that; its switch (Android 8 to 12); your phone shows how (13 and newer). */
         HOME, SWITCH, PHONE,
-        DONE
+        DONE,
+        /** The last page asked for a press of Home, and that isn't Vesper's. */
+        MISSED
     }
 
     /**
@@ -108,9 +110,11 @@ final class Setup {
             case SAVED: return part == KEY ? null : part == NEWS ? after(at, part, tv) : part != ALL ? first(part, tv) : tv.choose ? Q.APP : ready(tv);
             case APP: return ready(tv);
             case READY: return yes ? after(at, part, tv) : null;
-            case ACCOUNT: return yes ? Q.SIGN_IN : part == NUVIO ? null : after(at, part, tv);
+            case ACCOUNT: return yes ? Q.SIGN_IN : part == NUVIO ? null : tv.account ? Q.LISTS : after(at, part, tv);
+            case SIGN_IN: return yes && part != SOMEONE ? Q.LISTS : after(at, part, tv); // the same account as before
             case OTHER: return yes ? Q.WHO : after(at, part, tv);
             case SOMEONE: return Q.ONE;
+            case ONE: return part == SOMEONE ? null : Q.LISTS;
             case STREMIO: return yes ? Q.FOUND : after(at, part, tv);
             case WATCH: return yes ? Q.SEEN : after(at, part, tv);
             case SITES: return yes ? Q.SITE : after(at, part, tv);
@@ -333,7 +337,7 @@ final class Setup {
 
     /** Whether Back from the next page comes to this one again: not when its answer can't be taken back there, or it's gone by then. */
     static boolean comesBack(Q q) {
-        return q != Q.KEY && q != Q.SAVED && q != Q.SIGN_IN && q != Q.OTHER && q != Q.PINS && !asksPeople(q) && q != Q.SOMEONE && q != Q.ONE && q != Q.SITE && q != Q.SWITCH && q != Q.PHONE;
+        return q != Q.KEY && q != Q.SAVED && q != Q.SIGN_IN && q != Q.OTHER && q != Q.PINS && !asksPeople(q) && q != Q.SOMEONE && q != Q.ONE && q != Q.LISTS && q != Q.SITE && q != Q.SWITCH && q != Q.PHONE && q != Q.MISSED;
     }
 
     /** It's been done since: Back goes past it. In the guide its page says how it is by now. */
@@ -358,9 +362,16 @@ final class Setup {
     /** From here you went to the TV's settings or to an app: Home pressed there means that you're back. */
     static void away(Context c, boolean on) { file(c).edit().putBoolean(AWAY, on).apply(); }
 
-    /** Home was pressed. That ends it, unless you were sent away, or it was the last step that brought Home up. On the first page it's an answer. */
-    static void home(Context c) {
+    /**
+     * Home was pressed. That ends it, unless you were sent away, or it was the last step that brought Home up. On the first page it's an answer.
+     * {@code icon}: Vesper was opened from the TV's apps instead, so Home on the remote still isn't its.
+     */
+    static void home(Context c, boolean icon) {
         Q at = stopped(c);
+        if (at == Q.MISSED) {
+            if (!icon) over(c);
+            return;
+        }
         if (at == Q.NEWS && SetupActivity.up) WhatsNew.markSeen(c); // not from another app over it, nor when the TV went off
         if (at != null && !file(c).getBoolean(AWAY, false) && !(at == Q.PHONE && HomeUnlock.serviceOn(c))) over(c);
     }
@@ -388,6 +399,14 @@ final class Setup {
         if ((at == Q.PHONE || at == Q.SWITCH || at == Q.HOME) && homeWorks) return Q.DONE;
         return again || at == Q.NEWS || at == Q.DONE ? null : at == Q.SITE ? Q.SITES : at;
     }
+
+    /** Why Home on the remote isn't Vesper's: its switch is off; it's on, and Android doesn't run it; or the TV keeps that button. */
+    static final int OFF = 0, STOPPED = 1, KEEPS = 2;
+
+    static int missed(boolean on, boolean runs) { return !on ? OFF : !runs ? STOPPED : KEEPS; }
+
+    /** Home on the remote comes to Vesper: its service runs, or Android opens Vesper for it by itself. */
+    static boolean homeComes(Context c) { return HomeButtonService.runs() || SettingsActivity.isHome(c); }
 
     private static SharedPreferences file(Context c) { return c.getSharedPreferences(FILE, Context.MODE_PRIVATE); }
 

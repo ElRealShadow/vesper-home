@@ -124,6 +124,24 @@ final class SignIn {
         return new JSONObject(new String(open(name, file(c, name).readFully()), StandardCharsets.UTF_8));
     }
 
+    /** What's kept isn't one of ours. */
+    static final class Gone extends Exception {}
+
+    /** How often each couldn't be read, since Vesper started. */
+    private static final java.util.Map<String, Integer> UNREAD = new java.util.HashMap<>();
+    /** So often in a row is no moment any more. */
+    static final int GIVE_UP = 20;
+
+    /**
+     * Why {@link #read} threw: true when what's kept as {@code name} is really gone. A TV that just started can be too busy to
+     * open it (its key is with Android): then it's false, and it's read again later. Until 1.10.1 you were signed out for good.
+     */
+    static boolean lost(String name, Exception e) {
+        if (e instanceof java.io.FileNotFoundException || e instanceof Gone || e instanceof JSONException || e instanceof javax.crypto.AEADBadTagException
+                || e instanceof android.security.keystore.KeyPermanentlyInvalidatedException) return true;
+        synchronized (UNREAD) { return UNREAD.merge(name, 1, Integer::sum) >= GIVE_UP; }
+    }
+
     /** Keeps it; it throws when this TV can't write it down safely. Encrypting takes a TV a moment: off the main thread. */
     static void write(Context c, String name, JSONObject o) throws Exception {
         AtomicFile f = file(c, name);
@@ -167,8 +185,11 @@ final class SignIn {
     }
 
     private static byte[] open(String name, byte[] all) throws Exception {
+        if (all.length < 12) throw new Gone();
+        Key k = keys().getKey(name, null);
+        if (k == null) throw new java.security.KeyStoreException(); // or Android can't look yet: it says the same ({@link #lost})
         Cipher x = Cipher.getInstance("AES/GCM/NoPadding");
-        x.init(Cipher.DECRYPT_MODE, keys().getKey(name, null), new GCMParameterSpec(128, all, 0, 12));
+        x.init(Cipher.DECRYPT_MODE, k, new GCMParameterSpec(128, all, 0, 12));
         return x.doFinal(all, 12, all.length - 12);
     }
 

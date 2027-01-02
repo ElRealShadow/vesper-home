@@ -166,7 +166,7 @@ LIST = r"""    // --------------------------------------------------------------
         // the sign-in is over
         said.clear(); sayWhenRenewing = 400; because = "session_expired"; access = "x"; eq(Watchlist.Result.NO_ANSWER, remove(film(16)), "Nuvio ended the sign-in"); eq("[again]", "" + said, "then that's what it says"); eq("Film 16, Film 12", wl(), "the list stays"); save(film(17)); eq("Film 17, Film 16, Film 12", wl(), "and saving works"); sayWhenRenewing = 0; truth(again(), "signed in again"); NuvioConnect.lookAll(c, null); rest(); truth(there(1).contains("tt17"), "it goes then"); eq(true, OneList.on(c, "p1"), "still one list");
         // a TV that's full
-        written.clear(); stuck = true; save(film(18)); eq("[]", "" + written, "what can't be written down first isn't sent"); stuck = false; up(); eq("[1+movie|tt18]", "" + written, "later it is");
+        written.clear(); stuck = true; String full = wl(); eq(Watchlist.Result.NO_ROOM, save(film(18)), "it says so"); eq(full, wl(), "and not that it's saved"); eq("[]", "" + written, "what can't be written down first isn't sent"); stuck = false; eq(Watchlist.Result.SAVED, save(film(18)), "with room again"); up(); eq("[1+movie|tt18]", "" + written, "later it is");
     }
 
     static void many() throws Exception {
@@ -368,7 +368,7 @@ LIST = r"""    // --------------------------------------------------------------
 
 """
 main = swap(main, ("work = new File(a[0]);", 'System.setProperty("sun.net.http.retryPost", "false"); work = new File(a[0]);'),  # this Java sends it twice by itself, a TV doesn't
-            ("titles(); rule(); history(); asking(); passes(); turns(); people(); opening();", "titles(); both(); numbers(); finished(); offline(); many(); changing(); ends(); switching(); names(); meanwhile(); big();"),
+            ("titles(); rule(); history(); seasons(); seen(); asking(); passes(); turns(); people(); opening(); yourLists();", "titles(); both(); numbers(); finished(); offline(); many(); changing(); ends(); switching(); names(); meanwhile(); big();"),
             ("Nuvio Connect, against a pretend Nuvio and a pretend TMDB", "One Watchlist with Nuvio, against a pretend Nuvio and a pretend TMDB"),
             ('? "S%1$s E%2$s" : "text"', '? "S%1$s E%2$s" : id == R.string.nc_one_stays ? "stays" : id == R.string.nc_one_again ? "again" : "text"'))
 rest = swap(rest, ('"SignIn.java"):', '"SignIn.java", "OneList.java", "Watchlist.java"):'), ('        (copy / f).write_text(text, encoding="utf-8")', '        text = text.replace("static final int MAX = 300;", "static int MAX = 40;"); text = text.replace("static void savedChanged() {", "static int saw; static void savedChanged() { saw++;")\n        (copy / f).write_text(text, encoding="utf-8")'))

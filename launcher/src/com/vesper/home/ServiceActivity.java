@@ -85,6 +85,7 @@ public class ServiceActivity extends Activity {
     private TextView kicker, titleText, meta, status;
     private AnchoredScroll scroll;
     private DetailsSheet details;
+    private TextView onPlayer; // where it says which app its titles open in
     private GlassMenu glassMenu;
     private View lastFocusedCard;
     private List<Nuvio.Item> items = new ArrayList<>();
@@ -161,7 +162,7 @@ public class ServiceActivity extends Activity {
         wall = new HeroWall(this);
         wall.setDriftMs(26000);
         wall.setDriftOff(Motion.reduced(this));
-        wall.setTone(V.eveningNow(this) ? 1f : 0f);
+        wall.setTone(V.eveningNow(this));
         root.addView(wall, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
 
         shade = new Shade(this);
@@ -223,6 +224,7 @@ public class ServiceActivity extends Activity {
                 : Tr.s(R.string.hm_from_addon, listFrom), 8, U.alpha(V.TEXT, 0.72f));
         HomeActivity.oneLine(badgeSub);
         badgeSub.setMaxWidth(V.dp(210));
+        if (rowId == null && folder == null && svc != null) onPlayer = badgeSub;
         U.gone(badgeSub, saved);
         badge.addView(badgeSub);
         badgeCount = V.caps(this, "", 8, U.alpha(V.TEXT, 0.72f)); // See all: how many titles (sayCount)
@@ -295,7 +297,15 @@ public class ServiceActivity extends Activity {
         stp.topMargin = V.dp(V.still(top + 20));
         root.addView(status, stp);
 
-        details = new DetailsSheet(this, root, false, () -> {
+        details = new DetailsSheet(this, root, new DetailsSheet.Behind() {
+            @Override public HeroWall wall() { return wall; }
+            @Override public int dark() { return darkNow; }
+            @Override public View shade() { return shade; }
+            @Override public View name(Nuvio.Item it) { // where it is on this page; See all has it in a line of its own
+                if (oneLine || !TextUtils.equals(it.title, titleText.getText())) return null;
+                return titleLogo.getVisibility() == View.VISIBLE ? titleLogo : titleText;
+            }
+        }, () -> {
             if (lastFocusedCard != null) lastFocusedCard.post(lastFocusedCard::requestFocus);
         });
         glassMenu = new GlassMenu(this, root);
@@ -311,7 +321,7 @@ public class ServiceActivity extends Activity {
 
         if (folder != null && !seeAll) { // its own picture and name, then its lists one below the other
             kicker.setText(listFrom);
-            titleText.setText(listName);
+            V.name(titleText, listName, true, -0.025f);
             if (folder.back != null) Img.load(this, folder.back, HomeActivity.WALL_W, bm -> { if (bm != null && shown < 0) showBack(bm); });
             loadFolder();
             return;
@@ -343,6 +353,7 @@ public class ServiceActivity extends Activity {
             status.setVisibility(View.GONE);
             String fb = Streaming.fallbackRegion(svc.key);
             String noKey = Streaming.regionNeedsKey(this);
+            if (!TextUtils.isEmpty(fb) || noKey != null) onPlayer = null; // it says that there now
             if (!TextUtils.isEmpty(fb)) badgeSub.setText(Tr.s(R.string.sv_catalog, fb));
             else if (noKey != null) badgeSub.setText(Tr.s(R.string.sv_key_needed, noKey));
             buildGrid();
@@ -363,13 +374,23 @@ public class ServiceActivity extends Activity {
 
     @Override protected void onStop() {
         super.onStop();
+        if (online != null) online.stop();
         if (wall != null) wall.pause();
     }
 
+    /** The internet is back: a film's page over this one asks again (Home, which does it for its own, isn't there now). */
+    private Online online;
+
     @Override protected void onStart() {
         super.onStart();
+        if (online == null) online = new Online(this, () -> {
+            Streaming.SILENCE.heard();
+            if (details != null) details.backOnline();
+        });
+        online.start();
         if (wall != null) {
-            wall.setTone(V.eveningNow(this) ? 1f : 0f);
+            wall.setTone(V.eveningNow(this));
+            if (details != null) details.tone(wall.tone());
             wall.resume();
         }
         closeOnProfileChange(); // back from a film: switched meanwhile
@@ -378,8 +399,13 @@ public class ServiceActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         NightDim.apply(this, Motion.reduced(this)); // Home's Night dim, on this window too (1.9.1)
+        LastLists.back(this, false); // Back from what was opened here
+        U.askAlways();
+        if (onPlayer != null) onPlayer.setText(Tr.s(R.string.sv_on, U.playerLabel(this, U.playerPkg(this)))); // or Auto goes by another app now (1.10.1)
+        if (details != null) details.nameOpen();
         if (wall == null) return;
         wall.setDriftOff(Motion.reduced(this)); // switched in Settings, or by another profile, meanwhile
+        if (details != null) details.still(Motion.reduced(this));
         Motion.lists(root);
     }
 
@@ -390,6 +416,7 @@ public class ServiceActivity extends Activity {
         U.MAIN.removeCallbacks(showPending);
         Img.cancel(this); // See all's posters still on their way
         shown = Integer.MAX_VALUE; // a backdrop or logo still on its way finds no title to go with
+        if (details != null) details.gone();
         if (wall != null) wall.release();
     }
 
@@ -432,10 +459,16 @@ public class ServiceActivity extends Activity {
         if (f != null) { final View ff = f; ff.post(ff::requestFocus); }
     }
 
+    /** A list's name above its posters: "Films", not "Lord of the Rings · Films": the folder's own name is at the top left already (1.10.1). */
+    static String withoutFolder(String list, String folder) {
+        String twice = folder + " \u00b7 ";
+        return list.startsWith(twice) && list.length() > twice.length() ? list.substring(twice.length()) : list;
+    }
+
     /** A titled row; the card it starts on: its first title, or See all when that comes first (1.9.4, GitHub #10). */
     private View section(Streaming.Row r, List<Integer> idx) {
         if (idx.isEmpty()) return null;
-        TextView h = V.text(this, r.title, 12, 700, V.TEXT);
+        TextView h = V.text(this, folder == null ? r.title : withoutFolder(r.title, folder.title), 12, 700, V.TEXT);
         h.setShadowLayer(V.dpf(8), 0, V.dpf(1.5f), 0xB3000000);
         LinearLayout.LayoutParams hp = lpm(U.WRAP, U.WRAP, 0, grid.getChildCount() == 0 ? 0 : 8, 0, 0);
         hp.leftMargin = V.px(EDGE);
@@ -883,8 +916,7 @@ public class ServiceActivity extends Activity {
             JSONObject o = a.optJSONObject(i);
             Nuvio.Item it = h == null ? null : Addons.shelfItem(o, h);
             its.add(it);
-            // the add-on's own id from what it sent: the title itself keeps only an IMDb or TMDB one
-            keys.add(it == null ? null : SeeAll.key(it.imdbId, o.optString("type", h.catalog.type), o.optString("id", ""), it.title));
+            keys.add(Addons.seeAllKey(o, it, h));
         }
     }
 
@@ -1047,7 +1079,7 @@ public class ServiceActivity extends Activity {
         kicker.setText("series".equals(it.type) ? Tr.s(R.string.one_series) : Tr.s(R.string.film));
         int tLen = it.title == null ? 0 : it.title.length();
         titleText.setTextSize(TypedValue.COMPLEX_UNIT_PX, V.dpf(V.still(oneLine ? 25f : tLen > 28 ? 30f : 38f)));
-        titleText.setText(it.title);
+        V.name(titleText, it.title, true, -0.025f);
         if (!oneLine) showLogo(i, it);
 
         String m = behindName(it);
@@ -1064,7 +1096,7 @@ public class ServiceActivity extends Activity {
                 if (hb != null) showBack(hb);
                 else { // the plain backdrop, and no colour: an older title's, still on its way, never lands on it (Codex)
                     if (wall != null) wall.release();
-                    showColour(null, 0f, ++colourTurn);
+                    showColour(null, null, 0f, ++colourTurn);
                 }
             });
         };
@@ -1111,35 +1143,38 @@ public class ServiceActivity extends Activity {
         titleLogo.setVisibility(View.GONE);
         titleLogo.setImageDrawable(null);
 
-        final Img.Cb logoCb = bm -> {
-            if (shown != i || bm == null) return; // none, or black on dark: the name stays (1.9.2)
-            titleLogo.setImageBitmap(bm);
-            titleLogo.setVisibility(View.VISIBLE);
-            titleText.setVisibility(View.GONE);
-        };
-        if (!TextUtils.isEmpty(it.logo)) {
-            loadLogo(it.logo, logoCb);
-        } else if (it.tmdbId > 0) {
-            final Context app = getApplicationContext();
-            U.IO.execute(() -> {
-                String l = Streaming.tmdbLogo(app, it);
-                if (l != null) U.MAIN.post(() -> {
-                    it.logo = l;
-                    if (shown == i) loadLogo(l, logoCb); // else it'd push out the next title's
-                });
-            });
-        }
+        logoIn(i, it);
         // Prefetch next item's logo
         if (i + 1 < items.size()) {
             final Nuvio.Item nx = items.get(i + 1);
-            if (TextUtils.isEmpty(nx.logo) && nx.tmdbId > 0) {
-                final Context app = getApplicationContext();
-                U.IO.execute(() -> {
-                    String l = Streaming.tmdbLogo(app, nx);
-                    if (l != null) nx.logo = l;
-                });
-            }
+            if (LogoFit.none(nx.logo) && FilmPictures.known(nx)) LogoFit.ask(this, nx, l -> { if (l != null) nx.logo = l; });
         }
+    }
+
+    /** Its own logo, or else TMDB's; none, or black on dark: the name stays (1.9.2), and TMDB can have another one (1.10.2). */
+    private void logoIn(final int i, final Nuvio.Item it) {
+        if (LogoFit.none(it.logo)) {
+            otherLogo(i, it);
+            return;
+        }
+        loadLogo(it.logo, bm -> {
+            if (shown != i) return;
+            if (bm == null) {
+                if (LogoFit.other(it.logo)) otherLogo(i, it);
+                return;
+            }
+            titleLogo.setImageBitmap(bm);
+            titleLogo.setVisibility(View.VISIBLE);
+            titleText.setVisibility(View.GONE);
+        });
+    }
+
+    private void otherLogo(final int i, final Nuvio.Item it) {
+        if (FilmPictures.known(it)) LogoFit.ask(this, it, l -> {
+            if (l == null) return;
+            it.logo = l;
+            if (shown == i) logoIn(i, it); // else it'd push out the next title's
+        });
     }
 
     private final HomeActivity.BackdropFailures wideFailures = new HomeActivity.BackdropFailures();
@@ -1163,7 +1198,8 @@ public class ServiceActivity extends Activity {
             final Integer c = colours ? ArtColor.extract(bm) : null;
             final int[] some = HomeActivity.sample(bm);
             final float dark = oneLine ? Tone.line(some, Tone.SAMPLE_W, Tone.SAMPLE_H, to) : Tone.page(some, Tone.SAMPLE_W, Tone.SAMPLE_H);
-            U.MAIN.post(() -> showColour(c, dark, turn));
+            final float[] own = colours ? Tone.ownDark(some, Tone.SAMPLE_W, Tone.SAMPLE_H) : null;
+            U.MAIN.post(() -> showColour(c, own, dark, turn));
         });
     }
 
@@ -1173,6 +1209,8 @@ public class ServiceActivity extends Activity {
     }
 
     private int colourTurn;
+    /** The shade's colour. */
+    private int darkNow = V.BG;
 
     /** The picture's colour (null: none), and how much extra shade its text needs. */
     private Integer artColour;
@@ -1180,12 +1218,13 @@ public class ServiceActivity extends Activity {
 
     private int pageColour() { return artColour != null ? ArtColor.asAccent(artColour) : V.accent(); }
 
-    private void showColour(Integer c, float dark, int turn) {
+    private void showColour(Integer c, float[] own, float dark, int turn) {
         if (turn != colourTurn || isDestroyed()) return;
         artColour = c;
         Motion.fade(textShade, dark, 700);
         for (ImageView icon : seeAllIcons) icon.setColorFilter(pageColour());
-        if (shade != null) shade.set(V.BG, c != null ? ArtColor.asGlow(c) : null, null, Motion.ms(this, 700));
+        darkNow = Tone.asDark(own, V.BG);
+        if (shade != null) shade.set(darkNow, c != null ? ArtColor.asGlow(c) : null, null, Motion.ms(this, 700));
         kicker.setTextColor(pageColour());
     }
 

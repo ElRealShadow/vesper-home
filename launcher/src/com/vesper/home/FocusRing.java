@@ -10,8 +10,9 @@ import android.view.ViewTreeObserver;
 
 /**
  * The one focus ring of Home's content shelves (1.6.0). It sits over the shelves, draws nothing but its outline,
- * and follows the focused card where it is on screen each frame: while a row scrolls, while the card zooms, and
- * while it glides over from the card before (see {@link Glide}). Focus never waits for it.
+ * and follows the focused card each frame: while the card zooms, and while it glides over from the card before (see
+ * {@link Glide}). While a row slides, the ring is where the card comes to rest, and the cards pass under it: one
+ * movement. Focus never waits for it.
  */
 final class FocusRing extends View implements ViewTreeObserver.OnPreDrawListener {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -153,14 +154,14 @@ final class FocusRing extends View implements ViewTreeObserver.OnPreDrawListener
         return true;
     }
 
-    /** The card's outline as drawn (its zoom included), in this view's coordinates; inset to where its ring lies. */
+    /** The card's outline as drawn (its zoom included) where its row comes to rest, in this view's coordinates; inset to where its ring lies. */
     private boolean measure(View card, RectF out) {
         if (!(card.getParent() instanceof View)) return false;
         View parent = (View) card.getParent();
         parent.getLocationInWindow(at);
         getLocationInWindow(me);
         float sx = card.getScaleX(), sy = card.getScaleY();
-        float l = at[0] - me[0] + card.getLeft() + card.getTranslationX();
+        float l = at[0] - me[0] + card.getLeft() + card.getTranslationX() + HomeActivity.AnchoredRow.ahead(card);
         float t = at[1] - me[1] + card.getTop() + card.getTranslationY();
         float px = l + card.getPivotX(), py = t + card.getPivotY();
         out.set(px - (px - l) * sx, py - (py - t) * sy,

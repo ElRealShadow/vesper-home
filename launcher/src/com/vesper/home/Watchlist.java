@@ -161,6 +161,8 @@ final class Watchlist {
         FULL,
         /** Nothing to save (no title), or it couldn't be written. */
         FAILED,
+        /** This TV's storage is full: nothing changed. */
+        NO_ROOM,
         /** It's in Nuvio too ({@link OneList}), and Nuvio didn't answer: it's still there, and here. */
         NO_ANSWER
     }
@@ -258,7 +260,8 @@ final class Watchlist {
 
         List<Nuvio.Item> load();
 
-        void save(List<Nuvio.Item> list);
+        /** False: it couldn't be written down, and it's as it was. */
+        boolean save(List<Nuvio.Item> list);
 
         /** Whether it may hold more than {@link #MAX}. */
         default boolean more() { return false; }
@@ -379,7 +382,7 @@ final class Watchlist {
     private static Changes changes;
 
     /** Every change to the Watchlist and to Recently opened is written here, one at a time. */
-    static final java.util.concurrent.ExecutorService WRITER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+    static final java.util.concurrent.ExecutorService WRITER = Lanes.of(1, r -> {
         Thread t = new Thread(r, "vesper-watchlist");
         t.setDaemon(true);
         return t;
@@ -411,6 +414,7 @@ final class Watchlist {
         changes(c).add(it, profileNow(c), r -> {
             if (r == Result.SAVED) OneList.look(c.getApplicationContext(), true);
             if (r == Result.FULL) Say.show(c, Tr.s(R.string.wl_full, MAX), android.widget.Toast.LENGTH_LONG);
+            if (r == Result.NO_ROOM) Say.show(c, Tr.s(R.string.tv_full), android.widget.Toast.LENGTH_LONG);
             if (done != null) done.done(r);
         });
     }
@@ -418,6 +422,7 @@ final class Watchlist {
     /** Removes a title from the Watchlist of the profile on now (see {@link Changes#remove}); main thread. */
     static void remove(Context c, Nuvio.Item it, Done done) {
         changes(c).remove(it, profileNow(c), r -> {
+            if (r == Result.NO_ROOM) Say.show(c, Tr.s(R.string.tv_full), android.widget.Toast.LENGTH_LONG);
             if (r == Result.NO_ANSWER) Say.show(c, NuvioConnect.status(c) == NuvioConnect.SIGN_IN ? Tr.s(R.string.nc_one_again) : Tr.s(R.string.nc_one_stays), android.widget.Toast.LENGTH_LONG);
             if (done != null) done.done(r);
         });
@@ -455,7 +460,7 @@ final class Watchlist {
             @Override public int profileRevision() { return Profiles.revision(app); }
             @Override public String profileId() { return Profiles.activeId(app); }
             @Override public List<Nuvio.Item> load() { return own(app); }
-            @Override public void save(List<Nuvio.Item> list) { Watchlist.save(app, list); }
+            @Override public boolean save(List<Nuvio.Item> list) { return Watchlist.save(app, list); }
             @Override public boolean more() { return OneList.on(app, Profiles.activeId(app)); }
             @Override public boolean elsewhere(Nuvio.Item it, java.util.function.Consumer<Result> end) { return OneList.remove(app, it, end); }
         };
@@ -483,8 +488,7 @@ final class Watchlist {
             for (Nuvio.Item x : list) if (who.same(Ident.of(x))) return Result.ALREADY_SAVED;
             if (list.size() >= MAX && !s.more()) return Result.FULL;
             list.add(0, copy);
-            s.save(list);
-            return Result.SAVED;
+            return s.save(list) ? Result.SAVED : Result.NO_ROOM;
         }
     }
 
@@ -501,8 +505,7 @@ final class Watchlist {
                 }
             }
             if (!removed) return Result.NOT_SAVED;
-            s.save(list);
-            return Result.REMOVED;
+            return s.save(list) ? Result.REMOVED : Result.NO_ROOM;
         }
     }
 
@@ -575,9 +578,14 @@ final class Watchlist {
         return !it.addonArt || Addons.publicArt(url) ? url : null;
     }
 
-    private static void save(Context c, List<Nuvio.Item> list) {
+    private static boolean save(Context c, List<Nuvio.Item> list) {
         String text = write(list);
-        if (text != null) U.prefs(c).edit().putString(PREF_KEY, text).apply();
+        android.content.SharedPreferences p = U.prefs(c);
+        String was = p.getString(PREF_KEY, null);
+        if (text == null) return false;
+        if (p.edit().putString(PREF_KEY, text).commit()) return true; // written down before it says "Saved"
+        p.edit().putString(PREF_KEY, was).apply(); // on a full TV it was only so until Vesper starts again
+        return false;
     }
 
     /** Null when it can't be written. */

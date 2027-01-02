@@ -90,7 +90,7 @@ final class SpotSource {
         String src = of(p);
         List<Nuvio.Item> from = new ArrayList<>();
         if (CW.equals(src)) {
-            from = HomeActivity.readContinue(app, U.nuvioPkg(app), p.getBoolean(U.P_HERO_FILL, true)).continueWatching;
+            from = HomeActivity.readContinue(app, U.nuvioPkg(app), p.getBoolean(U.P_HERO_FILL, true), new Streaming.Look(true)).continueWatching;
         } else if (WL.equals(src)) {
             from = Watchlist.newest(Watchlist.load(app));
         } else if (!TextUtils.isEmpty(src)) {

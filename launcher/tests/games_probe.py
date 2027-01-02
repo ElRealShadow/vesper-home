@@ -30,7 +30,7 @@ def block(start):
 
 
 parts = "\n".join(block(s) for s in (
-    "    private void fillWatchlist() {", "    private void showGames(", "    private void newScore(", "    private void gameHero(", "    private FrameLayout makeGameTile(", "    private void loadGames() {", "    static boolean ofChannels(",
+    "    private void fillWatchlist() {", "    private List<String> sides() {", "    private void nameList(", "    private void addList(", "    private LinearLayout rowOf(", "    private boolean isListRow(", "    private void showGames(", "    private void newScore(", "    private void gameHero(", "    private FrameLayout makeGameTile(", "    private void loadGames() {", "    static boolean ofChannels(",
     "    private void takeWaitingLists() {", "    private void takeWaitingGames() {", "    private void applyFyPendingOnLeave() {", "    private boolean inWatchlistRow() {", "    private void menuChanged() {", "    private void showAddonShelf(", "    private String savedSide() {", "    private void saveSide(", "    private String sideName(",
     "    private Addons.HomeList aoListOf(", "    private Folders.Shelf collectionOf(", "    private static boolean isCollection(", "    private String rowShelf() {", "    static List<String> listShelves(",
     "    private static final class PictureTile extends FrameLayout {", "    private static final class HeroState {"))
@@ -42,7 +42,7 @@ ANDROID = {
     "android/content/Context": "public class Context { public ContentResolver getContentResolver() { return ContentResolver.TV; } public Object getPackageManager() { return null; } public Context getApplicationContext() { return this; } }",
     "android/content/ContentResolver": """public class ContentResolver { public static final ContentResolver TV = new ContentResolver();
         public java.util.List<java.util.Map<String, String>> channels = new java.util.ArrayList<>(), cards = new java.util.ArrayList<>(); public String fail = ""; public int asked;
-        public android.database.Cursor query(android.net.Uri u, String[] cols, String a, String[] b, String s) { asked++;
+        public android.database.Cursor query(android.net.Uri u, String[] cols, String a, String[] b, String s) { asked++; if (cols == null) throw new RuntimeException("no such column: split_id"); // a TV brought up to Android 12: asked for everything it says nothing
             if (fail.equals("no")) throw new SecurityException("not allowed"); if (fail.equals("null")) return null;
             if (u.s.equals("content://android.media.tv/channel")) return new android.database.Cursor(channels, cols);
             java.util.List<java.util.Map<String, String>> l = new java.util.ArrayList<>(); for (java.util.Map<String, String> m : cards) if (u.s.equals("cards/" + m.get("channel_id"))) l.add(m); return new android.database.Cursor(l, cols); } }""",
@@ -90,7 +90,7 @@ public class HomeActivity extends Context {
         void removeAllViews() { made = 0; for (View v : kids) { v.parent = null; if (focused == v) focused = null; } kids.clear(); } void add(View v) { v.parent = this; kids.add(v); made++; } int made; }
     static class LinearLayout extends ViewGroup {}
     static class FrameLayout extends ViewGroup { FrameLayout(Context c) {} }
-    static class AnchoredRow extends ViewGroup { static final int AT_CARD = -1; int getScrollX() { return 0; } void restoreFocusAfterRefresh(View t, int x, java.util.function.BooleanSupplier ok) { if (ok.getAsBoolean()) t.requestFocus(); } }
+    static class AnchoredRow extends ViewGroup { static final int AT_CARD = -1; int rest() { return 0; } void restoreFocusAfterRefresh(View t, int x, java.util.function.BooleanSupplier ok) { if (ok.getAsBoolean()) t.requestFocus(); } }
     static class TextView extends View { String text = ""; void setText(String s) { text = s; } }
     static class ImageView extends View { String shows; }
     static class V { static void unclip(View v) {} }
@@ -99,13 +99,16 @@ public class HomeActivity extends Context {
     static class Nuvio { static class Item { String title, channel; float progress() { return 0; } Item(String t) { title = t; } } }
     static class Watchlist { static List<Nuvio.Item> l = new ArrayList<>(); static List<Nuvio.Item> load(Context c) { return l; } static List<Nuvio.Item> newest(List<Nuvio.Item> a) { return a; } }
     static class ForYou { static String itemKey(Nuvio.Item it) { return it.title; } }
+    final Runnable sawTask = () -> {};
+    // each list its own row, with all the shelves at once (after 1.10.1): shelf_stage_probe.py plays those; here the lists share the one row
+    static class ListRow { LinearLayout row; } boolean ownRows; List<ListRow> listRows = new ArrayList<>(); ListRow listRowOf(String side) { return null; } void fillLists() { throw new AssertionError("a row each"); }
     static class Addons { static final String P_SHELF_SIDE = "side"; static class HomeList { String key, name, addonName; HomeList(String k) { key = k; name = "List " + k; addonName = "An add-on"; } } }
     static class Folders { static class Folder {} static class Shelf { String title; List<Folder> folders = new ArrayList<>(); } }
     static class ShelfStage { List<String> l = new ArrayList<>(); String at; void lists(List<String> n, List<String> co) { if (!co.isEmpty()) throw new AssertionError("no collections here"); l = n; if (!n.contains(at)) at = n.isEmpty() ? null : n.get(0); } String list() { return at; } int turn() { return 0; } }
     static class HeldFocus {}
-    static class Main { void post(Runnable r) { posted.add(r); } } static class Io { void execute(Runnable r) { io.add(r); } }
+    static class Main { void post(Runnable r) { posted.add(r); } void postDelayed(Runnable r, long ms) {} void removeCallbacks(Runnable r) {} } static class Io { void execute(Runnable r) { io.add(r); } }
     static final List<Runnable> posted = new ArrayList<>(), io = new ArrayList<>();
-    static class U { static final Main MAIN = new Main(); static final Io IO = new Io(); static final String P_WL_FY = com.vesper.home.U.P_WL_FY, P_FY_ON = "fy_on", P_GAMES = com.vesper.home.U.P_GAMES, P_SEE_ALL_FIRST = "s"; }
+    static class U { static final Main MAIN = new Main(); static final Io IO = new Io(), HERE = IO; static final String P_WL_FY = com.vesper.home.U.P_WL_FY, P_FY_ON = "fy_on", P_GAMES = com.vesper.home.U.P_GAMES, P_SEE_ALL_FIRST = "s"; }
     final Prefs prefs = new Prefs();
     final ShelfStage stage = new ShelfStage();
     LinearLayout wlRow = new LinearLayout(), wlBlock = new LinearLayout(); AnchoredRow scroll = new AnchoredRow(); { wlRow.parent = scroll; }
@@ -249,6 +252,8 @@ public class HomeActivity extends Context {
 '''
 U = '''package com.vesper.home;
 class U { static final String VESPERTV = "com.nox.nox_iptv", P_WL_FY = "wl_fy", P_GAMES = "games_today"; static boolean vesperTv = true; static boolean isInstalled(Object pm, String p) { return vesperTv && VESPERTV.equals(p); } }'''
+rows = (src / "Nuvio.java").read_text(encoding="utf-8")
+NUVIO = "package com.vesper.home;\nclass Nuvio {\n" + rows[rows.index("    private static final String[] BOTH = {"):rows.index("    /**\n     * When you last watched it;")] + "}"
 apps = (src / "Apps.java").read_text(encoding="utf-8")
 own = apps[apps.index("    static boolean ownPage(String action) {"):]
 own = own[:own.index("\n    }\n") + 6] + "\n" + next(l for l in apps.split("\n") if l.startswith("    private static final String ADD_ACCESSORY = "))
@@ -257,7 +262,7 @@ code = HOME.replace("//OWN", own).replace("//PARTS", parts).replace("SharedPrefe
 java = os.environ.get("JAVA_HOME")
 tool = lambda n: str(Path(java) / "bin" / n) if java else shutil.which(n) or "/opt/homebrew/opt/openjdk@17/bin/" + n
 with tempfile.TemporaryDirectory() as d:
-    files = {"com/vesper/home/HomeActivity": code, "com/vesper/home/U": U, "com/vesper/home/Games": (src / "Games.java").read_text(encoding="utf-8")}
+    files = {"com/vesper/home/HomeActivity": code, "com/vesper/home/U": U, "com/vesper/home/Games": (src / "Games.java").read_text(encoding="utf-8"), "com/vesper/home/Nuvio": NUVIO}
     for n, t in ANDROID.items():
         files[n] = "package " + n.rsplit("/", 1)[0].replace("/", ".") + ";\n" + t
     for n, t in files.items():

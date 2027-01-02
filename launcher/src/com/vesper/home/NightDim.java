@@ -24,7 +24,7 @@ final class NightDim {
     /** Black at about a quarter. */
     static final int ALPHA = 64;
     static final int FADE_MS = 400;
-    /** Where Evening mode has no sunrise from the weather: half past seven (V.eveningNow's own default). */
+    /** Where the sun doesn't come up today, or doesn't go down: half past seven. */
     static final int RISE_DEFAULT_MIN = 7 * 60 + 30;
 
     /**
@@ -66,7 +66,7 @@ final class NightDim {
     static void toggle(SharedPreferences p) {
         long now = System.currentTimeMillis();
         if (on(p)) p.edit().remove(U.P_NIGHT_DIM).apply();
-        else p.edit().putLong(U.P_NIGHT_DIM, end(now, p.getInt("sun_rise_min", RISE_DEFAULT_MIN), TimeZone.getDefault())).apply();
+        else p.edit().putLong(U.P_NIGHT_DIM, end(now, Sun.morning(p), TimeZone.getDefault())).apply();
     }
 
     private static final Map<View, ColorDrawable> LAYERS = new WeakHashMap<>();
@@ -106,7 +106,7 @@ final class NightDim {
         for (View decor : new ArrayList<>(LAYERS.keySet())) {
             if (decor == null || decor.getWindowVisibility() != View.VISIBLE) continue;
             SharedPreferences p = U.prefs(decor.getContext());
-            apply(decor, p.getBoolean(U.P_REDUCED_MOTION, false), true);
+            apply(decor, Motion.reduced(decor.getContext()), true);
             dark |= on(p);
         }
         if (dark) U.MAIN.postDelayed(MORNING, LOOK_MS);

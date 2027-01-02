@@ -3,8 +3,8 @@
      Test builds for the TV are 1.7.0-beta.N; the release is 1.7.0. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.vesper.minimalist"
-    android:versionCode="110000"
-    android:versionName="1.10.0">
+    android:versionCode="110020"
+    android:versionName="1.10.2">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
 
@@ -58,6 +58,7 @@
         <package android:name="com.xgimi.xhplayer" />
         <package android:name="com.xgimi.atmosphere" />
         <package android:name="com.google.android.tvlauncher" />
+        <package android:name="com.amazon.tv.inputpreference.service" />
     </queries>
 
     <application

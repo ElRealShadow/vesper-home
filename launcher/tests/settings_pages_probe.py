@@ -67,7 +67,7 @@ class Context {
 }
 class Bundle {}
 class Events { static class What { static final Object TV_HOME = null, IN_FRONT = null, LEFT = null, OTHER_APP = null; } static void note(Object c, Object what) {} }
-class LastLists { static String nuvioIn(Intent i) { return null; } static boolean fresh(Context c, String n) { return false; } static void openedBy(Context c, String n) {} static String appIn(Intent i) { return null; } } // Nuvio, 1.10: last_lists_probe
+class LastLists { static String nuvioIn(Intent i) { return null; } static boolean fresh(Context c, String n) { return false; } static void openedBy(Context c, String n) {} static String appIn(Intent i) { return null; } static String page(Intent i) { return null; } static Object prefs(Context c) { return null; } static boolean otherPage(Object p, String n, String page) { return false; } static void went(Object p, String app, String page, boolean anew) {} } // Nuvio, 1.10: last_lists_probe
 class NuvioConnect { static void opening(Context c, String app) {} } // back from the player: nuvio_connect_probe
 class Apps {
     static final String ADD_ACCESSORY = "@ACCESSORY@";
@@ -99,6 +99,7 @@ class Service extends Context {
     String getPackageName() { return VESPER; }
     void bounceBack(String p, String c) {} void doJob(int key, String job) {} boolean quietNetflix() { return false; }
     boolean isActivity(String pkg, String cls) { return cls.contains("Activity"); }
+    static class HomeActivity { static boolean ambientUp; } static void clearCorner() {}
     void seeRecents(String pkg, String cls) {} // stripped_tv_probe runs that one
 @SERVICE@
 

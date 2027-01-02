@@ -37,12 +37,30 @@ final class SeeAll {
     /** TMDB's pages, for a row of a streaming page (1.9.2): this many titles each. */
     static final int TMDB_PAGE = 20;
 
+    /** What comes after a list's first page (1.10.1): not known (not asked, or no answer in time), nothing, or more titles. */
+    static final int UNKNOWN = -1, NOTHING = 0, MORE = 1;
+
     /**
      * Whether an add-on list's row on Home ends in a See all card: only where there is more to see. The add-on pages
-     * the list, or its first page held more titles than the shelf keeps ({@code firstPage}: -1 when not known).
+     * the list and didn't say that nothing follows ({@code after}), or its first page held more titles than the shelf
+     * keeps ({@code firstPage}: -1 when not known).
      */
-    static boolean offered(boolean paged, int firstPage, int onShelf) {
-        return paged || firstPage > onShelf;
+    static boolean offered(boolean paged, int firstPage, int onShelf, int after) {
+        return firstPage > onShelf || paged && after != NOTHING;
+    }
+
+    /**
+     * Whether the add-on is asked what comes after its first page: the shelf holds all of that, so a See all card could be
+     * for nothing. The count alone doesn't tell: an add-on may leave titles out of a page. TMDB's twenty nearly always go on.
+     */
+    static boolean asks(boolean paged, int firstPage, int onShelf) {
+        return paged && firstPage > 0 && firstPage <= onShelf && firstPage != TMDB_PAGE;
+    }
+
+    /** What the next page says: nothing, also when it has only titles of the first one ("skip" ignored) or none it can show ({@link #key}: null). */
+    static int after(List<String> first, List<String> next) {
+        for (String k : next) if (k != null && !first.contains(k)) return MORE;
+        return NOTHING;
     }
 
     /** Whether a streaming page's row ends in a See all card (1.9.2): titles, and TMDB counts more pages behind them. */

@@ -3,7 +3,6 @@ package com.vesper.home;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.provider.Settings;
 import android.view.Choreographer;
 import android.view.View;
 
@@ -197,13 +196,7 @@ final class AtmosphereView extends View {
     }
 
     private void checkAnimScale() {
-        try {
-            float sc = Settings.Global.getFloat(getContext().getContentResolver(),
-                    Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
-            animationsAllowed = sc > 0.01f;
-        } catch (Throwable ignored) {
-            animationsAllowed = true;
-        }
+        animationsAllowed = !Motion.off(Motion.tvSpeed(getContext()));
     }
 
     /** Maps saved preference + live Open-Meteo WMO code into the active visual effect. */
@@ -262,15 +255,15 @@ final class AtmosphereView extends View {
     static boolean hasSnowRim(int eff) { return eff == EFF_SNOW; }
 
     void setEffect(int eff) {
+        checkAnimScale(); // also when nothing else changed: the TV's own setting can have
+        setVisibility(eff == EFF_NONE || !animationsAllowed ? GONE : VISIBLE); // never standing still in the air
         if (this.effect == eff) {
             updateLoop();
             return;
         }
         this.effect = eff;
-        checkAnimScale();
         seed();
         pace.reset(baseLevel());
-        setVisibility(eff == EFF_NONE ? GONE : VISIBLE);
         updateLoop();
         invalidate();
     }

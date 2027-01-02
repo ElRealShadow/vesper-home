@@ -95,7 +95,8 @@ public class NavProbe {
     final Map<String,Label> labelFns=new HashMap<>();
     List<AppSize> bigApps=new ArrayList<>();
     boolean remeasureOnResume;
-    LinearLayout rowBase(String title,String subtitle,boolean personal) {return new LinearLayout();}
+    static class Row extends LinearLayout { TextView val; void value(TextView v) {val=v;} }
+    LinearLayout rowBase(String title,String subtitle,boolean personal) {return new Row();}
     TextView settingsText(Object ctx,String t,float size,int colour,Object font) {return new TextView();}
     void focusStyle(View row,TextView value) {}
     void refreshAll() {}
@@ -217,6 +218,7 @@ class ViewGroup extends View {
     void setGravity(int g) {}
 }
 class LinearLayout extends ViewGroup { static class LayoutParams { LayoutParams(int w, int h) {} LayoutParams(int w, int h, float f) {} } }
+class Row extends LinearLayout { Row(Object c) {} }
 class TextView extends View { void setSingleLine(boolean b) {} CharSequence text = ""; int colour; CharSequence getText() { return text; } void setText(CharSequence t) { text = t; } void setTextColor(int c) { colour = c; } }
 class ScrollView { void scrollTo(int x, int y) {} }
 class Gravity { static final int CENTER_VERTICAL = 0; }
@@ -237,12 +239,13 @@ class Main { static List<Runnable> soon = new ArrayList<>(); static int posts; s
 /** Work off the main thread: at once, or when you say so. */
 class Off { static List<Runnable> held; void execute(Runnable r) { if (held == null) r.run(); else held.add(r); } static void go() { List<Runnable> all = held; held = null; for (Runnable r : all) r.run(); } }
 class U {
-    static final Off IO = new Off();
+    static final Off IO = new Off(), HERE = IO;
+    static void go(Off lane, Runnable job, Runnable lost) { lane.execute(job); }
     static final Main MAIN = new Main(); static final Object REG = null; static final int WRAP = -2, MATCH = -1;
     static final String P_SPOT_TYPE = "a", P_SPOT_MIN_RATING = "b", P_HERO_SECS = "c", P_SPOT_REFRESH = "d", P_SPOT_MIX_FY = "e", P_FY_ON = "f", P_GAMES = "games_today",
-            P_HERO_FILL = "g", P_OPENED = "op", P_LIVE_HOME = "h", P_ATMOSPHERE = "at", P_POSTER_LABELS = "pl", P_CINEMA_DOCK = "dock", P_DOCK_SHAPE = "ds", P_APPS_FIRST = "af", P_HDMI_BUTTON = "hd",
+            P_HERO_FILL = "g", P_OPENED = "op", P_LIVE_HOME = "h", P_ATMOSPHERE = "at", P_POSTER_LABELS = "pl", P_CINEMA_DOCK = "dock", P_DOCK_SHAPE = "ds", P_APPS_FIRST = "af", P_MINIMAL = "mm", P_HDMI_BUTTON = "hd",
             P_ONE_SHELF = "os", P_LIST_SHELVES = "ls", P_SERVICES = "sv", P_SEE_ALL_FIRST = "sa", P_TEMP_F = "tf", P_CLOCK_24H = "c24", P_CLOCK_DATE = "cd", P_AMBIENT_MIN = "am", P_AMBIENT_ART = "aa",
-            P_AMBIENT_CLOCK = "ac", P_AMBIENT_COVER = "cover", P_REDUCED_MOTION = "rm", P_WHOLE_CARDS = "wc", P_INTRO = "in";
+            P_AMBIENT_CLOCK = "ac", P_AMBIENT_COVER = "cover", P_AMBIENT_REST = "rest", P_REDUCED_MOTION = "rm", P_WHOLE_CARDS = "wc", P_INTRO = "in";
     static int s(float n) { return (int) n; } static int alpha(int c, float a) { return c; }
     static Object llp(int w, int h, int l, int t, int r, int b) { return null; }
     static LinearLayout row(Object c) { return new LinearLayout(); } static LinearLayout col(Object c) { return new LinearLayout(); }
@@ -259,12 +262,14 @@ class Prefs {
     Prefs edit() { return this; } Prefs putString(String k, String v) { m.put(k, v); return this; } void apply() {}
 }
 class Glyphs { static Object appIcon(Object c, String p, int s) { return null; } static CharSequence with(Object i, CharSequence t) { return t; } }
+class Motion { static float tv = 1f; static boolean reduced(PagesProbe p) { return p.prefs.m.containsKey(U.P_REDUCED_MOTION) ? p.prefs.getBoolean(U.P_REDUCED_MOTION, false) : tv == 0f; } }
+class Rest { static final int NEVER = 0, HOUR = 1, NIGHT = 2; }
 class SpotSource { static boolean own; static boolean own(Object c) { return own; } static String name(Object c) { return own ? "Mine" : "Vesper"; } }
 class Folders { static boolean any(Object c) { return true; } static class Shelf { String title = "Studios"; } static class Kept { List<Shelf> shown = new ArrayList<>(), shelves = shown, inClassic = shown; } static Kept load(Object c) { return new Kept(); } }
 /** A backup put back. */
 class Backup { static int restores; static int restoreGeneration() { return restores; } }
 class HomeActivity { static int told; static void accountChanged() { told++; } static boolean hasHdmiInput(Object c) { return true; } }
-class Weather { static String locationValue(Object p) { return "Automatic"; } }
+class Weather { static boolean fahrenheit(String c) { return false; } static String locationValue(Object p) { return "Automatic"; } }
 class TextUtils { static String join(String s, List<String> l) { return String.join(s, l); } }
 class AvatarArt { static class AvatarView extends View { AvatarView(Object c) {} void bind(Object c, Profiles.Profile p) {} void setRing(boolean b) {} } }
 /** The people in Vesper; none until one is added, and then the TV's own is the first. */
@@ -453,9 +458,9 @@ public class PagesProbe extends Screen {
         if (backPage == null) focusRailCategory(page);
         if (backPage != null) focusRow(back);
     }
-    boolean dnsOn() { return false; } Object getContentResolver() { return null; } static String otherDns(String a, String b) { return null; }
+    boolean dnsOn() { return false; } Object getContentResolver() { return null; } static String otherDns(String a, String b) { return null; } String vespersDns(String host) { return ""; }
     void confirmRun(String a, String b, java.util.function.Supplier<String> c, On d, Runnable e) {}
-    boolean fullOff() { return false; } boolean fastAnim() { return false; } boolean googleHomeHere() { return false; } boolean installed(String p) { return true; } boolean enabled(String p) { return true; }
+    static final String NEXTDNS = "", DNS_BACK = "", POWER_BACK = "", ANIMATION_BACK = ""; boolean fullOff() { return false; } boolean fastAnim() { return false; } void ours(String w, boolean on) {} boolean googleHomeHere() { return false; } boolean installed(String p) { return true; } boolean enabled(String p) { return true; }
     static boolean withRecommendations(boolean g, boolean i) { return recs; }
     // over to the setup, and back
     /** Out of sight nothing has the highlight; in sight again, Android puts it on the first thing in Settings: Profiles, which opens its page. */
@@ -584,12 +589,12 @@ public class PagesProbe extends Screen {
         prefs.m.put(U.P_CINEMA_DOCK, false); p.refreshAll(); is(true, !p.on(SettingsIndex.DOCK_SHAPE), "Classic"); is(1, p.rebuilt, "Large goes with the dock: Settings looks at its size"); is(SettingsIndex.DOCK.title(), at(), "the highlight stays on the switch");
         p.go("shelves"); is(true, !p.on(SettingsIndex.ONE_SHELF) && !p.on(SettingsIndex.LIST_SHELVES) && p.on(SettingsIndex.SERVICES), "Classic's rows"); p.focusRow(null); is(SettingsIndex.SERVICES.title(), at(), "the first one there is");
         p.said = null; p.jumpTo(SettingsIndex.LIST_SHELVES); is(SettingsIndex.DOCK.title(), at(), "Search: One shelf at a time is hidden too, so to the dock"); is(SettingsIndex.ONE_SHELF.needs(), p.said, "and what to turn on");
-        prefs.m.clear(); p.go("shelves"); is(true, p.on(SettingsIndex.ONE_SHELF) && p.on(SettingsIndex.LIST_SHELVES), "the dock's"); prefs.m.put(U.P_ONE_SHELF, false); p.refreshAll(); is(false, p.on(SettingsIndex.LIST_SHELVES), "a shelf for each list: one at a time"); prefs.m.clear();
+        prefs.m.clear(); p.go("shelves"); is(true, p.on(SettingsIndex.ONE_SHELF) && p.on(SettingsIndex.LIST_SHELVES), "the dock's"); prefs.m.put(U.P_ONE_SHELF, false); p.refreshAll(); is(true, p.on(SettingsIndex.LIST_SHELVES), "a shelf for each list: with all of them at once too (after 1.10.1)"); prefs.m.put(U.P_CINEMA_DOCK, false); p.go("shelves"); is(false, p.on(SettingsIndex.LIST_SHELVES), "not in Classic"); prefs.m.clear();
 
         // the clock, Ambient and music
         p.go("clock"); is(true, p.on(SettingsIndex.TEMP_UNIT) && p.on(SettingsIndex.WEATHER_PLACE), "with the weather"); prefs.m.put("weather", false); p.refreshAll(); is(true, !p.on(SettingsIndex.TEMP_UNIT) && !p.on(SettingsIndex.WEATHER_PLACE) && p.on(SettingsIndex.CLOCK_24H), "without"); prefs.m.clear();
-        p.go("ambient"); is(true, !p.on(SettingsIndex.AMBIENT_ART) && !p.on(SettingsIndex.AMBIENT_CLOCK) && p.on(SettingsIndex.SCREENSAVER), "Ambient never shows"); saver = true; p.refreshAll(); is(true, p.on(SettingsIndex.AMBIENT_ART) && p.on(SettingsIndex.AMBIENT_CLOCK), "it's the TV's screensaver");
-        saver = false; prefs.m.put(U.P_AMBIENT_MIN, 5); p.refreshAll(); is(true, p.on(SettingsIndex.AMBIENT_ART) && p.on(SettingsIndex.AMBIENT_CLOCK), "or after five minutes"); prefs.m.clear(); p.go("music"); is(true, p.on(SettingsIndex.AMBIENT_MUSIC), "While music plays is always there: what it waits for is on another page");
+        p.go("ambient"); is(true, !p.on(SettingsIndex.AMBIENT_ART) && !p.on(SettingsIndex.AMBIENT_CLOCK) && !p.on(SettingsIndex.AMBIENT_REST) && p.on(SettingsIndex.SCREENSAVER), "Ambient never shows"); saver = true; p.refreshAll(); is(true, p.on(SettingsIndex.AMBIENT_ART) && p.on(SettingsIndex.AMBIENT_CLOCK), "it's the TV's screensaver");
+        saver = false; prefs.m.put(U.P_AMBIENT_MIN, 5); p.refreshAll(); is(true, p.on(SettingsIndex.AMBIENT_ART) && p.on(SettingsIndex.AMBIENT_CLOCK) && p.on(SettingsIndex.AMBIENT_REST), "or after five minutes"); prefs.m.clear(); p.go("music"); is(true, p.on(SettingsIndex.AMBIENT_MUSIC), "While music plays is always there: what it waits for is on another page");
 
         // Live TV: what's only for Vesper's own guide hides while another app opens it
         Playlist.set = false; Apps.guide = null; p.go("livetv");

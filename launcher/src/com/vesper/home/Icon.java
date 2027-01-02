@@ -12,7 +12,7 @@ final class Icon extends View {
     static final int HDMI = 4, GEAR = 5, SLIDERS = 6, WALL = 7, SEARCH = 8, PLAY = 9, INFO = 10, NEXT = 12, APPS = 14,
             CHECK = 15, SUN = 17, MOON = 18, MIC = 26, CLOSE = 27, GRID9 = 28, USER = 29, STORAGE = 31, BACKUP = 32,
             VESPER_STAR = 33, NOTE = 38, STAR_GRID = 39, LIVE_SET = 40, PHONE = 41, TRAILER = 42,
-            DOWN = 43, STAR = 44, STAR_LINE = 45, LIST = 46, SWAP = 47, GLOBE = 48, OUT = 49;
+            DOWN = 43, STAR = 44, STAR_LINE = 45, LIST = 46, SWAP = 47, GLOBE = 48, OUT = 49, LIVE_DOT = 50, HOUSE = 51;
 
     private final int type;
     private int color = 0xFFFFFFFF;
@@ -43,9 +43,22 @@ final class Icon extends View {
 
     void setColor(int c) { color = c; invalidate(); }
 
+    /** CHECK: a star in its place ({@link Light#saved}), and its light; null: only the tick. */
+    private float[] saved;
+    private android.graphics.RadialGradient savedLight;
+    private int savedColor;
+
+    void setSaved(float[] at, int star) {
+        if (at != null && (savedLight == null || star != savedColor)) savedLight = new android.graphics.RadialGradient(12, 12, 12 * Light.SAVED_GLOW,
+                U.alpha(star, Light.SAVED_LIGHT), U.alpha(star, 0f), android.graphics.Shader.TileMode.CLAMP);
+        savedColor = star;
+        saved = at;
+        invalidate();
+    }
+
     int type() { return type; }
 
-    /** STAR_GRID, LIVE_SET: the star's colour; the rest keeps {@link #setColor}'s. */
+    /** STAR_GRID, LIVE_SET: the star's colour (LIVE_DOT: the dot's); the rest keeps {@link #setColor}'s. */
     void setAccentColor(int c) { accent = c; screen = Light.screen(c); invalidate(); }
 
     /** STAR_GRID, LIVE_SET: how lit the tile is, 0 (at rest) to 1 (with the highlight); see {@link Light}. */
@@ -205,6 +218,13 @@ final class Icon extends View {
                 path.moveTo(7.6f, 12.2f); path.lineTo(4, 15.8f); path.lineTo(7.6f, 19.4f);
                 c.drawPath(path, p);
                 break;
+            case HOUSE: // the remote's Home
+                path.reset();
+                path.moveTo(3.5f, 11.2f); path.lineTo(12, 4); path.lineTo(20.5f, 11.2f);
+                path.moveTo(5.8f, 9.6f); path.lineTo(5.8f, 18); path.quadTo(5.8f, 20, 7.8f, 20); path.lineTo(16.2f, 20); path.quadTo(18.2f, 20, 18.2f, 18); path.lineTo(18.2f, 9.6f);
+                path.moveTo(9.7f, 20); path.lineTo(9.7f, 14.4f); path.lineTo(14.3f, 14.4f); path.lineTo(14.3f, 20);
+                c.drawPath(path, p);
+                break;
             case GLOBE:
                 c.drawCircle(12, 12, 9, p);
                 c.drawLine(3, 12, 21, 12, p);
@@ -226,6 +246,22 @@ final class Icon extends View {
                 for (int gy = 0; gy < 3; gy++) for (int gx = 0; gx < 3; gx++) c.drawCircle(5 + gx * 7, 5 + gy * 7, 1.9f, fill);
                 break;
             case CHECK:
+                if (saved != null) {
+                    if (saved[0] > 0) {
+                        c.save();
+                        c.rotate(saved[1], 12, 12);
+                        c.scale(saved[0], saved[0], 12, 12);
+                        fill.setColor(0xFFFFFFFF);
+                        fill.setShader(savedLight);
+                        c.drawCircle(12, 12, 12 * Light.SAVED_GLOW, fill);
+                        fill.setShader(null);
+                        fill.setColor(savedColor);
+                        star(path);
+                        c.drawPath(path, fill);
+                        c.restore();
+                    }
+                    p.setAlpha(Math.round(p.getAlpha() * saved[3]));
+                }
                 path.reset(); path.moveTo(5, 12.5f); path.lineTo(10, 17.5f); path.lineTo(19, 7);
                 c.drawPath(path, p);
                 break;
@@ -344,6 +380,15 @@ final class Icon extends View {
                 c.drawRoundRect(r, 4.2f, 4.2f, p);
                 break;
             }
+            case LIVE_DOT: // Classic's TV Guide (1.10.1): the same small TV, too small there for a star
+                p.setStrokeWidth(1.8f);
+                c.drawLine(12, 7.2f, 8, 2.4f, p);
+                c.drawLine(12, 7.2f, 16, 2.4f, p);
+                r.set(2.2f, 7.2f, 21.8f, 21.1f);
+                c.drawRoundRect(r, 4.2f, 4.2f, p);
+                fill.setColor(accent);
+                c.drawCircle(12, 14.15f, 2.9f, fill);
+                break;
         }
         c.restore();
     }

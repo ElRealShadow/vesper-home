@@ -32,7 +32,7 @@ import java.util.Set;
 final class Addons {
     private Addons() {}
 
-    /** The saved add-ons: a JSON array of {"u": base link, "n": name}. A secret (see {@link Backup}). */
+    /** The saved add-ons: a JSON array of {"u": base link, "n": name, "v": from Nuvio}. A secret (see {@link Backup}). */
     static final String P_LIST = "addons_v1";
     /** Goes up whenever an add-on is added, removed or reloaded, so Home and the guide reload what they show. */
     static final String P_REV = "addons_rev";
@@ -52,6 +52,8 @@ final class Addons {
     static final class Addon {
         final String url, fp;
         String name;
+        /** It came along with a list you had in Nuvio ({@link NuvioLists}): that's where Home says its lists are from. */
+        boolean nuvio;
 
         Addon(String url, String name) {
             this.url = url;
@@ -84,6 +86,8 @@ final class Addons {
          * when it said there's nothing. False: it couldn't be reached, and an old copy at best (1.9.2).
          */
         volatile boolean answered;
+        /** What comes after that first page: {@link SeeAll#NOTHING}, {@link SeeAll#MORE}, or not known (1.10.1). Kept with the copy. */
+        int after = SeeAll.UNKNOWN;
     }
 
     private static final Object LOCK = new Object();
@@ -136,7 +140,9 @@ final class Addons {
                 if (o == null) continue;
                 String u = Stremio.baseUrl(o.optString("u", ""));
                 if (u == null || !seen.add(u)) continue;
-                out.add(new Addon(u, o.optString("n", "")));
+                Addon x = new Addon(u, o.optString("n", ""));
+                x.nuvio = o.optBoolean("v");
+                out.add(x);
             }
         } catch (Exception ignored) {}
         return out;
@@ -153,6 +159,7 @@ final class Addons {
                 JSONObject o = new JSONObject();
                 o.put("u", x.url);
                 o.put("n", x.name);
+                if (x.nuvio) o.put("v", true);
                 a.put(o);
             } catch (Exception ignored) {}
         }
@@ -219,7 +226,7 @@ final class Addons {
     private static final List<Runnable> WAITING = new ArrayList<>();
     private static boolean warming;
     /** Its own thread: a screen waiting for its add-ons doesn't wait behind the shared pool's network work. */
-    private static final java.util.concurrent.ExecutorService WARM = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+    private static final java.util.concurrent.ExecutorService WARM = Lanes.of(1, r -> {
         Thread t = new Thread(r, "vesper-addon-warm");
         t.setDaemon(true);
         return t;
@@ -508,7 +515,10 @@ final class Addons {
      * Adds (or reloads) an add-on from a pasted link; on a background thread. Returns the saved add-on, or throws a
      * {@link Stremio.Failure} saying why (never with the link in it).
      */
-    static Addon add(Context c, String raw) throws Stremio.Failure {
+    static Addon add(Context c, String raw) throws Stremio.Failure { return add(c, raw, false); }
+
+    /** {@code nuvio}: {@link Addon#nuvio}. */
+    static Addon add(Context c, String raw, boolean nuvio) throws Stremio.Failure {
         if (Stremio.isConfigurePage(raw)) {
             throw new Stremio.Failure(Tr.s(R.string.ad_settings_page, "Install", "Copy link"), false);
         }
@@ -526,6 +536,7 @@ final class Addons {
         synchronized (LOCK) {
             List<Addon> list = list(c); // again: another one may have been saved while this one downloaded
             Addon added = new Addon(base, got.m.name);
+            added.nuvio = nuvio;
             boolean replaced = false;
             for (int i = 0; i < list.size(); i++) {
                 if (list.get(i).url.equals(base)) { list.set(i, added); replaced = true; }
@@ -605,6 +616,16 @@ final class Addons {
     /** When reading an add-on's manifest again last failed: {@link #refreshStale} waits a while before trying again. */
     private static final Map<String, Long> FAILED_AT = new HashMap<>();
     private static final long RETRY_MS = 30 * 60_000L;
+    /** One that was never read (after a restore, say) sooner: until then its lists aren't on Home. */
+    static final long FIRST_RETRY_MS = 2 * 60_000L;
+
+    /** The internet is back: an add-on that couldn't be reached is asked again. */
+    static void again() {
+        synchronized (FAILED_AT) { FAILED_AT.clear(); }
+    }
+
+    /** Whether Home has fewer lists than were picked, as an add-on couldn't be read yet. */
+    static boolean missing(Context c, int shown) { return parseShelf(U.prefs(c).getString(P_SHELF, "")).size() > shown; }
 
     /**
      * Reads manifests that are a day old (or missing, after a restore) again; on a background thread. Failures keep
@@ -621,11 +642,7 @@ final class Addons {
 
     /** The same, {@code always}: however new its copy is (1.9.3). False: it can't be reached, or couldn't a moment ago. */
     static boolean refresh(Context c, Addon a, boolean always) {
-        long now = System.currentTimeMillis();
-        synchronized (FAILED_AT) {
-            Long failed = FAILED_AT.get(a.fp);
-            if (failed != null && now - failed < RETRY_MS) return false;
-        }
+        long now = System.currentTimeMillis(), up = android.os.SystemClock.elapsedRealtime();
         Long at = null;
         synchronized (LOCK) {
             Object[] m = MANIFESTS.get(a.fp);
@@ -635,13 +652,17 @@ final class Addons {
             File f = manifestFile(c, a.fp);
             if (f.exists()) at = f.lastModified();
         }
-        if (!always && at != null && now - at < MANIFEST_TTL_MS) return true;
+        synchronized (FAILED_AT) {
+            Long failed = FAILED_AT.get(a.fp);
+            if (failed != null && up - failed < (at == null ? FIRST_RETRY_MS : RETRY_MS)) return false;
+        }
+        if (!always && at != null && now - at < MANIFEST_TTL_MS && at <= now) return true;
         try {
             reload(c, a);
             synchronized (FAILED_AT) { FAILED_AT.remove(a.fp); }
             return true;
         } catch (Stremio.Failure f) {
-            synchronized (FAILED_AT) { FAILED_AT.put(a.fp, now); }
+            synchronized (FAILED_AT) { FAILED_AT.put(a.fp, up); }
             return false;
         }
     }
@@ -827,7 +848,7 @@ final class Addons {
                 h.key = homeKey(a.fp, cat.type, cat.id);
                 if (!seen.add(h.key)) continue;
                 h.catalog = cat;
-                h.addonName = a.name;
+                h.addonName = a.nuvio ? "Nuvio" : a.name;
                 h.base = a.url;
                 h.name = listName(cat);
                 out.add(h);
@@ -973,8 +994,8 @@ final class Addons {
     }
 
     /** Whether Home looks at its lists again; both on the clock that never jumps. Pure. */
-    static boolean shelfDue(long askedAt, long now) {
-        return now - askedAt >= SHELF_CHECK_MS;
+    static boolean shelfDue(long askedAt, long now, boolean missing) {
+        return now - askedAt >= (missing ? FIRST_RETRY_MS : SHELF_CHECK_MS);
     }
 
     /** Home's lists asked for at the same time. */
@@ -1052,7 +1073,9 @@ final class Addons {
                     first++;
                     if (keep.length() < SHELF_ITEMS) keep.put(o);
                 }
-                body = new JSONObject().put(SAVED_FIRST, first).put(SAVED_METAS, keep).toString();
+                JSONObject all = new JSONObject().put(SAVED_FIRST, first).put(SAVED_METAS, keep);
+                if (SeeAll.asks(h.catalog.skip, first, SHELF_ITEMS)) all.put(SAVED_AFTER, after(h, a));
+                body = all.toString();
                 h.answered = true; // whether it can be saved or not (Codex's eighth review of 1.9.2)
                 File tmp = new File(f.getPath() + "." + Thread.currentThread().getId() + ".tmp");
                 try (FileOutputStream o = new FileOutputStream(tmp)) { o.write(body.getBytes(StandardCharsets.UTF_8)); }
@@ -1075,13 +1098,46 @@ final class Addons {
         return out;
     }
 
+    /** How long a list waits for what comes after its first page: a slow add-on keeps its See all, as before. */
+    private static final int AFTER_MS = 2000;
+    /** Lanes of their own, as the ones that ask wait for them, and enough for all of those at once: Home's, a page's, and a folder's wall and the Spotlight's. */
+    private static final int AFTER_LANES = SHELF_LANES * 2 + 2;
+    private static final java.util.concurrent.ThreadPoolExecutor AFTER = new java.util.concurrent.ThreadPoolExecutor(AFTER_LANES, AFTER_LANES,
+            10, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>());
+    static { AFTER.allowCoreThreadTimeOut(true); }
+
+    /** What the add-on has after {@code first}, its first page: asked for as See all would. */
+    private static int after(HomeList h, JSONArray first) {
+        java.util.concurrent.Future<JSONArray> next = AFTER.submit(() -> Stremio.pageOrNone(h.base, h.catalog, h.genre, first.length(), AFTER_MS)); // and it lets go by itself: a cancelled request goes on
+        try {
+            return SeeAll.after(keys(first, h), keys(next.get(AFTER_MS, java.util.concurrent.TimeUnit.MILLISECONDS), h));
+        } catch (Throwable late) { // or no answer, or one without a list in it
+            next.cancel(true);
+            return SeeAll.UNKNOWN;
+        }
+    }
+
+    private static List<String> keys(JSONArray a, HomeList h) {
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) out.add(seeAllKey(a.optJSONObject(i), shelfItem(a.optJSONObject(i), h), h));
+        return out;
+    }
+
+    /** See all's key of a title ({@link SeeAll#key}), with the add-on's own id from what it sent: the title itself keeps only an IMDb or TMDB one. */
+    static String seeAllKey(JSONObject o, Nuvio.Item it, HomeList h) {
+        return it == null ? null : SeeAll.key(it.imdbId, o.optString("type", h.catalog.type), o.optString("id", ""), it.title);
+    }
+
+    /** Whether there's a saved copy of a list, however old (1.10.1). */
+    static boolean saved(Context c, HomeList h) { return shelfFile(c, h).exists(); }
+
     /** Whether a list's saved copy can be shown without asking the add-on again. */
     private static boolean fresh(File f, String addonFp) {
         return RELOADS.current(f.getName(), addonFp) && shelfFresh(f.lastModified(), System.currentTimeMillis());
     }
 
-    /** A list's saved copy: its titles ("metas") and, from 1.9.1 on, how many its first page held ("first"). */
-    private static final String SAVED_METAS = "metas", SAVED_FIRST = "first";
+    /** A list's saved copy: its titles ("metas"), from 1.9.1 on how many its first page held ("first"), from 1.10.1 on what comes after it. */
+    private static final String SAVED_METAS = "metas", SAVED_FIRST = "first", SAVED_AFTER = "after";
 
     /** A list's saved copy. Starts with the add-on's fingerprint, so removing the add-on deletes it too (see remove). */
     private static File shelfFile(Context c, HomeList h) {
@@ -1096,10 +1152,12 @@ final class Addons {
     private static JSONArray savedMetas(String body, HomeList h) throws org.json.JSONException {
         if (!body.startsWith("{")) {
             h.firstPage = -1;
+            h.after = SeeAll.UNKNOWN;
             return new JSONArray(body);
         }
         JSONObject o = new JSONObject(body);
         h.firstPage = o.optInt(SAVED_FIRST, -1);
+        h.after = o.optInt(SAVED_AFTER, SeeAll.UNKNOWN);
         JSONArray a = o.optJSONArray(SAVED_METAS);
         return a == null ? new JSONArray() : a;
     }
@@ -1221,7 +1279,7 @@ final class Addons {
                 String v = g.optString(x, "");
                 if (v.isEmpty()) continue;
                 if (sb.length() > 0) sb.append(", ");
-                sb.append(v);
+                sb.append(Streaming.genreWord(v));
             }
             if (sb.length() > 0) it.genre = sb.toString();
         }

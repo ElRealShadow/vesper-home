@@ -104,6 +104,11 @@ final class LiveVideo extends SurfaceView {
         focusRequest = null;
     }
 
+    /** Whether the TV stays on while it plays. Home's muted preview lets it go to sleep: nobody may be watching (1.10.1). */
+    private boolean staysOn = true;
+
+    void maySleep() { staysOn = false; }
+
     void setVideoURI(Uri u, Map<String, String> h) {
         uri = u;
         headers = h;
@@ -123,6 +128,15 @@ final class LiveVideo extends SurfaceView {
 
     boolean isPlaying() {
         return inPlayback() && player.isPlaying();
+    }
+
+    /** Where it is in the stream, in ms; -1 when it doesn't play. */
+    int place() {
+        try {
+            return isPlaying() ? player.getCurrentPosition() : -1;
+        } catch (RuntimeException e) {
+            return -1; // it just broke, and says so in a moment
+        }
     }
 
     /** Height of the current stream's picture: 0 for audio only, -1 before it has started. No call into the player. */
@@ -189,7 +203,7 @@ final class LiveVideo extends SurfaceView {
             mp.setDataSource(getContext(), uri, headers);
             mp.setDisplay(holder);
             mp.setAudioAttributes(attributes());
-            mp.setScreenOnWhilePlaying(true);
+            mp.setScreenOnWhilePlaying(staysOn);
             mp.prepareAsync();
             state = PREPARING;
         } catch (Exception e) {
@@ -309,7 +323,7 @@ final class LiveVideo extends SurfaceView {
 
     /** Resets and releases a player away from the main thread; both can wait on the network for many seconds. */
     static void releaseOffMain(Runnable job) {
-        RELEASER.execute(job);
+        RELEASER.execute(Lanes.safe(job, null));
     }
 
     private AudioAttributes attributes() {

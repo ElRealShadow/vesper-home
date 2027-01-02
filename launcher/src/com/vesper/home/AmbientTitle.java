@@ -13,7 +13,8 @@ import android.widget.TextView;
 /**
  * The film's name in Ambient (1.9.2): its own logo, or its name in small capitals when it has none, when the logo is
  * dark, or when it isn't there in time. The picture never waits for it. At the bottom left and the top left in turns,
- * and moved a little each minute like the clock, so it never stays in one place on the screen. Home's Ambient and the
+ * or where the picture is calm ({@link Calm}), and moved a little each minute like the clock, so it never stays in one
+ * place on the screen. Home's Ambient and the
  * TV's screensaver both use it. Your own wallpapers have no name.
  */
 final class AmbientTitle {
@@ -31,9 +32,8 @@ final class AmbientTitle {
     private final ImageView logo;
     /** Which name is the newest: what an older one still waited for is dropped. */
     private int gen;
-    /** How many names came by: the next one's place. */
+    /** The next one's turn ({@link #onTop}). */
     private int count;
-    private boolean top;
     /** Where the name stands now (the one before it, until the new one is up), and the minute's step (1: not moved yet). */
     private boolean stands;
     private int step = 1;
@@ -75,17 +75,19 @@ final class AmbientTitle {
         return Math.max(out, answered < 0 ? WAIT_MS : Math.min(answered, WAIT_MS));
     }
 
-    /** The picture of {@code it} goes up (null, or one without a name: nothing shows). Returns whether its name is at the top left. */
-    boolean show(final Nuvio.Item it, final int fadeMs) {
+    /** Whether the next name's turn is at the top left. */
+    boolean turn() { return onTop(count); }
+
+    /** The picture of {@code it} goes up (null, or one without a name: nothing shows), its name at the top left or the bottom left. */
+    void show(final Nuvio.Item it, final int fadeMs, final boolean here) {
         final String text = line(it);
         if (text.isEmpty()) {
             hide(fadeMs);
-            return false;
+            return;
         }
         final int g = ++gen;
         drop();
-        top = onTop(count++);
-        final boolean here = top;
+        count = here ? 2 : 1; // the next one's turn is at the other
         final long start = SystemClock.uptimeMillis();
         final long out = box.getVisibility() == View.VISIBLE && box.getAlpha() > 0.02f ? OUT_MS : 0;
         box.animate().cancel();
@@ -95,7 +97,6 @@ final class AmbientTitle {
             if (g != gen || put == null) return; // another picture came, or its name is up in text already
             plan(g, text, bm, here, fadeMs, start + at(out, SystemClock.uptimeMillis() - start));
         });
-        return top;
     }
 
     private void plan(int g, String text, Bitmap bm, boolean here, int fadeMs, long when) {
@@ -113,10 +114,14 @@ final class AmbientTitle {
     }
 
     private void askLogo(final Nuvio.Item it, final int g, final Img.Cb done) {
-        if (!TextUtils.isEmpty(it.logo)) {
-            load(it.logo, done);
+        if (!LogoFit.none(it.logo)) {
+            load(it.logo, orAnother(it.logo, it, g, done));
             return;
         }
+        askTmdb(it, g, done);
+    }
+
+    private void askTmdb(final Nuvio.Item it, final int g, final Img.Cb done) {
         U.IO.execute(() -> {
             String found = null;
             try {
@@ -127,9 +132,17 @@ final class AmbientTitle {
             final String url = found;
             U.MAIN.post(() -> {
                 if (g != gen) return;
-                if (url == null) done.done(null); else load(url, done);
+                if (url == null) done.done(null); else load(url, orAnother(url, it, g, done));
             });
         });
+    }
+
+    /** {@code done}, but for a logo that can't be had or read first another one (1.10.2). */
+    private Img.Cb orAnother(final String url, final Nuvio.Item it, final int g, final Img.Cb done) {
+        return bm -> {
+            if (bm == null && g == gen && LogoFit.other(url)) askTmdb(it, g, done);
+            else done.done(bm);
+        };
     }
 
     private void load(String url, Img.Cb done) {

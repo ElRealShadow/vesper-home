@@ -63,7 +63,7 @@ public class PackageManager {
     public boolean hasSystemFeature(String f) { return false; }
     public PermissionInfo getPermissionInfo(String p, int f) { return new PermissionInfo(); }
     public ProviderInfo resolveContentProvider(String a, int f) { return new ProviderInfo(); }
-    public List<ResolveInfo> queryIntentActivities(android.content.Intent i, int f) { return new ArrayList<>(); }
+    public List<ResolveInfo> queryIntentActivities(android.content.Intent i, int f) { List<ResolveInfo> l = new ArrayList<>(); if ("com.nox.nox_iptv".equals(i.getPackage()) && has.contains(i.getPackage())) l.add(new ResolveInfo()); return l; } // VesperTV takes titles
     public android.content.Intent getLeanbackLaunchIntentForPackage(String p) { return has.contains(p) ? new android.content.Intent("main").setPackage(p) : null; }
     public android.content.Intent getLaunchIntentForPackage(String p) { return null; }
 }
@@ -160,7 +160,7 @@ public class Probe {
         list("");
     }
     static void on(String p) { Profiles.switchTo(c, ids.get(p)); }
-    static List<Nuvio.Item> items() { return HomeActivity.readContinue(c, U.nuvioPkg(c), true).continueWatching; }
+    static List<Nuvio.Item> items() { return HomeActivity.readContinue(c, U.nuvioPkg(c), true, new Streaming.Look(true)).continueWatching; }
     static String names(List<Nuvio.Item> l) { List<String> s = new ArrayList<>(); for (Nuvio.Item it : l) s.add(it.title); Collections.sort(s); return String.join(" ", s); }
     static String see(String p) { on(p); return names(items()); }
     static String see(String p, String films) { list(films); return see(p); }
@@ -264,7 +264,7 @@ public class Probe {
         // the switch itself, before the list is read again
         home("AB");
         see("A", "old"); see("A", "old a1 a2"); see("B", "b1 b2");
-        Nuvio.Result r = HomeActivity.readContinue(c, NUVIO, true);
+        Nuvio.Result r = HomeActivity.readContinue(c, NUVIO, true, new Streaming.Look(true));
         on("A");
         LastLists.atSwitch(c, r);
         eq("a1 a2 old", names(r.continueWatching), "at once A's own row, without B's");
@@ -273,10 +273,10 @@ public class Probe {
         eq("b1 b2", names(r.continueWatching), "and B's");
         LastLists.atSwitch(c, null); // nothing read yet
         list("b1 b2"); tv.add(row(OTHER, "j1", 1, 50));
-        on("A"); r = HomeActivity.readContinue(c, NUVIO, true);
+        on("A"); r = HomeActivity.readContinue(c, NUVIO, true, new Streaming.Look(true));
         on("B"); LastLists.atSwitch(c, r);
         eq("b1 b2", names(r.continueWatching), "Jellyfin's is A's: not in B's row for a moment either");
-        list("b1 b2"); r = HomeActivity.readContinue(c, NUVIO, true);
+        list("b1 b2"); r = HomeActivity.readContinue(c, NUVIO, true, new Streaming.Look(true));
         U.prefs(c).edit().putString(U.P_CW_HIDDEN, HomeActivity.cwHideKey(itemOf("b1")) + "=" + (NOW + 1)).apply();
         LastLists.atSwitch(c, r);
         eq("b2", names(r.continueWatching), "a title just hidden doesn't come by either");
@@ -296,7 +296,7 @@ public class Probe {
         eq("b1 b2", see("B", "b1 b2"), "B's list");
         eq(true, kept().contains("|a1|"), "a hidden title is kept too");
         eq("a2 old", see("A"), "and stays away, with B's list on the TV");
-        LastLists.atSwitch(c, r = HomeActivity.readContinue(c, NUVIO, true));
+        LastLists.atSwitch(c, r = HomeActivity.readContinue(c, NUVIO, true, new Streaming.Look(true)));
         eq("a2 old", names(r.continueWatching), "at a switch as well");
         U.prefs(c).edit().remove(U.P_CW_HIDDEN).apply();
         eq("a1 a2 old", names(items()), "shown again while B's list is on the TV: it's back");
@@ -473,6 +473,7 @@ public class Probe {
         c.pm.has.add(ARC);
         U.clearNuvioCache();
         String used = U.nuvioPkg(c), second = used.equals(NUVIO) ? ARC : NUVIO;
+        U.prefs(c).edit().putLong("last_" + used, 1).apply(); // the one opened last
         tv = new ArrayList<>(Arrays.asList(row(used, "old", 9, 50)));
         see("A");
         tv = new ArrayList<>(Arrays.asList(row(used, "a1", 9, 50), row(used, "a2", 9, 50)));
@@ -484,7 +485,7 @@ public class Probe {
         U.clearNuvioCache();
         eq("x", names(items()), "that app gone: nothing of it comes back");
         list("");
-        eq("", names(HomeActivity.readContinue(c, used, true).continueWatching), "also when it's still the one asked for");
+        eq("", names(HomeActivity.readContinue(c, used, true, new Streaming.Look(true)).continueWatching), "also when it's still the one asked for");
 
         // a list that can't be read says nothing
         home("AB");

@@ -35,7 +35,10 @@ turn, and orderWalks goes down and up through every order in every layout, with 
 Which row is where is worked out here on its own (WAYS), never asked from ShelfStage.
 
 1.9.4: your collections are a row of their own in the order, so there are twenty-four; one shelf at a time they take
-turns with your lists in one row, wherever each of the two is. And a row with See all first starts on it."""
+turns with your lists in one row, wherever each of the two is. And a row with See all first starts on it.
+
+After 1.10.1: each list its own row with all the shelves at once (fillLists), next to the collections' rows or without them:
+lists that come, go and change places while you're anywhere, and you stay on your list and your title."""
 from pathlib import Path
 import os
 import shutil
@@ -68,7 +71,8 @@ methods = "\n\n".join(method(s) for s in [
     "    private boolean[] filledShelves()", "    private boolean stackKey(int code, View f)", "    private boolean heroCompact()", "    private void startRowsOver()", "    private List<LinearLayout> visibleShelves()", "    private List<LinearLayout> stackRows()", "    private List<LinearLayout> shelfRows()", "    private static View blockOf(", "    private void bringRow(LinearLayout to, boolean down)", "    private void placeStack(LinearLayout to)", "    private String rowName(LinearLayout row)", "    private void stackCollections(",
     "    private void buildShelves(LinearLayout col)", "    private List<Integer> homeRows()", "    private LinearLayout classicTopRow()", # 1.9.3
     "    private LinearLayout shelfRow(int shelf)", "    private LinearLayout shelfBlock(int shelf)",
-    "    private View firstShelfItem()", "    static int leads(ViewGroup row)", "    private boolean lastShelf(int shelf)", "    private boolean sharedRow()", "    private void buildCollections()", "    static List<String> collectionShelves(", "    private boolean shelfKey(int code, View f)",
+    "    private View firstShelfItem()", "    static int leads(ViewGroup row)", "    private boolean lastShelf(int shelf)", "    private boolean sharedRow()", "    private void buildCollections()", "    private void fillLists()", "    private String ownList(LinearLayout row)", "    private LinearLayout rowOf(String side)", "    private ListRow listRowOf(String side)", "    private boolean isListRow(Object row)", "    private View lastListBlock()",
+    "    private static final class ListRow", "    private int highWithCards(View block)", "    private int stackFits()", "    private static void fromTheStart(LinearLayout row)", "    static List<String> collectionShelves(", "    private boolean shelfKey(int code, View f)",
     "    private void moveShelf(boolean down)", "    private boolean bringList()", "    private String rowShelf()", "    private static boolean isCollection(", "    static List<String> listShelves(", "    private void showShelf(boolean down, boolean focus)",
     "    private void placeShelves()", "    private void shelvesChanged()", "    private void focusNow(View target)",
     "    private void focusSoon(final View target)", "    private void menuChanged()", "    private static void pillLetGo(View cap)", "    private View dockStart()", "    private boolean focusInPlace()",
@@ -81,10 +85,10 @@ methods = "\n\n".join(method(s) for s in [
     "    private static View rowEnd(ViewGroup row, boolean start)", "    private View dockEnd(boolean start)",
     "    private static boolean isDpad(int k)", "    private View startingPoint()", "    private void focusDefault()",
     # 1.9.0: when the Spotlight's films change
-    "    private void restoreSpotlightIfNeeded()", "    static boolean callOffComing(", "    private static boolean isTrendKey(Object key)", "    static int spotPlace(", "    static boolean dockAppTag(Object tag)",
+    "    private void restoreSpotlightIfNeeded()", "    private void greetWithoutPicture()", "    private void forgetArt()", "    private void dropWall()", "    static boolean callOffComing(", "    private static boolean isTrendKey(Object key)", "    static int spotPlace(", "    static boolean dockAppTag(Object tag)",
     "    static int spotTurn(", "    private int spotPlaceNow()", "    private boolean spotCovered()", "    private void spotArm(boolean restart)",
     # 1.9.1: What's new and the way back from it
-    "    private void openWhatsNew(boolean offer)", "    private void backFromWhatsNew(View t)", "    private View returnTarget(", "    private void takePill()",
+    "    private void openWhatsNew(boolean offer)", "    private void backFromWhatsNew(View t)", "    private View returnTarget(", "    private void takePill()", "    private View detailsReturnTarget()", "    private void openDetails(Nuvio.Item item)", "    private void openDetails(Nuvio.Item item, boolean fromSearch)", "    private void fromSearch()",
     "    private void armTrend(long delayMs)", "    private void disarmTrend()", "    static long trendLeft(", "    static final class Countdown",
 ])
 methods += "\n\n" + method("    private final Runnable trendTick = new Runnable() {") + ";"
@@ -130,7 +134,7 @@ public class HomeActivity {
         ViewGroup parent; int vis = VISIBLE, id = NO_ID, scrollX; boolean focusable = true; Object tag; float alpha = 1f, ty; String name = "";
         Anim anim;
         ViewGroup getParent() { return parent; }
-        int minHeight; void setMinimumHeight(int h) { minHeight = h; }
+        int minHeight; void setMinimumHeight(int h) { minHeight = h; } void measure(int w, int h) {} int getMeasuredHeight() { return 60; }
         Object getTag() { return tag; }
         int getId() { return id; }
         int getScrollX() { return scrollX; }
@@ -184,7 +188,6 @@ public class HomeActivity {
         final List<View> kids = new ArrayList<>();
         void addView(View v) { add(v); }
         void addView(View v, int at, LinearLayout.LayoutParams p) { kids.add(at, v); v.parent = this; }
-        void measure(int w, int h) {} int getMeasuredHeight() { return 60; }
         int getChildCount() { return kids.size(); }
         View getChildAt(int i) { return i < 0 || i >= kids.size() ? null : kids.get(i); }
         int indexOfChild(View v) { return kids.indexOf(v); }
@@ -238,6 +241,12 @@ public class HomeActivity {
     }
     static class AnchoredRow extends HorizontalScrollView {
         AnchoredRow() { focusable = false; scrollers.add(this); }
+        /** Its own slide: put somewhere, it ends; a press on the way only moves where it's going. */
+        int rest() { return finished ? scrollX : toX; }
+        void scrollTo(int x, int y) { finished = true; super.scrollTo(x, y); }
+        void glideTo(int x) { x = clamp(x); if (!smooth || finished && x == scrollX) { scrollTo(x, 0); return; } fromX = scrollX; toX = x; t0 = clock; finished = false; }
+        void arrow(View to) { glideTo(target(to)); }
+        void toChild(View card) { if (!finished) glideTo(target(card)); else scrollTo(target(card), 0); }
         void restoreFocusAfterRefresh(View t, int x, BooleanSupplier ok) { posted.add(() -> { if (t.isAttachedToWindow() && ok.getAsBoolean()) t.requestFocus(); }); }
     }
     static class TextView extends View { CharSequence text = ""; void setText(CharSequence s) { text = s; } }
@@ -257,7 +266,7 @@ public class HomeActivity {
     static final class Timed { final Runnable r; final long at; Timed(Runnable r, long at) { this.r = r; this.at = at; } }
     static final List<Timed> timed = new ArrayList<>();
     static class SystemClock { static long uptimeMillis() { return clock; } }
-    static class U { static final int MATCH = -1, WRAP = -2; static LinearLayout col(Object c) { LinearLayout l = new LinearLayout(); l.focusable = false; return l; }
+    static class U { static boolean readAloud(Object c) { return false; } static final int MATCH = -1, WRAP = -2; static LinearLayout col(Object c) { LinearLayout l = new LinearLayout(); l.focusable = false; return l; }
         static final Main MAIN = new Main(); static final String P_APPS_FIRST = "apps_first", P_APPS_PLACE = "apps_place", P_SERVICES = "services_shelf", P_SHELF_ORDER = "shelf_order"; }
     static class Prefs {
         boolean getBoolean(String k, boolean d) { return k.equals(U.P_APPS_FIRST) ? appsFirst : d; }
@@ -297,9 +306,13 @@ public class HomeActivity {
     boolean sheetOpen() { return sheet; }
     boolean noFilm; boolean spotReady() { return !noFilm; }
     boolean setupCard, offCard, greeting; boolean needsSetup() { return false; } boolean greets() { return greeting; }
-    String sideName(String side) { return ownShelves || side.equals(SIDE_MIX) || isCollection(side) ? "list " + side : "wl".equals(side) ? "Watchlist" : "For you"; }
+    String sideName(String side) { return ownShelves || ownRows || side.equals(SIDE_MIX) || isCollection(side) ? "list " + side : "wl".equals(side) ? "Watchlist" : "For you"; }
     // each list on its own shelf (1.9.2): every list's titles, in order; what waits while you're in the row
     boolean ownShelves;
+    boolean ownRows; final List<ListRow> listRows = new ArrayList<>(); TextView wlTitle, wlExtra; // each its own row, with all of them at once
+    TextView listHeader(LinearLayout block) { header(block, "Watchlist"); TextView t = ((ViewGroup) block.kids.get(0)).add(new TextView()); t.focusable = false; return t; }
+    void nameList(TextView title, TextView extra, String side) { if (title != null) title.text = sideName(side); }
+    int listsMade; void addList(LinearLayout row, String side) { listsMade++; is(row.kids.isEmpty(), "filled once"); cards(row, null, own.get(side)); }
     final Map<String, List<String>> own = new LinkedHashMap<>();
     Runnable waiting;
     int fills;
@@ -344,6 +357,7 @@ public class HomeActivity {
     static void oneLine(TextView t) { if (t.text.length() == 0) throw new AssertionError("a heading without a name"); }
     LinearLayout row(LinearLayout block, int gap, int pad) { LinearLayout r = rowIn(block); ((HorizontalScrollView) r.parent).setSmoothScrollingEnabled(!reducedMotion); return r; }
     View classicMidGap, svcTail;
+    int synced; void syncClassicStack() { if (!cinemaDock) synced++; } // classic_title_probe.py
     View space(float dp) { View v = new View(); v.focusable = false; v.name = "gap"; return v; }
     void buildContinue(LinearLayout in) { cwBlock = box(in); cwRow = rowIn(cwBlock); }
     void buildWatchlist(LinearLayout in) { wlBlock = box(in); wlRow = rowIn(wlBlock); }
@@ -353,7 +367,7 @@ public class HomeActivity {
     void addToRow(LinearLayout r, View v) { r.add(v); }
     void refreshDockCaption() {}
     /** Whether your lists have something; your collections are asked by their own (1.9.4). */
-    boolean wlFull() { return ownShelves ? !sides().isEmpty() : !wl.isEmpty(); }
+    boolean wlFull() { return ownShelves || ownRows ? !sides().isEmpty() : !wl.isEmpty(); }
     boolean dockMoveKey(int code, View f) { return false; }
     // the pill at the top left (1.9.1): only in pillWalks (it's focusable only once Left reaches it); its rule is
     // TopPill's, checked in RefreshRegression
@@ -362,11 +376,13 @@ public class HomeActivity {
     boolean sleepShown() { return false; }
     void pillKey(int to) { throw new AssertionError("the pill's keys ran without a pill"); }
     void nudge(View v, boolean right) {}
+    static class Nuvio { static class Item {} } static class ForYou { static void opened(Object c, Nuvio.Item i) {} } static class Sheet { void show(Nuvio.Item i) {} void show(Nuvio.Item i, boolean fromSearch) {} } final Sheet detailsSheet = new Sheet();
+    boolean searchUnderDetails; View lastDetailsFocus; ViewGroup lastDetailsRow; String lastDetailsList; Object lastDetailsTag; int lastDetailsIndex;
     void applyFyPendingOnLeave() {} void updateAtmospherePause() {}
     void syncHeroEyebrow(Object key) {}
     void syncDockHero() { heroSyncs++; }
     boolean liveHeroUp() { return false; } // no Live TV picture in these walks
-    void showGreeting() {}
+    Object lastArt, lastArtTitle, wallTitle; int greetings; void showGreeting() { greetings++; heroKey = null; }
     boolean wallpaperMode() { return false; }
     void setAccent(Integer raw) {}
     static final class Wall { void release() {} }
@@ -375,14 +391,14 @@ public class HomeActivity {
     // ------------------------------------------------------------------ What's new (1.9.1): the card, as far as focus goes
     static class FrameLayout extends ViewGroup {}
     FrameLayout ui;
-    static class Tour { static final int[] STEPS = {}, ELSE = {}; }
+    static class Tour { static final int[] STEPS = {}; }
     static class WhatsNew {
         interface Host { void answered(); void closed(boolean taken); default FrameLayout lineOn() { return null; } }
         static int marked;
         static void markSeen(HomeActivity h) { marked++; }
         static class Card {
             final Host told;
-            Card(HomeActivity h, ViewGroup host, int[] steps, boolean onHome, Host told) { this.told = told; is(steps == (onHome ? Tour.STEPS : Tour.ELSE), "which steps"); }
+            Card(HomeActivity h, ViewGroup host, int[] steps, boolean onHome, Host told) { this.told = told; is(steps == Tour.STEPS, "which steps"); }
             boolean isOpen() { return sheet; }
             void show() { sheet = true; menu.vis = View.VISIBLE; menu.requestFocus(); }
             /** As the real one: Home can take focus again, it's told, and only then the card goes. */
@@ -405,7 +421,7 @@ public class HomeActivity {
     static final long TREND = 480; // ms: a short countdown, so the walks see many
     long trendMs() { return TREND; }
     List<Object> trend = new ArrayList<>(Arrays.asList("t0", "t1", "t2", "t3"));
-    int trendIdx, flips;
+    int trendIdx, flips; boolean byItself;
     boolean started = true, resumed = true, windowFocus = true, settingsOver, okHeld;
     long movedAt, backAt; // when the highlight last moved, when Home last came back
     boolean hasWindowFocus() { return windowFocus; }
@@ -550,6 +566,7 @@ public class HomeActivity {
     void fillContinue() { cwRow.removeAllViews(); cwHas = !cw.isEmpty(); shelvesChanged(); cards(cwRow, null, cw); }
     void fillServices() { svcRow.removeAllViews(); cards(svcRow, null, svc); shelvesChanged(); }
     void fillWatchlist() {
+        if (ownRows) { fillLists(); return; } // Home's own
         if (!allShelves && (ownShelves || !col.isEmpty() || isCollection(wlSide))) { fillOwn(); return; }
         stage.lists(shelves(), collectionShelves(0));
         View cur = focused;
@@ -605,7 +622,7 @@ public class HomeActivity {
     static String trail = "";
     static void is(boolean ok, String what) { checks++; if (!ok) throw new AssertionError(what + "   after: " + trail); }
     String where() {
-        String row = focused == null ? "nothing" : focused.parent == cwRow ? "CW" : focused.parent == wlRow ? "WL" : focused.parent == svcRow ? "SVC"
+        String row = focused == null ? "nothing" : focused.parent == cwRow ? "CW" : focused.parent == wlRow ? "WL" : isListRow(focused.parent) ? "L" + (rowsOfLists().indexOf(focused.parent) + 1) : focused.parent == svcRow ? "SVC"
                 : coRows.contains(focused.parent) ? "CO" + coRows.indexOf(focused.parent) : focused.parent == dockRow ? "DOCK" : focused == spotBtn ? "INFO" : topBarBtns.contains(focused) ? "BAR" : "elsewhere";
         return row + (focused != null && focused.tag != null && focused.parent != dockRow ? " " + focused.tag : "");
     }
@@ -621,7 +638,7 @@ public class HomeActivity {
             List<LinearLayout> full = full();
             for (LinearLayout b : blocks) if (!full.contains(rowOf(b))) is(b.vis == View.GONE, "an empty one takes no room");
             is(!full.isEmpty() && stage.open() != ShelfStage.DOCK, "never open with nothing on any shelf");
-            int fits = !coRows.isEmpty() && CARD == SIZES[2] ? 2 : 3, first = -1, last = -1, on = 0;
+            int fits = (!coRows.isEmpty() || ownRows && sides().size() > 1) && CARD == SIZES[2] ? 2 : 3, first = -1, last = -1, on = 0;
             for (int i = 0; i < full.size(); i++) if (blockOf(full.get(i)).vis == View.VISIBLE) { on++; last = i; if (first < 0) first = i; }
             is(on == Math.min(fits, full.size()) && last - first + 1 == on, "as many as fit on screen, in a row: " + first + " to " + last + " of " + full.size());
             is(shelfCue.vis == (full.size() <= fits ? View.GONE : last < full.size() - 1 ? View.VISIBLE : View.INVISIBLE), "the line under them only when they don't all fit, and names one only while there is one");
@@ -633,9 +650,14 @@ public class HomeActivity {
                 is(tags.equals(blockOf(coRows.get(i)).vis == View.VISIBLE ? new ArrayList<>(col.values()).get(i) : new ArrayList<String>()), "a collection has its folders while it's on screen, and only then: " + tags);
             }
             List<View> way = new ArrayList<>(); // your collections in the file's order, where you put them (1.9.4)
-            for (int i = 0; i < 4; i++) if (named(i) == 3) way.addAll(blocksOf(coRows)); else way.add(blocks[named(i)]);
+            for (int i = 0; i < 4; i++) { if (named(i) == 3) way.addAll(blocksOf(coRows)); else way.add(blocks[named(i)]); if (named(i) == 1) way.addAll(blocksOf(rowsOfLists())); }
             is(shelvesBox.kids.subList(0, way.size()).equals(way), "the rows below each other in your order: " + way());
-            is(shelvesBox.kids.size() == 4 + col.size(), "and no row of an older file");
+            is(shelvesBox.kids.size() == 4 + col.size() + (ownRows ? Math.max(0, sides().size() - 1) : 0), "and no row of an older file, or a list that went");
+            if (ownRows) for (int i = 0; i < sides().size(); i++) { // each list in its place, with its own name
+                LinearLayout r = i == 0 ? wlRow : listRows.get(i - 1).row; List<String> tags = new ArrayList<>(); for (View v : r.kids) tags.add((String) v.tag);
+                is(tags.equals(blockOf(r).vis == View.VISIBLE ? own.get(sides().get(i)) : new ArrayList<String>()), "a list has its own titles while it's on screen, and only then: " + sides().get(i) + " " + tags);
+                if (i > 0) is(listRows.get(i - 1).title.text.equals("list " + sides().get(i)), "and its own name: " + listRows.get(i - 1).title.text);
+            }
         } else if (shelvesOpen) {
             boolean[] has = {!cw.isEmpty(), wlFull() || cos() > 0, !svc.isEmpty()};
             for (int i = 0; i < 3; i++) {
@@ -678,14 +700,16 @@ public class HomeActivity {
         List<LinearLayout> l = new ArrayList<>();
         for (char c : way().toCharArray()) {
             if (c == 'C' && !cw.isEmpty()) l.add(cwRow);
-            if (c == 'L' && !wl.isEmpty()) l.add(wlRow);
+            if (c == 'L' && wlFull()) l.add(wlRow);
+            if (c == 'L') l.addAll(rowsOfLists());
             if (c == 'K') l.addAll(coRows);
             if (c == 'S' && !svc.isEmpty()) l.add(svcRow);
         }
         return l;
     }
+    List<LinearLayout> rowsOfLists() { List<LinearLayout> l = new ArrayList<>(); for (ListRow r : listRows) l.add(r.row); return l; }
     static LinearLayout rowOf(LinearLayout block) { return (LinearLayout) ((ViewGroup) block.kids.get(0)).kids.get(0); }
-    String title(LinearLayout row) { return row == wlRow ? sideName(wlSide) : row == svcRow ? "Streaming services" : row == cwRow ? "Continue watching" : "file co:" + coRows.indexOf(row); }
+    String title(LinearLayout row) { return rowsOfLists().contains(row) ? "list " + sides().get(rowsOfLists().indexOf(row) + 1) : row == wlRow ? sideName(wlSide) : row == svcRow ? "Streaming services" : row == cwRow ? "Continue watching" : "file co:" + coRows.indexOf(row); }
 
     static List<String> list(String p, int... n) { List<String> l = new ArrayList<>(); for (int i : n) l.add(p + i); return l; }
     static final int UP = 19, DOWN = 20, LEFT = 21, RIGHT = 22, OK = 23;
@@ -1151,6 +1175,100 @@ public class HomeActivity {
         h.cinemaDock = false; h.allShelves = false; h.build(); rest(); is(h.coRows.isEmpty(), "none in Classic");
     }
 
+    // ------------------------------------------------------------------ all the shelves at once, each list its own row
+    static HomeActivity rows(int files) {
+        HomeActivity h = stacked(files);
+        h.ownRows = true; h.twoLists = false;
+        h.own.put("wl", list("w", 1, 2, 3, 4)); h.own.put("fy", list("f", 1, 2, 3, 4, 5, 6)); h.own.put("ao:a", list("a", 1, 2, 3, 4, 5, 6, 7, 8));
+        h.build(); rest(); trail = "rows"; h.sane(true);
+        return h;
+    }
+
+    static void rowWalks() {
+        int fits = CARD == SIZES[2] ? 2 : 3;
+        HomeActivity h = rows(0); int before = h.listsMade; is(before == fits - 1, "the lists you'd see first are there before you open them: " + before);
+        String[] way = {"CW c1", "WL w1", "L1 f1", "L2 a1", "SVC s1"};
+        for (int i = 0; i < way.length; i++) { h.press(DOWN); h.at(way[i], "every list has its turn"); is(h.visibleShelves().indexOf(focused.parent) == Math.min(i, fits - 1), "the rows move up only past the last one on screen"); }
+        h.press(DOWN); h.at("SVC s1", "Down on the last row stays"); for (int i = way.length - 2; i >= 0; i--) { h.press(UP); h.at(way[i], "and back up"); } h.press(UP); h.at("DOCK", "the dock");
+        h.press(DOWN, DOWN, DOWN, RIGHT, RIGHT); h.at("L1 f3", "along For you"); h.fillWatchlist(); rest(); h.sane(true); h.at("L1 f3", "filled again: there"); h.press(DOWN); h.at("L2 a3", "the one under it");
+        // a list comes in above you, goes, or changes
+        h = rows(0); h.change("wl"); rest(); h.sane(true); h.press(DOWN, DOWN); h.at("WL f1", "without a Watchlist For you is the first"); h.press(RIGHT, RIGHT, RIGHT); h.change("wl", 1, 2); h.sane(false); h.at("L1 f4", "a first title saved: you stay in For you, one lower"); rest(); h.sane(true); h.at("L1 f4", "also a moment later"); h.press(UP); h.onRow("WL", "and the Watchlist is above it");
+        h = rows(0); h.press(DOWN, DOWN, DOWN, DOWN); h.at("L2 a1", "the add-on's"); h.change("fy"); rest(); h.sane(true); h.at("L1 a1", "For you goes above you: you stay"); h.change("ao:a"); rest(); h.sane(true); h.onRow("WL", "yours goes: what's left beside it"); h.change("wl"); rest(); h.sane(true); h.at("CW c1", "no lists at all: the top row"); is(h.listRows.isEmpty() && h.wlBlock.vis == View.GONE, "and no room is kept"); h.change("ao:a", 1, 2); rest(); h.sane(true); h.at("CW c1", "one comes: you stay"); h.press(DOWN); h.at("WL a1", "it's there");
+        h = rows(0); h.press(DOWN, DOWN, DOWN); h.change("fy", 2, 3); rest(); h.sane(true); h.at("L1 f2", "your title went: the one in its place"); h.own.put("ao:b", list("b", 1, 2)); h.own.put("ao:c", list("c", 7, 8)); h.fillWatchlist(); rest(); h.sane(true); h.at("L1 f2", "two more lists"); h.press(DOWN, DOWN, DOWN); h.onRow("L4", "all of them, one by one");
+        h = rows(0); h.press(DOWN, DOWN, DOWN); h.openMenu(); h.change("fy"); rest(); h.closeMenu(); rest(); h.sane(true); is(h.visibleShelves().contains(focused.parent), "the list goes with a menu open over it: " + h.where());
+        h = rows(0); h.cw = list("c"); h.svc = list("s"); h.build(); rest(); h.press(DOWN); h.at("WL w1", "only lists"); for (String s : new String[] {"wl", "fy", "ao:a"}) h.change(s); rest(); h.sane(true); h.at("DOCK", "and none left: the dock"); h.press(DOWN); h.at("DOCK", "nothing to open");
+        // a row you come back to is where you left it; from the dock at its start
+        h = rows(0); h.press(DOWN, DOWN, DOWN, DOWN); for (int i = 0; i < 5; i++) h.press(RIGHT); pause(400); int x = ((HorizontalScrollView) focused.parent.parent).scrollX; is(x > 0, "along it"); h.press(UP, UP, UP, DOWN, DOWN, DOWN); h.onRow("L2", "away and back"); is(((HorizontalScrollView) h.listRows.get(1).row.parent).scrollX > 0, "still along it"); h.back(); rest(); h.press(DOWN); is(((HorizontalScrollView) h.listRows.get(1).row.parent).scrollX == 0, "from the dock at its start");
+        // More about a title, and there your Watchlist gets its first one or loses its last: Back is at that title
+        h = rows(0); h.change("wl"); rest(); h.press(DOWN, DOWN, RIGHT); h.at("WL f2", "For you is the first"); h.openDetails(new HomeActivity.Nuvio.Item()); focused = null; h.change("wl", 1); rest(); h.takeFocus(h.detailsReturnTarget()); rest(); h.sane(true); h.at("L1 f2", "in For you, a row lower"); is(h.visibleShelves().contains(focused.parent), "and on screen");
+        h = rows(0); h.change("wl", 1); rest(); h.press(DOWN, DOWN, DOWN, DOWN, RIGHT); h.at("L2 a2", "the last list"); h.openDetails(new HomeActivity.Nuvio.Item()); focused = null; h.change("wl"); rest(); h.takeFocus(h.detailsReturnTarget()); rest(); h.sane(true); h.at("L1 a2", "a row higher"); is(h.visibleShelves().contains(focused.parent), "on screen");
+        h = rows(0); h.press(DOWN, DOWN, RIGHT); h.openDetails(new HomeActivity.Nuvio.Item()); focused = null; h.change("wl", 1); rest(); h.takeFocus(h.detailsReturnTarget()); h.at("WL w1", "taken off your Watchlist: the one in its place"); h.press(UP); h.openDetails(new HomeActivity.Nuvio.Item()); focused = null; h.takeFocus(h.detailsReturnTarget()); h.onRow("CW", "no list at all: as before");
+        h = rows(0); h.change("wl"); h.own.put("ao:b", list("b", 1, 2, 3)); h.fillWatchlist(); rest(); h.press(DOWN, DOWN, DOWN, RIGHT); h.at("L1 a2", "the add-on's"); h.openDetails(new HomeActivity.Nuvio.Item()); focused = null; h.change("wl", 1); rest(); h.takeFocus(h.detailsReturnTarget()); rest(); h.sane(true); h.at("L2 a2", "a row lower, past the last one on screen"); is(h.visibleShelves().contains(focused.parent), "so the rows moved up");
+        // the list you were along goes: what takes its place starts at its start; and so does a row that another list gets
+        h = rows(0); h.own.put("ao:a", list("a", 1, 2, 3, 4, 5, 6, 7, 8, 9)); h.own.put("ao:b", list("b", 1, 2, 3, 4, 5, 6, 7, 8, 9)); h.fillWatchlist(); rest(); h.press(DOWN, DOWN, DOWN, DOWN); for (int i = 0; i < 6; i++) h.press(RIGHT); h.at("L2 a7", "far along"); h.change("ao:a"); rest(); h.sane(true); h.at("L2 b1", "the next list, from its start");
+        h = rows(0); h.own.put("wl", list("w", 1, 2, 3, 4, 5, 6, 7, 8, 9)); h.fillWatchlist(); rest(); h.press(DOWN, DOWN); for (int i = 0; i < 6; i++) h.press(RIGHT); pause(400); is(((HorizontalScrollView) h.wlRow.parent).scrollX > 0, "along your Watchlist"); h.back(); rest(); h.change("wl"); rest(); is(((HorizontalScrollView) h.wlRow.parent).scrollX == 0, "For you in its row isn't halfway");
+        // with your collections, in every order
+        for (chosen = 0; chosen < WAYS.length; chosen++) {
+            h = rows(2); trail = "rows, " + way(); List<LinearLayout> full = h.full(); is(full.size() == 7, "seven rows"); for (LinearLayout r : full) { h.press(DOWN); is(focused.parent == r, "in your order: " + h.where()); } for (int i = full.size() - 2; i >= 0; i--) { h.press(UP); is(focused.parent == full.get(i), "and up: " + h.where()); }
+            h.stackFile(3, "n"); rest(); h.sane(true); h.change("ao:b", 1, 2, 3); rest(); h.sane(true); is(h.full().size() == 9, "one more of each");
+        }
+        chosen = 0;
+        // quick keys, and the switches back
+        h = rows(0); for (int i = 0; i < 9; i++) h.own.put("ao:" + i, list("" + (char) ('m' + i), 1, 2, 3, 4)); h.fillWatchlist(); for (int i = 0; i < 20; i++) h.quick(DOWN); rest(); h.sane(true); h.at("SVC s1", "Down held through twelve lists"); int most = 0; for (LinearLayout r : h.rowsOfLists()) most += r.kids.size(); is(most <= 3 * 8, "cards on screen only: " + most); for (int i = 0; i < 14; i++) h.quick(UP); rest(); h.sane(true); h.at("DOCK", "and up again");
+        h.ownRows = false; h.build(); rest(); h.sane(true); is(h.listRows.isEmpty(), "together again: one row"); h.press(DOWN, DOWN, DOWN); h.at("SVC s1", "three rows"); h.allShelves = false; h.ownShelves = true; h.build(); rest(); h.sane(true); h.press(DOWN, DOWN, DOWN); h.at("WL f1", "one at a time, each its own shelf");
+    }
+
+    /** Any keys, refreshes, files and menus with each list its own row: up to six lists and three collections. */
+    static void randomRows(long seed) {
+        Random r = new Random(seed);
+        CARD = SIZES[(int) (seed % SIZES.length)];
+        chosen = (int) (seed / 3 % WAYS.length);
+        HomeActivity h = rows((int) (seed % 5) / 2);
+        String[] all = {"wl", "fy", "ao:a", "ao:b", "ao:d", "games"}; for (String s : all) if (!h.own.containsKey(s)) h.own.put(s, new ArrayList<>());
+        trail = "rows, seed " + seed + ":";
+        for (int n = 0; n < 120; n++) {
+            int what = r.nextInt(100);
+            List<LinearLayout> full = h.full();
+            int at = h.shelvesOpen && focused != null ? full.indexOf(focused.parent) : -1;
+            String tag = at >= 0 ? (String) focused.tag : null, name = at >= 0 ? h.title(full.get(at)) : null;
+            boolean dock = focused != null && focused.parent == h.dockRow;
+            if (what < 70) {
+                int code = what < 28 ? DOWN : what < 50 ? UP : what < 63 ? RIGHT : LEFT;
+                trail += " " + code; h.key(code);
+                if (sheet) { /* the menu has the keys */ }
+                else if (at >= 0 && (code == UP || code == DOWN)) {
+                    int to = Math.min(full.size() - 1, code == DOWN ? at + 1 : at - 1);
+                    if (to < 0) is(!h.shelvesOpen, "Up from the very first row: the dock"); else is(h.shelvesOpen && focused.parent == full.get(to), "to row " + to + " of " + full.size() + ", not " + h.where());
+                } else if (at >= 0) is(focused.parent == full.get(at), "Left and Right stay on the row");
+                else if (dock && code == DOWN) is(h.shelvesOpen == !full.isEmpty() && (full.isEmpty() || focused.parent == full.get(0)), "Down from the dock: the first row");
+            } else if (what < 73 && !sheet) { trail += " back"; h.back(); is(!h.shelvesOpen, "Back leaves the shelves");
+            } else if (what < 92) {
+                int which = r.nextInt(6);
+                trail += " fill" + which;
+                if (which == 0) { h.cw = some(r, "c", 8); HeldFocus held = h.holdFocus(h.cwRow); h.fillContinue(); h.releaseFocus(held); }
+                if (which == 1 || which == 2) { String s = all[r.nextInt(all.length)]; h.own.put(s, some(r, "" + (char) ('m' + Arrays.asList(all).indexOf(s)), 8)); h.fillWatchlist(); }
+                if (which == 3) { for (String s : all) if (r.nextBoolean()) h.own.put(s, some(r, "" + (char) ('m' + Arrays.asList(all).indexOf(s)), 8)); h.fillWatchlist(); }
+                if (which == 4) { h.svc = some(r, "s", 6); h.refillKeepingFocus(h.svcRow, h::fillServices); }
+                if (which == 5) h.stackFile(r.nextInt(4), "k");
+                if (name != null && !sheet && !name.startsWith("file")) {
+                    rest();
+                    LinearLayout mine = null; for (LinearLayout l : h.full()) if (h.title(l).equals(name)) mine = l;
+                    if (mine != null) { is(focused.parent == mine, "you stay on " + name + ": " + tag + " became " + h.where()); if (mine.findViewWithTag(tag) != null) is(tag.equals(focused.tag), "and on your card: " + tag + " became " + h.where()); }
+                }
+            } else if (what < 93 && !sheet) { trail += " home"; h.homeButton(); is(!h.shelvesOpen, "the Home button leaves the shelves");
+            } else if (what < 94) { trail += " build"; sheet = false; h.build();
+            } else if (sheet) { trail += " close"; h.closeMenu(); rest();
+            } else { trail += " menu"; h.openMenu(); }
+            h.sane(false);
+            int wait = r.nextInt(4);
+            if (wait == 0) frame(); else if (wait == 1) animations(); else if (wait == 2) { rest(); h.sane(true); }
+        }
+        if (sheet) h.closeMenu();
+        rest(); h.sane(true);
+        CARD = 200;
+        chosen = 0;
+    }
+
     /** Any keys, refreshes, files and menus, with all the shelves at once and up to seven collections. */
     static void randomStack(long seed) {
         Random r = new Random(seed);
@@ -1576,6 +1694,22 @@ public class HomeActivity {
         }
         for (int odd : new int[] {-1, 24, 99}) { chosen = odd; HomeActivity h = home(); h.ways("a choice this Vesper doesn't have (" + odd + ")"); h = home(true); h.ways("the same, all shelves"); }
 
+        // Classic: the rows below each other, the apps with the services; its top row is where Up goes to the film
+        for (boolean lists : new boolean[] {true, false}) { // the last service hidden: its row goes too (1.10.1)
+            HomeActivity h = home();
+            h.cinemaDock = false; h.cw = list("c"); h.wl = list("w"); h.svc = list("s", 1);
+            if (lists) { h.cw = list("c", 1, 2); h.wl = list("w", 1, 2); }
+            h.build(); h.shelvesBox.vis = View.VISIBLE; h.dockArea.vis = View.GONE; rest();
+            h.svcRow.getChildAt(0).requestFocus(); h.heroKey = "svc:s1"; rest();
+            h.svc = list("s"); h.refillKeepingFocus(h.svcRow, h::fillServices); rest();
+            if (h.svcBlock.vis != View.GONE || h.getCurrentFocus() != h.appsRow.getChildAt(0)) throw new AssertionError("Classic, the last service hidden: the highlight on the apps");
+            if (!String.valueOf(h.heroKey).startsWith("trend:")) throw new AssertionError("Classic, the last service hidden: the film's title, not " + h.heroKey);
+            // the same without any films (offline, or no key): the greeting, not the name that's gone
+            h.svc = list("s", 1); h.fillServices(); h.build(); h.shelvesBox.vis = View.VISIBLE; h.dockArea.vis = View.GONE; rest();
+            h.svcRow.getChildAt(0).requestFocus(); h.trend = new ArrayList<>(); h.heroKey = "svc:s1"; h.lastArt = "s1's picture"; int greeted = h.greetings;
+            h.svc = list("s"); h.refillKeepingFocus(h.svcRow, h::fillServices); rest();
+            if (h.heroKey != null || h.lastArt != null || h.greetings == greeted) throw new AssertionError("Classic, the last service hidden without films: the greeting, not " + h.heroKey);
+        }
         // Classic: the rows below each other, the apps where you put them; its top row is where Up goes to the film
         for (chosen = 0; chosen < WAYS.length; chosen++) for (int mix = 0; mix < 8; mix++) for (boolean first : new boolean[] {true, false}) for (int place = -1; place <= 3; place++) {
             appsFirst = first; appsPlace = place;
@@ -1605,6 +1739,8 @@ public class HomeActivity {
             is(gaps.toString().equals(under), m + ": a gap under the apps and the services where a row follows: " + gaps + ", wanted " + under);
             is(h.svcBlock.kids.size() == (inServices ? 2 : 1), m + ": or under the services, gone when they are");
             is(h.classicTopRow() == top, m + ": the first row with something in it");
+            int was = h.synced; h.placeShelves(); is(h.synced == was + 1, m + ": the title's place is looked at with the rows that are up");
+            is(h.svcBlock.vis == ((mix & 4) != 0 ? View.VISIBLE : View.GONE), m + ": no empty row for the services (1.10.1: they have no name to stand under)");
         }
         appsPlace = -1;
         appsFirst = true; chosen = 0;
@@ -1732,6 +1868,11 @@ public class HomeActivity {
         CARD = 200;
         for (int i = 0; i < runs; i++) { randomStack(i); sheet = false; refuse = 0; }
         System.out.println("PASS: your collections as rows, all shelves at once, " + (checks - rows) + " checks (walks at every size, and " + runs + " random runs)");
+        int lists = checks;
+        for (int size : SIZES) { CARD = size; rowWalks(); sheet = false; refuse = 0; }
+        CARD = 200;
+        for (int i = 0; i < runs; i++) { randomRows(i); sheet = false; refuse = 0; }
+        System.out.println("PASS: each list its own row, all shelves at once, " + (checks - lists) + " checks (walks at every size, and " + runs + " random runs)");
     }
 }
 '''
@@ -1739,7 +1880,7 @@ public class HomeActivity {
 # build()'s own words on what the shelves forget (1.9.2)
 closing = part("        shelvesOpen = false;\n        stage.close();\n", "        // the old Home's icons go with it")
 sides = home[home.index("    private static final String SIDE_CO = "):]
-code = stub.replace("//SIDES", sides[:sides.index("\n")]).replace("//METHODS", methods).replace("//KEYS", keys).replace("//BACK", back).replace("//CLOSE\n", closing)
+code = stub.replace("//SIDES", sides[:sides.index("\n")] + "\n" + line("    private static final String SIDE_WL = ")).replace("//METHODS", methods).replace("//KEYS", keys).replace("//BACK", back).replace("//CLOSE\n", closing)
 code = code.replace("android.util.Log", "Log")
 java_home = os.environ.get("JAVA_HOME")
 javac = str(Path(java_home) / "bin/javac") if java_home else shutil.which("javac")

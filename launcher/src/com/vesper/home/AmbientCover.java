@@ -17,7 +17,8 @@ import android.widget.TextView;
  * own colours, with the song and the artist under it. It lies over the pictures and the film's name, under the clock.
  * Home's Ambient and the TV's screensaver both use it; only with the choice made (Settings, While music plays) and
  * Android's notification access allowed. It shows what the music app hands over, keeps it in memory only and sends
- * nothing: a song without a picture of its own leaves the pictures up.
+ * nothing: a song without a picture of its own leaves the pictures up. Over another song's cover it waits a moment first
+ * (1.10.1): many apps send a song first and its picture a second or two later.
  */
 final class AmbientCover {
     /** Told when the cover comes up, and when it goes. */
@@ -27,6 +28,8 @@ final class AmbientCover {
 
     /** The music stopped (paused, or on its way to the next album): the cover stays this long, then the pictures are back. */
     static final long LINGER_MS = 8_000;
+    /** A song without a picture (yet): so long the cover before it stays (1.10.1). */
+    static final long LATE_MS = 3_000;
     private static final int FADE_MS = 900, SWAP_MS = 400;
     /** The cover's side, as part of the screen's height, and the most the words take of its width: clear of the clock's corner. */
     static final float SIDE = 0.50f, WORDS_W = 0.46f;
@@ -43,7 +46,7 @@ final class AmbientCover {
     private final TextView song, artist;
     private final NowPlaying playing;
     private final int most;
-    private boolean on, up, swapping;
+    private boolean on, up, swapping, late;
     /** Each song told: a glow still being made for an earlier one is dropped. */
     private int gen;
     private String title, by;
@@ -97,6 +100,11 @@ final class AmbientCover {
         return layer.getVisibility() == View.VISIBLE;
     }
 
+    /** Left (-1) and Right (1) while the cover is up: the song before, or the next one. False: its app can't be told. */
+    boolean skip(int by) {
+        return up && playing.skip(by);
+    }
+
     /** Ambient begins: listens to the music until {@link #stop}. */
     void start() {
         on = true;
@@ -135,25 +143,41 @@ final class AmbientCover {
     private void song(String name, String who, Bitmap picture) {
         if (!on) return;
         final int g = ++gen;
+        boolean bare = name != null && picture == null;
+        if (bare && late) { // still waiting, since the first song without one
+            words(name, who);
+            return;
+        }
+        late = bare && up;
         U.MAIN.removeCallbacks(away);
         if (name == null) {
             if (up) U.MAIN.postDelayed(away, LINGER_MS);
             return;
         }
-        if (picture == null) { // no picture from the music app: another song's cover doesn't stay over it
-            go(FADE_MS);
+        if (picture == null) { // no picture from the music app: another song's cover doesn't stay over it for long
+            if (!up) return;
+            words(name, who);
+            U.MAIN.postDelayed(away, LATE_MS);
             return;
         }
         if (up && picture == art) { // the same album: only the words
-            title = name;
-            by = who;
-            if (!swapping) fill();
+            words(name, who);
             return;
         }
+        final Bitmap was = up ? art : null;
         U.ART.execute(() -> {
-            final Bitmap made = glow(picture);
+            final boolean same = was != null && same(picture, was); // the album's cover came once more, as a new picture
+            final Bitmap made = same ? null : glow(picture);
             U.MAIN.post(() -> {
                 if (!on || g != gen) return;
+                if (same && up && art == was) {
+                    words(name, who);
+                    return;
+                }
+                if (same) { // it faded out meanwhile
+                    song(name, who, picture);
+                    return;
+                }
                 title = name;
                 by = who;
                 art = picture;
@@ -161,6 +185,16 @@ final class AmbientCover {
                 come();
             });
         });
+    }
+
+    private void words(String name, String who) {
+        title = name;
+        by = who;
+        if (up && !swapping) fill();
+    }
+
+    private static boolean same(Bitmap a, Bitmap b) {
+        try { return a.sameAs(b); } catch (Throwable t) { return false; }
     }
 
     private void come() {
@@ -184,7 +218,7 @@ final class AmbientCover {
 
     private void go(int fadeMs) {
         if (!up) return;
-        up = false;
+        up = late = false;
         layer.animate().cancel();
         if (fadeMs > 0) layer.animate().alpha(0f).setDuration(fadeMs).withEndAction(this::empty).start();
         else empty();
@@ -222,7 +256,8 @@ final class AmbientCover {
 
     /** After sunset a little dimmer and warmer, as the pictures. */
     private void evening() {
-        ColorFilter f = V.eveningNow(context) ? HeroWall.evening(1f) : null;
+        float t = V.eveningNow(context);
+        ColorFilter f = t > 0f ? HeroWall.evening(t) : null;
         cover.setColorFilter(f);
         glow.setColorFilter(f);
     }

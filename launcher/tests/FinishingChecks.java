@@ -20,6 +20,7 @@ public final class FinishingChecks {
         V.scale = 2f;
         Tr.use(RefreshRegression.HostText.read("launcher/res/values/strings.xml"));
         wordSpace();
+        bookLetter();
         oneRing();
         stillPages();
         filmNames();
@@ -63,8 +64,15 @@ public final class FinishingChecks {
         throw new AssertionError("the font has a " + name);
     }
 
-    /** How wide a character is, by the font's Unicode list (format 4). */
+    /** How wide a character is. */
     private static int advance(ByteBuffer f, int c) {
+        int g = glyph(f, c);
+        if (g == 0) throw new AssertionError("no " + c + " in the font");
+        return f.getShort(table(f, "hmtx") + 4 * g) & 0xFFFF;
+    }
+
+    /** A character's drawing, by the font's Unicode list (format 4); 0: it has none. */
+    private static int glyph(ByteBuffer f, int c) {
         int cmap = table(f, "cmap");
         for (int i = 0; i < f.getShort(cmap + 2); i++) {
             if (f.getShort(cmap + 4 + 8 * i) != 3) continue;
@@ -72,11 +80,25 @@ public final class FinishingChecks {
             for (int k = 0; k < n; k++) {
                 if (c > (f.getShort(s + 14 + 2 * k) & 0xFFFF)) continue;
                 int first = f.getShort(s + 16 + 2 * n + 2 * k) & 0xFFFF, delta = f.getShort(s + 16 + 4 * n + 2 * k), at = s + 16 + 6 * n + 2 * k, off = f.getShort(at) & 0xFFFF;
-                int g = (off == 0 ? c + delta : (f.getShort(at + off + 2 * (c - first)) & 0xFFFF) + delta) & 0xFFFF;
-                return f.getShort(table(f, "hmtx") + 4 * g) & 0xFFFF;
+                return c < first ? 0 : (off == 0 ? c + delta : (f.getShort(at + off + 2 * (c - first)) & 0xFFFF) + delta) & 0xFFFF;
             }
         }
-        throw new AssertionError("no " + c + " in the font");
+        return 0;
+    }
+
+    /** The book letter (1.10.2): it has what {@link V#inBook} says, and a line of it is as high as one of Manrope's. */
+    private static void bookLetter() throws Exception {
+        ByteBuffer book = ByteBuffer.wrap(Files.readAllBytes(new File("launcher/assets/book.ttf").toPath())), sans = ByteBuffer.wrap(Files.readAllBytes(new File("launcher/assets/manrope.ttf").toPath()));
+        int there = 0;
+        for (char c = 0; c < 0xFFFF; c++) if (V.inBook(String.valueOf(c))) {
+            there++;
+            truth(glyph(book, c) != 0, "the book letter has " + Integer.toHexString(c));
+        }
+        truth(there > 700, "Latin, Greek and Cyrillic: " + there);
+        for (int k = 4; k <= 8; k += 2) truth(Math.abs(book.getShort(table(book, "hhea") + k) / (float) book.getShort(table(book, "head") + 18) - sans.getShort(table(sans, "hhea") + k) / (float) sans.getShort(table(sans, "head") + 18)) < 0.001f, "its line is Manrope's: " + k);
+        equal(0xB1B0AFBA, sum(book), "the font's own sum is right");
+        truth(book.limit() < 140_000, "one weight, not all of them");
+        truth(file("NOTICE").contains("launcher/book_letter.py") && file("launcher/assets/licenses/OFL-STIX-Two.txt").startsWith("Copyright 2001-2021 The STIX Fonts Project Authors"), "with its licence, and what was changed");
     }
 
     private static int sum(ByteBuffer f) {
@@ -98,7 +120,7 @@ public final class FinishingChecks {
     }
 
     private static int[] shown(int[] px, int w, int h, float more, int boxW, int boxH, boolean fills) {
-        return LogoFit.placed(LogoFit.measure(px, w, h), w, h, more, boxW, boxH, fills);
+        return LogoFit.placed(LogoFit.measure(px, w, h), w, h, more, 1f, boxW, boxH, fills);
     }
 
     private static void filmNames() throws Exception {
@@ -146,19 +168,19 @@ public final class FinishingChecks {
         // the four places ask for it, each with its own box, and nothing else puts a logo up as it came
         String home = src("HomeActivity.java"), svc = src("ServiceActivity.java"), film = src("DetailsSheet.java"), amb = src("AmbientTitle.java"), fit = src("LogoFit.java");
         truth(way(home, "private void loadHeroLogo(final String url) {").contains("LogoFit.name(this, url, V.dp(V.still(440)), logoHigh, false, Img.Lane.HERO, this, heroLogo, bm -> {"), "Home, for the height it gets there; only the last asking counts (finishing_probe.py)");
-        equal(6, count(home, "loadHeroLogo("), "all five ways to it on Home, each with the same answer");
-        truth(cut(home, "private void restorePictures() {", "\n    }\n").contains("if (heroLogo != null && heroLogo.getDrawable() == null && heroLogoUrl != null && shownToken == heroToken) loadHeroLogo(heroLogoUrl);") && in(cut(home, "private void setHeroNow(", "\n    }\n"), "final int token = ++heroToken;", "shownToken = token;", "heroLogo.setImageDrawable(null);"), "back from a player; not for a title that's on its way out");
+        equal(7, count(home, "loadHeroLogo("), "all six ways to it on Home, each with the same answer");
+        truth(cut(home, "private void restorePictures() {", "\n    }\n").contains("cardsAgain();") && cut(home, "private void cardsAgain() {", "\n    }\n").contains("if (heroLogo != null && heroLogo.getDrawable() == null && heroLogoUrl != null && shownToken == heroToken) loadHeroLogo(heroLogoUrl);") && in(cut(home, "private void setHeroNow(", "\n    }\n"), "final int token = ++heroToken;", "shownToken = token;", "heroLogo.setImageDrawable(null);"), "back from a player; not for a title that's on its way out");
         for (String way : new String[] {"private void placeTitle() {", "private void syncDockHero() {"}) truth(in(way(home, way), "heroLogo.setMaxHeight(V.dp(V.still(heroLogoMax(trend))));", "logoAgain();"), "which it does there: " + way);
         equal(4, count(home, "heroLogo.setMaxHeight("), "and with a new title, before its logo is asked for");
         // over Classic's four rows (52 dp) a long one with wide empty edges no longer outweighs the tall ones as much
         int[] tall = LogoFit.name(200, 200, 200, 200, 1, 880, 104, false), wide = LogoFit.name(400, 50, 800, 200, 2, 880, 104, false), full = LogoFit.name(400, 50, 800, 200, 2, 880, 184, false);
         truth(wide[0] * wide[1] < 0.6 * full[0] * full[1] && tall[1] == 104, "made for 52, not for 92: " + Arrays.toString(wide) + " instead of " + Arrays.toString(full) + ", next to " + Arrays.toString(tall));
-        truth(way(svc, "private void loadLogo(String url, Img.Cb cb) {").contains("LogoFit.name(this, url, V.dp(V.still(400)), V.dp(V.still(80)), false, Img.Lane.HERO, this, logoSlot, cb);") && count(svc, "loadLogo(") == 4, "a service's page");
-        truth(way(film, "private void loadLogo(String url, final int token) {").contains("LogoFit.name(act, url, V.dp(340), V.dp(50), false, Img.Lane.HERO, this, null, bm -> {"), "a film's page");
+        truth(way(svc, "private void loadLogo(String url, Img.Cb cb) {").contains("LogoFit.name(this, url, V.dp(V.still(400)), V.dp(V.still(80)), false, Img.Lane.HERO, this, logoSlot, cb);") && count(svc, "loadLogo(") == 3, "a service's page");
+        truth(way(film, "private void loadLogo(final String url, final int token) {").contains("LogoFit.name(act, url, V.dp(V.still(LOGO_W)), V.dp(V.still(LOGO_H)), false, Img.Lane.HERO, this, null, bm -> {"), "a film's page");
         truth(way(amb, "private void load(String url, Img.Cb done) {").contains("LogoFit.name(app, url, V.dp(MAX_W), V.dp(MAX_H), true, Img.Lane.SHOWN, owner, box, done);") && !amb.contains("logo.setLayoutParams("), "Ambient: in the size it comes in");
         // measured once, away from the main thread
         String name = way(fit, "static void name(Context c,");
-        truth(in(name, "if (made != null) { cb.done(made); return; }", "new Img.Still(owner, target);", "U.ART.execute(() -> {", "if (!still.wanted()) return;", "made(app, url, bm, boxW, boxH, fills);", "if (turn == cleared) names.put(key, now);", "if (still.wanted()) cb.done(now);"), "measured off the main thread, once, and only while it's wanted (finishing_probe.py runs it)");
+        truth(in(name, "if (made != null) { cb.done(made); return; }", "new Img.Still(owner, target);", "U.ART.execute(() -> {", "if (!still.wanted()) return;", "made(app, url, bm, boxW, boxH, fills);", "boolean own = Img.there(app, url);", "if (turn == cleared && own) names.put(key, now);", "if (still.wanted()) cb.done(now);"), "measured off the main thread, once, and only while it's wanted (finishing_probe.py runs it)");
         truth(in(way(fit, "static void clear() {"), "cache.clear();", "names.clear();") && fit.contains("return size() > 12;"), "a few are kept, and let go with the other pictures");
     }
 
@@ -182,7 +204,7 @@ public final class FinishingChecks {
         truth(src("ServiceActivity.java").contains("ring.setBackground(new EdgeRing(V.dpf(13), V.dp(CARD_PAD)));"), "a service's posters and See all");
         String search = src("SearchSheet.java"), film = src("DetailsSheet.java");
         truth(search.contains("ring.setBackground(new EdgeRing(V.dpf(12), pad));") && search.contains("ring.setBackground(new EdgeRing(V.dpf(26), V.dp(3)));"), "Search: posters and faces");
-        truth(film.contains("ring.setBackground(new EdgeRing(V.dpf(12), V.dp(3)));") && film.contains("ring.setBackground(new EdgeRing(V.dpf(23), V.dp(3)));"), "a film's page: posters and the cast");
+        truth(film.contains("ring.setBackground(new EdgeRing(V.dpf(12), V.dp(3)));") && film.contains("ring.setBackground(new EdgeRing(V.dpf(CAST_PIC / 2f + 3), V.dp(3)));"), "a film's page: posters and the cast");
         // Who's watching: over the face, on its edge; the plus has no picture, so its ring is its own edge
         String who = src("ProfileOverlay.java");
         truth(who.contains("new EdgeRing(orbSize() / 2f, V.dp(RING_PAD));") && who.contains("new EdgeRing(orbSize() / 2f, 0);"), "Who's watching: the faces and the plus");
@@ -211,8 +233,8 @@ public final class FinishingChecks {
 
         // the helper: the switch as it is now, never remembered, and both ways written out
         String m = src("Motion.java");
-        truth(m.contains("static boolean reduced(Context c) { return U.prefs(c).getBoolean(U.P_REDUCED_MOTION, false); }"), "the switch as it is now");
-        truth(!m.matches("(?s).*\\bstatic (?!final |boolean reduced|int ms|void )\\w+ .*"), "nothing about it is remembered");
+        truth(way(m, "static boolean reduced(Context c) {").contains("return p.contains(U.P_REDUCED_MOTION) ? p.getBoolean(U.P_REDUCED_MOTION, false) : off(tvSpeed(c));"), "the switch as it is now");
+        truth(!m.matches("(?s).*\\bstatic (?!final |boolean reduced|boolean off|float tvSpeed|int ms|void |Animator run)\\w+ .*"), "nothing about it is remembered");
         String zoom = way(m, "static void zoom(View v, float to, int ms) {");
         truth(in(zoom, "if (reduced(v.getContext())) {", "v.animate().cancel();", "v.setScaleX(1f);", "v.setScaleY(1f);", "} else {", "v.animate()"), "nothing grows, and what had grown goes back");
         String fade = way(m, "static void fade(View v, float to, int ms) {");
@@ -231,7 +253,8 @@ public final class FinishingChecks {
         truth(m.contains("static int ms(Context c, int ms) { return reduced(c) ? 0 : ms; }"), "a fade of its own takes no time");
 
         // read again whenever a page opens or comes back: Search and a film's page are made once
-        for (String f : new String[] {"SearchSheet.java", "DetailsSheet.java"}) truth(in(src(f), "if (!open) {", "Motion.lists(overlay);", "Motion.open(overlay, card, 0.95f,"), f + ": its lists each time it opens");
+        truth(in(src("SearchSheet.java"), "if (!open) {", "Motion.lists(overlay);", "Motion.open(overlay, card, 0.95f,"), "Search: its lists each time it opens");
+        truth(in(src("DetailsSheet.java"), "if (arrives) {", "Motion.lists(overlay);", "begin(node, atOnce);"), "a film's page too");
         truth(in(src("GlassMenu.java"), "private void present(", "Motion.lists(ov);", "if (!atOnce) Motion.open(ov, card, 0.94f, 160, 190);"), "a menu's list");
         String svc = src("ServiceActivity.java"), back = way(svc, "@Override protected void onResume() {");
         truth(in(back, "wall.setDriftOff(Motion.reduced(this));", "Motion.lists(root);") && way(svc, "private LinearLayout newRow() {").contains("hs.setSmoothScrollingEnabled(!Motion.reduced(this));"), "a service's rows, new ones too");
@@ -381,8 +404,8 @@ public final class FinishingChecks {
         truth(band.length == 96 && band[0] == (Tone.LINE_SHADE << 24 | 0x0A0C10) && band[95] >>> 24 <= 1, "drawn from the top down");
         truth(svc.contains("seeAll ? U.flp(U.MATCH, V.dp(V.still(2 * (top - LINE_AIR))), Gravity.TOP)") && svc.contains("Tone.linePixels(LINE_PX, 0x0A0C10), 1, LINE_PX,"), "as wide as the screen, and even down to the line's end");
         truth(in(cut(svc, "private float lineEnd() {", "\n    }\n"), "Math.min(1f, (V.px(EDGE) + lineWide(meta.getText().toString())) / U.W)"), "measured as far as its words go");
-        truth(in(show, "titleText.setTextSize(", "titleText.setText(it.title);", "String m = behindName(it);", "meta.setText(TextUtils.isEmpty(m) ? \"\" : m);") && !show.contains("it.meta()"), "a long name comes before its details (finishing_probe.py), measured once it's there");
-        truth(in(cut(svc, "private void showBack(", "\n    }\n"), "final int turn = ++colourTurn;", "final float to = oneLine ? lineEnd() : 0f;", "U.ART.execute(() -> {", "HomeActivity.sample(bm);", "oneLine ? Tone.line(some, Tone.SAMPLE_W, Tone.SAMPLE_H, to) : Tone.page(some, Tone.SAMPLE_W, Tone.SAMPLE_H);", "showColour(c, dark, turn)"),
+        truth(in(show, "titleText.setTextSize(", "V.name(titleText, it.title, true, -0.025f);", "String m = behindName(it);", "meta.setText(TextUtils.isEmpty(m) ? \"\" : m);") && !show.contains("it.meta()"), "a long name comes before its details (finishing_probe.py), measured once it's there");
+        truth(in(cut(svc, "private void showBack(", "\n    }\n"), "final int turn = ++colourTurn;", "final float to = oneLine ? lineEnd() : 0f;", "U.ART.execute(() -> {", "HomeActivity.sample(bm);", "oneLine ? Tone.line(some, Tone.SAMPLE_W, Tone.SAMPLE_H, to) : Tone.page(some, Tone.SAMPLE_W, Tone.SAMPLE_H);", "Tone.ownDark(some, Tone.SAMPLE_W, Tone.SAMPLE_H)", "showColour(c, own, dark, turn)"),
                 "off the main thread, and an older picture's never lands");
         String colour = cut(svc, "private void showColour(", "\n    }\n");
         truth(in(colour, "if (turn != colourTurn || isDestroyed()) return;", "artColour = c;", "Motion.fade(textShade, dark, 700);",
@@ -398,51 +421,142 @@ public final class FinishingChecks {
 
     private static double light(double c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
 
-    /** How far text of {@code alpha} white stands out at (u, v) of the page, over a completely white picture. */
-    private static double contrast(double textAlpha, double u, double v) {
-        double panel = 0x1E / 255.0, white = over(1, Tone.FILM_ART, panel); // the panel at its lightest
-        double behind = over(((Tone.FILM_RGB >> 8) & 0xFF) / 255.0, Tone.filmShade((float) u, (float) v), white);
-        double text = over(((V.TEXT >> 8) & 0xFF) / 255.0, textAlpha, behind);
+    /** How far text of {@code textAlpha} white stands out over a picture {@code bright} (0 black, 1 white), under shade that lets {@code through} of it by. */
+    private static double contrast(double textAlpha, double bright, double through) {
+        double behind = over(bright, through, light(V.BG)), text = over(((V.TEXT >> 8) & 0xFF) / 255.0, textAlpha, behind);
         return (light(text) + 0.05) / (light(behind) + 0.05);
     }
 
+    private static double light(int c) { return (0.2126 * (c >> 16 & 255) + 0.7152 * (c >> 8 & 255) + 0.0722 * (c & 255)) / 255; }
+
     private static void filmPage() throws Exception {
-        String det = src("DetailsSheet.java"), build = cut(det, "DetailsSheet(Activity a, FrameLayout host, boolean useHomeBlur, Runnable onDismiss) {", "\n    }\n");
-        // the text on the left, over a white picture: every size of the page, along its whole width and height
-        truth(build.contains("V.panel(960 * 0.82f), V.panelTall(438)") && build.contains("titlePage.setPadding(V.dp(28), V.dp(22), V.dp(28), V.dp(20));"), "the page's size and margins these sums use");
-        for (int size : V.SIZES) {
-            V.scale = 2f * size / 100f;
-            double wide = V.panel(960 * 0.82f, 1920), high = V.panelTall(438, 1080), left = V.dp(28);
-            for (double y = V.dp(22); y < high * 0.55; y += V.dp(4)) {
-                for (double x = left; x <= left + V.dp(DetailsSheet.TEXT_W); x += V.dp(6)) {
-                    truth(contrast(0.78, x / wide, y / high) >= 4.5, "the story reads at " + size + ", " + (x / wide) + " across: " + contrast(0.78, x / wide, y / high));
+        String det = src("DetailsSheet.java"), build = cut(det, "DetailsSheet(Activity a, FrameLayout host, Behind behind, Runnable onDismiss) {", "\n    }\n");
+        // every word on every picture, from black to white, at every size: the shade is as dark as it needs (the picture's own dark is as dark as the theme's, Tone.asDark)
+        truth(build.contains("final int side = V.px(V.edge(a));") && build.contains("up.leftMargin = side;") && build.contains("personTop.addView(pAv, new LinearLayout.LayoutParams(V.dp(98), V.dp(98)));") && build.contains("personTop.addView(pInfo, lp(0, U.WRAP, 22, 0, 0, 0));"), "where the words begin, as these sums have it");
+        int[] grey = new int[Tone.SAMPLE_W * Tone.SAMPLE_H];
+        for (int p = 0; p <= 50; p++) {
+            double bright = p / 50.0;
+            java.util.Arrays.fill(grey, 0xFF000000 | (int) Math.round(bright * 255) * 0x010101);
+            for (int size : V.SIZES) {
+                float need = Tone.film(grey, Tone.SAMPLE_W, Tone.SAMPLE_H, size / 100f);
+                double k = size / 100.0 / 960, left = 64 / 960.0;
+                for (double v = 0.04; v <= 0.86; v += 0.02) for (double x = 0; x <= DetailsSheet.TITLE_W; x += 15) { // a name isn't larger at Large
+                    double u = left + x * (x > DetailsSheet.TEXT_W ? Math.min(k, 1.0 / 960) : k), through = (1 - Tone.filmShade((float) u, (float) v)) * (1 - need * Tone.filmMore((float) u / FilmPage.wider(size / 100f, 0))), c = contrast(x > DetailsSheet.TEXT_W ? 1 : DetailsSheet.TEXT_ALPHA, bright, through);
+                    truth(c >= (x > DetailsSheet.TEXT_W ? 3 : 4.5), "a film's words at " + size + ", " + (float) u + " across, " + (float) v + " down, on " + bright + ": " + c);
                 }
-                truth(contrast(1, (left + V.dp(DetailsSheet.TITLE_W)) / wide, y / high) >= 4.5, "the end of a long name too, at " + size);
+                // the faces and the films like this, and a person's own words, which start next to a photo: with the lower half up
+                for (double u = left; u < 1; u += 0.02) for (double v = 0.56; v <= 0.95; v += 0.03) {
+                    double through = (1 - Tone.filmShade((float) u, (float) v)) * (1 - Tone.filmLow((float) v)) * (1 - need * Tone.filmMore((float) u / FilmPage.wider(size / 100f, 0)));
+                    truth(contrast(0.65, bright, through) >= 4.5, "the smallest words under them, " + u + " " + v + " on " + bright + ": " + contrast(0.65, bright, through));
+                }
+                for (double v = 0.06; v <= 0.56; v += 0.02) for (double x = 0; x <= DetailsSheet.TEXT_W; x += 15) {
+                    double u = left + (98 + 22 + x) * k, through = (1 - Tone.filmShade((float) u, (float) v)) * (1 - Tone.filmLow((float) v)) * (1 - need * Tone.filmMore((float) u / FilmPage.wider(size / 100f, 1)));
+                    truth(contrast(DetailsSheet.TEXT_ALPHA, bright, through) >= 4.5, "a person's words at " + size + ", " + (float) u + " " + (float) v + " on " + bright + ": " + contrast(DetailsSheet.TEXT_ALPHA, bright, through));
+                }
+                if (bright < 0.3) truth(need == 0, "a dark picture gets nothing extra");
             }
-            // and the rows at the bottom, across the page
-            for (double x = left; x < wide - left; x += V.dp(6)) truth(contrast(0.55, x / wide, 1 - V.dp(20 + 119) / high) >= 4.5, "the smallest words under it, at " + size + ", " + (x / wide));
         }
-        V.scale = 2f;
-        truth(contrast(1, 0.9, 0.2) < 1.6 && Tone.filmShade(0.9f, 0.2f) < 0.1f && Tone.filmShade(0.9f, 0.45f) < 0.1f, "and on the right the picture itself is there, nearly as it is");
-        int[] px = Tone.filmPixels(120, 68);
-        truth(px.length == 120 * 68 && (px[0] >>> 24) > 230 && (px[119] >>> 24) < 20 && (px[67 * 120 + 119] >>> 24) > 235, "baked as calculated: dark left, light right, dark at the bottom");
-        // one layer, over a faint one: they come up together
-        truth(in(build, "homeArt.setAlpha(Finish.art(0.24f));", "card.addView(homeArt,", "card.addView(veil,", "film.setAlpha(0f);", "cardArt.setAlpha(Tone.FILM_ART);", "film.addView(cardArt,", "Tone.filmPixels(", "film.addView(side,", "card.addView(film,",
-                "card.addView(rim,", "card.addView(titlePage,"), "the film's picture with its shade, between the faint one and the text");
-        for (String t : new String[] {"metaText.setMaxWidth(V.dp(TEXT_W));", "titleText.setMaxWidth(V.dp(TITLE_W));", "info.addView(synopsis, lp(V.dp(TEXT_W + 12), U.WRAP, -6, 4, 0, 0));", "logoView.setMaxWidth(V.dp(340));", "info.addView(logoView, lp(U.WRAP, U.WRAP, 0, 11, 0, 5));"})
-            truth(build.contains(t), "the text stays on the dark side: " + t);
-        // no flash: Home's blurred picture is never bright, and the film before goes out before this one comes up
-        String bind = cut(det, "private void bindTitle(final Nuvio.Item it) {", "\n    }\n"), art = cut(det, "private void filmArt(Bitmap bm) {", "\n    }\n");
-        truth(in(bind, "Glass.latestBlurred();", "homeArt.setImageBitmap(blurred); homeArt.setAlpha(Finish.art(0.24f));", "filmArt(null);", "pictures(it, token);") && cut(det, "private void pictures(Nuvio.Item it, final int token) {", "\n    }\n").contains("if (token == loadToken && bm != null) filmArt(bm);") && !bind.contains("cardArt"), "Home's picture stays faint");
-        truth(in(art, "art = bm;", "film.removeCallbacks(putArt);", "if (film.getAlpha() == 0f) {", "putArt.run();", "return;", "Motion.fade(film, 0f, 140);", "film.postDelayed(putArt, Motion.ms(act, 140));"), "first out, then in");
-        truth(in(det, "cardArt.setImageBitmap(art);", "if (art != null && Finish.art(1f) > 0f) Motion.fade(film, 1f, 240);"), "Basalt stays stone, and no picture means none");
-        truth(in(cut(det, "private void openWith(NavNode node) {", "\n    }\n"), "if (!open) {", "noFilm();", "Motion.open(overlay,") && in(det, "private void noFilm() {", "film.removeCallbacks(putArt);", "film.animate().cancel();", "film.setAlpha(0f);"), "opened again: not with the film of last time");
-        truth(in(cut(det, "private void bindNode(NavNode node) {", "\n    }\n"), "if (node.isPerson()) {", "faintFilm();") && in(det, "private void faintFilm() {", "homeArt.setImageBitmap(art);", "homeArt.setAlpha(Finish.art(0.24f));", "filmArt(null);"), "a person's page, with text from side to side, keeps it faint");
-        // and out of memory again (finishing_probe.py has the rest): once the page is off the screen, and behind a player
-        truth(in(cut(det, "void dismiss() {", "\n    }\n"), "Motion.close(overlay, card, 180, () -> {", "if (!open) {", "host.removeView(overlay);", "letGo();", "onDismiss.run();"), "closed and gone");
+        // a picture that's light in one band only, wherever that is (Codex, 1 January): as readable
+        for (int top = 0; top < 22; top++) for (int size : V.SIZES) {
+            for (int i = 0; i < grey.length; i++) grey[i] = i / Tone.SAMPLE_W >= top && i / Tone.SAMPLE_W < top + 5 ? 0xFFFFFFFF : 0xFF000000;
+            float need = Tone.film(grey, Tone.SAMPLE_W, Tone.SAMPLE_H, size / 100f);
+            for (double v = Math.max(0.05, top / 27.0); v <= Math.min(0.85, (top + 5) / 27.0); v += 0.01) for (double x = 0; x <= DetailsSheet.TEXT_W; x += 15) {
+                double u = 64 / 960.0 + x * size / 100.0 / 960, through = (1 - Tone.filmShade((float) u, (float) v)) * (1 - need * Tone.filmMore((float) u / FilmPage.wider(size / 100f, 0))), c = contrast(DetailsSheet.TEXT_ALPHA, 1, through);
+                truth(c >= 4.5, "a light band at " + top + ", " + size + ": " + (float) u + " across, " + (float) v + " down: " + c);
+            }
+        }
+        // the soft shadow is behind the words, and not over a face above them or beside them (Kristof, 1 January)
+        truth(Tone.filmWords(0.2f, 0.78f) > 0.7f && Tone.filmWords(0.45f, 0.72f) > 0.3f && Tone.filmWords(0.3f, 0.36f) < 0.05f && Tone.filmWords(0.3f, 0.2f) == 0f && Tone.filmWords(0.8f, 0.7f) == 0f, "low on the left only");
+        for (float v = 0; v < 1; v += 0.02f) for (float u = 0.2f; u < 1; u += 0.02f) truth(Tone.filmWords(u + 0.02f, v) <= Tone.filmWords(u, v), "and nowhere an edge: " + u + " " + v);
+        truth(det.contains("more.setScaleX(FilmPage.wider(V.scale / V.base, person.at));") && FilmPage.wider(1f, 0f) == 1f && FilmPage.wider(0.88f, 0f) == 1f, "as wide as these sums have it");
+        truth(Tone.filmShade(0.9f, 0.3f) < 0.02f && Tone.filmShade(0.8f, 0.55f) < 0.02f && Tone.filmMore(0.85f) == 0f, "on the right the picture is there as it is, a light one too");
+        for (String t : new String[] {"metaText.setMaxWidth(V.dp(TEXT_W));", "titleText.setMaxWidth(V.dp(V.still(TITLE_W)));", "upper.addView(synopsis, lp(V.dp(TEXT_W + 12), U.WRAP, -6, 5, 0, 0));", "logoView.setMaxWidth(V.dp(V.still(LOGO_W)));", "upper.addView(logoView, lp(U.WRAP, U.WRAP, 0, 12, 0, 8));", "pInfo.addView(personBio, lp(V.dp(TEXT_W + 12), U.WRAP, -6, 2, 0, 0));"})
+            truth(build.contains(t), "the words stay on the dark side: " + t);
+        truth(DetailsSheet.LOGO_W <= DetailsSheet.TITLE_W, "the logo too");
+        // no box: the picture, its shade, more of that, and the words
+        truth(in(build, "pics = new HeroWall(a, true);", "shade = new Shade(a, Shade.FILM);", "more = new Shade(a, Shade.MORE);", "low = new Shade(a, Shade.LOW);", "for (View v : new View[] {ground, pics, shade, more, low}) overlay.addView(v,", "overlay.addView(titlePage,", "overlay.addView(personPage,", "overlay.addView(textOverlay,"), "one over the other");
+        for (String gone : new String[] {"V.panel(", "homeArt", "Glass.latestBlurred", "Motion.open(overlay", "Motion.close(", "Finish.art("}) truth(!det.contains(gone), "no box any more: " + gone);
+
+        // the sums of its coming and going: they start and end where they should, and nothing jumps
+        for (float x : new float[] {0f, 0.5f, 1f}) truth(FilmPage.ease(x) == x, "ease " + x);
+        truth(FilmPage.ease(-1) == 0f && FilmPage.ease(2) == 1f && FilmPage.cover(0) == 0f && FilmPage.cover(0.5f) == 1f && FilmPage.cover(1) == 1f && FilmPage.closer(0) == 1f && FilmPage.name(0) == 0f && FilmPage.name(1) == 1f && FilmPage.lower(0) == 0f && FilmPage.lower(1) == 1f && FilmPage.hint(0) == 1f && FilmPage.hint(1) == 0f, "from Home to the page");
+        for (int i = 0; i < 4; i++) truth(FilmPage.word(0, i) == 0f && FilmPage.word(1, i) == 1f && FilmPage.leaving(1, i) == 1f && FilmPage.leaving(FilmPage.WORDS_FROM, i) == 0f, "each of the words: " + i);
+        for (float x = 0; x < 1; x += 0.01f) {
+            for (int i = 0; i < 3; i++) truth(FilmPage.word(x, i) >= FilmPage.word(x, i + 1), "one after the other");
+            truth(FilmPage.name(x + 0.01f) >= FilmPage.name(x) && FilmPage.cover(x + 0.01f) >= FilmPage.cover(x), "never back");
+            // Home's shade under the page's picture, and the page's over it: together as dark as one of them, also halfway
+            double cover = x, own = 1 - Tone.filmSide(0f), seen = ((1 - cover) * own + cover) * (1 - FilmPage.shade((float) cover) * Tone.filmSide(0f));
+            truth(Math.abs(seen - own) < 0.002, "the left doesn't light up on the way: " + x + " " + seen);
+        }
+        // where the halves are, at every size and with every title: on the screen, the buttons over the cast, and never under the hint
+        for (int size : V.SIZES) for (int upper = 130; upper <= 330; upper += 10) for (int low = 100; low <= 175; low += 25) {
+            float dp = 2f;
+            int up = Math.round(upper * dp * size / 100), lo = Math.round(low * dp * size / 100), r[] = FilmPage.rows(up, lo, 1080, dp);
+            String at = size + " " + upper + " " + low;
+            truth(r[0] >= 28 * dp - 1 && r[1] >= 20 * dp - 1 && r[2] + lo <= 1080 - 24 * dp + 1, "on the screen: " + at);
+            truth(r[1] <= r[0], "the words go up for the cast: " + at);
+            if (r[0] > 28 * dp) truth(Math.abs(r[0] + up - (1080 - FilmPage.WORDS_END * dp)) <= 1, "the buttons are in the same place with every film, just over the line that says there's more: " + at);
+            if (up + lo <= 1080 - 72 * dp) truth(r[1] + up <= r[2] - 28 * dp + 1, "the buttons over the cast: " + at);
+            truth(r[2] - r[1] - up <= 36 * dp + 1, "and no hole between them (Kristof, 1 January): " + at);
+            if (r[1] > 20 * dp + 1 && r[1] < r[0]) truth(Math.abs(r[1] - (1080 - r[2] - lo)) <= 4 * dp + 1, "one block, in the middle: " + at);
+        }
+        int[] drawn = FilmPage.rows(2 * 250, 2 * 130, 1080, 2f);
+        truth(drawn[0] == 412 && drawn[1] == 124 && drawn[2] == 696, "as drawn, for a film with a logo and three lines: " + java.util.Arrays.toString(drawn));
+        // the whole story, up to seven lines: as many as leave both halves on the screen, and never fewer than it had
+        for (int size : V.SIZES) for (int rest = 120; rest <= 260; rest += 5) for (int low = 100; low <= 175; low += 5) for (int screen : new int[] {720, 1080, 2160}) {
+            float dp = screen / 540f; int re = Math.round(rest * dp * size / 100), lo = Math.round(low * dp * size / 100), line = Math.round(19.5f * dp * size / 100), room = FilmPage.room(lo, screen, dp), n = FilmPage.lines(re, line, room), r[] = FilmPage.rows(re + n * line, lo, screen, dp);
+            String at = size + " " + rest + " " + low + " " + screen + ": " + n;
+            truth(n >= 3 && n <= FilmPage.LINES, at);
+            if (n > 3) truth(r[1] + re + n * line <= r[2] - 28 * dp + 2 && r[2] + lo <= screen - 24 * dp + 1, "nothing over anything: " + at);
+            if (n < FilmPage.LINES) truth(re + (n + 1) * line > room, "one more wouldn't fit: " + at);
+        }
+        truth(FilmPage.lines(2 * 191, 2 * 20, FilmPage.room(2 * 130, 1080, 2f)) == 7, "at Normal all seven, with a logo as high as it gets");
+        truth(in(det, "synopsis.setMaxLines(FilmPage.LINES);", "personBio.setMaxLines(FilmPage.LINES);", "personBio.setMinLines(3);") && in(cut(det, "    private final class Page extends FrameLayout {", "\n    }\n"), "int low = Math.max(lower.getMeasuredHeight(), V.dp(LOW_H));", "if (fit(synopsis, upper.getMeasuredHeight(), FilmPage.room(low, getMeasuredHeight(), V.pxf(1f)))) super.onMeasure(w, h);"), "the page looks how many fit");
+        truth(in(cut(det, "    private void say() {", "\n    }\n"), "words.go(1f,", "if (!current.isPerson() && TextUtils.isEmpty(fullSynopsis) && !factsIn) keep(3);") && in(cut(det, "    private void bindTitle(final Nuvio.Item it) {", "\n    }\n"), "keep(0);", "synopsis.setText(") && in(cut(det, "    private void applyDetails(", "\n    }\n"), "!d.overview.equals(fullSynopsis)) {", "if (words.to != 0f && !TextUtils.isEmpty(fullSynopsis)) keep(synopsis.getLineCount());", "synopsis.setText(flat(d.overview));", "factsIn();"), "a story that comes when the words are up takes the lines kept for it: nothing moves (Codex, 1 January)");
+        truth(det.contains("if (TextUtils.isEmpty(raw) || !tv.hasFocus()) {"), "and the highlight on it stays");
+        truth(in(cut(det, "    private void noDetails(", "\n    }\n"), "if (noAnswer && TextUtils.isEmpty(fullSynopsis)) keep(3);", "synopsis.setText(", "factsIn();") && cut(det, "    private void loadLogo(", "\n    }\n").contains("if (bm != null && words.to == 0f) {"), "nor with a logo that's late, or a story that comes when the internet is back (Codex, 1 January)");
+        truth(in(cut(det, "        personPage = new LinearLayout(a) {", "\n        };\n"), "int room = bioLate ? 0 :", "if (fit(personBio, personTop.getMeasuredHeight(), room)) super.onMeasure(w, h);") && in(cut(det, "    private void bindPerson(", "\n    }\n"), "bioLate = false;", "bioLate = words.to != 0f;", "applyPerson(pd, token);", "factsIn();") && det.contains("hush(!again, false);"), "an actor's too; their words come with their story, and one that's later keeps its three lines: nothing moves");
+        String rows = cut(det, "@Override protected void onLayout(boolean changed, int l, int t, int r, int b) {\n            super.onLayout(changed, l, t, r, b);\n            int[] at", "\n        }\n");
+        truth(in(rows, "FilmPage.rows(upper.getHeight(), lower.getHeight(), b - t, V.pxf(1f));", "upper.offsetTopAndBottom(at[1] - upper.getTop());", "lower.offsetTopAndBottom(at[2] - lower.getTop());") && det.contains("upper.setTranslationY((upAt - downAt) * (1f - up));") && det.contains("lower.setTranslationY(Math.max(V.px(35), upAt - downAt) * (1f - up));"), "laid out one under the other, so the remote finds its way");
+
+        // what's up comes along: the same picture, not a copy, and from where Home is in its slow drift
+        String home0 = src("HomeActivity.java"), begin = cut(det, "private void begin(NavNode node, boolean atOnce) {", "\n    }\n"), place = cut(det, "private void place() {", "\n    }\n"), gone = cut(det, "private void shut() {", "\n    }\n") + cut(det, "void dismiss() {", "\n    }\n");
+        truth(in(begin, "overHome = !atOnce;", "if (page.at == 0f) {", "HeroWall was = behind.wall();", "blank = atOnce && !node.isPerson();", "floor = blank || was == null || was.current() == null;", "pics.release();", "dark(blank ? V.BG : behind.dark(), 0);", "if (!floor) {", "pics.goOn(was);", "shadeFor(was.current());", "page.go(1f, atOnce ? FilmPage.OVER_MS : FilmPage.IN_MS, null);"), "from Home's picture, in Home's dark; from Search on plain dark, so the film's own is the first you see");
+        // what under(), leave() and rests() do is run in moved_on_probe.py
+        truth(in(cut(det, "private void bindNode(NavNode node, boolean arrives) {", "\n    }\n"), "current = node;", "under(node, arrives);", "hush("), "another film: what was the one before's goes first");
+        truth(in(cut(home0, "    private void build(boolean restyle) {", "\n    }\n"), "if (detailsSheet != null) detailsSheet.leave();", "root.removeAllViews();", "wall = null;", "detailsSheet = new DetailsSheet("), "Home made anew: the page gives its picture back first");
+        truth(det.contains("@Override public boolean dispatchKeyEvent(android.view.KeyEvent e) { return unseen(e.getKeyCode()) || super.dispatchKeyEvent(e); }") && in(cut(det, "private boolean unseen(int code) {", "\n    }\n"), "open && (turning != null || FilmPage.word(words.at, 3) < 0.5f) && (", "KEYCODE_DPAD_CENTER", "KEYCODE_ENTER"), "OK does nothing while the buttons aren't there yet; Back and the arrows do");
+        truth(in(cut(home0, "private void setTone(float tone) {", "\n    }\n"), "wall.setTone(tone);", "detailsSheet.tone(tone);") && count(home0, "wall.setTone(") == 1 && src("ServiceActivity.java").contains("if (details != null) details.tone(wall.tone());"), "an open page gets warm with Home");
+        truth(in(cut(det, "private void nothingBelow() {", "\n    }\n"), "!films ? Tr.s(R.string.ds_top_cast) : !cast ? Tr.s(R.string.ds_more_like_this)", "Tr.s(R.string.ds_down_series) : Tr.s(R.string.ds_down_films)"), "the line below says what there is");
+        truth(in(place, "ground.setAlpha(there ? 1f : blank || floor ? cover : 0f);", "pics.setAlpha(cover);", "closer(pics, FilmPage.closer(page.at));", "closer(was, there ? 1f : FilmPage.closer(page.at));", "shade.setAlpha(FilmPage.shade(cover));"), "both come closer together, and Home is as it was behind it");
+        truth(in(cut(det, "private void filmArt(Bitmap bm, final int token) {", "\n    }\n"), "boolean up = bm == pics.current();", "if (!up) {", "boolean its = itsName != null && was != null && was.current() != null && was.current() == pics.current();", "int ms = Motion.reduced(act) ? 1 : 0;", "if (its) pics.same(bm, ms);", "else pics.show(bm, ms);", "shadeFor(bm);"), "a picture that's up isn't shown again");
+        truth(in(cut(det, "private void noArt(int token) {", "\n    }\n"), "art = true;", "plain();", "pictureIn(token);") && in(cut(det, "private void plain() {", "\n    }\n"), "if (itsName != null && was != null && was.current() == pics.current()) return;", "if (pics.current() != null) goneAt = SystemClock.uptimeMillis() + Motion.ms(act, 400);", "floor = true;", "pics.none(", "dark(V.BG, 400);") && in(cut(det, "private void film(final String[] pictures, final int at, final int token) {", "\n    }\n"), "if (token != loadToken) return;", "noArt(token);", "else if (token == loadToken) filmArt(bm, token);"), "no picture: plain dark, and its words come all the same");
+        // Home's picture isn't drawn under the page, and is there again the moment that goes, where its drift is by then
+        truth(place.contains("rests(there);") && in(gone, "rests(false);", "was.goOn(pics);") && in(cut(det, "private void rests(boolean yes) {", "\n    }\n"), "its.setVisibility(yes ? View.INVISIBLE : View.VISIBLE);", "was.under(yes);"), "what nobody sees rests (when it goes on: run in moved_on_probe.py)");
+        truth(!home0.contains("wall.setVisibility(") && !home0.contains("shade.setVisibility("), "and nothing else on Home hides them");
+        truth(cut(det, "private void hush(boolean picture, boolean facts) {", "\n    }\n").contains("pics.setTone(behind.wall().tone());"), "as warm as Home in the evening");
+        truth(in(cut(det, "private void openFullText(", "\n    }\n"), "titlePage.setAlpha(0f);", "personPage.setAlpha(0f);") && in(cut(det, "private void closeFullText() {", "\n    }\n"), "titlePage.setAlpha(1f);", "personPage.setAlpha(1f);"), "the whole story: no words shining through it");
+        // the words: for this film only, after its picture, and never longer than a second and a half away
+        truth(place.contains("if (words.to == 0f && open && turning == null && pictureIn && factsIn && nameIn && page.at >= FilmPage.WORDS_FROM) say();") && in(cut(det, "private void hush(boolean picture, boolean facts) {", "\n    }\n"), "words.is(0f);", "U.MAIN.removeCallbacks(late);", "U.MAIN.postDelayed(late, FilmPage.WORDS_LATEST_MS);") && cut(det, "private void nameToo() {", "\n    }\n").contains("if (pictureIn && !factsIn && !current.isPerson() && !TextUtils.isEmpty(fullSynopsis)) U.MAIN.postDelayed(() -> { if (token == loadToken && !factsIn) factsIn(); }, FilmPage.NAME_WAIT_MS);") && cut(det, "private void pictureIn(int token) {", "\n    }\n").contains("if (token != loadToken) return;"), "they come, whatever comes of the picture");
+        truth(count(det, "factsIn();") == 4 && in(cut(det, "private void noDetails(", "\n    }\n"), "factsIn();") && in(cut(det, "private void applyDetails(", "\n    }\n"), "factsIn();"), "with or without an answer");
+        // Back: the remote is Home's at once, the page goes over it, and out of memory when it's off the screen
+        truth(in(cut(det, "private final Runnable late = () -> {", "\n    };\n"), "if (open && !art) {", "art = true;", "plain();", "say();") && in(cut(det, "private void say() {", "\n    }\n"), "U.MAIN.removeCallbacks(late);", "if (!open) return;", "if (going > 0) U.MAIN.postDelayed(late, going);", "else words.go(1f, FilmPage.WORDS_MS, null);") && in(cut(det, "private void filmArt(Bitmap bm, final int token) {", "\n    }\n"), "art = true;", "pics.show(") && in(cut(det, "private void hush(boolean picture, boolean facts) {", "\n    }\n"), "art = pictureIn = nameIn = picture;"), "its picture takes too long: the words on plain dark, never over another film's (Codex, 1.10.2)");
+        truth(in(gone, "open = false;", "U.MAIN.removeCallbacks(late);", "blockedSiblings.get(i).setDescendantFocusability(savedFocusability.get(i));", "overlay.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);", "if (!open && onDismiss != null) onDismiss.run();", "page.go(0f, FilmPage.OUT_MS,", "if (open) return;", "host.removeView(overlay);", "letGo();"), "closed and gone");
+        truth(in(cut(det, "private void openWith(NavNode node, boolean atOnce) {", "\n    }\n"), "final boolean arrives = !open;", "if (arrives) {", "overlay.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);", "begin(node, atOnce);"), "opened again while it goes: it only turns round");
+        String way = cut(det, "private final class Way {", "\n    }\n");
+        truth(in(way, "final int mine = ++turn;", "if (run != null) run.cancel();", "final float from = at;", "if (mine != turn) return;", "at = from + (to - from) * t;", "place();", "if (there != null) there.run();"), "a move that's called off doesn't jump to its end");
         String home = src("HomeActivity.java");
         truth(in(cut(home, "private void releasePictures() {", "\n    }\n"), "picturesReleased = true;", "if (detailsSheet != null) detailsSheet.letGo();", "Img.clear();"), "when Home hands back its own");
         truth(in(cut(home, "private void restorePictures() {", "\n    }\n"), "picturesReleased = false;", "if (detailsSheet != null) detailsSheet.picturesBack();"), "and there again with Home's");
+        truth(in(home, "@Override public HeroWall wall() { return wall; }", "@Override public int dark() { return shadeDark(); }", "@Override public View shade() { return shade; }", "@Override public View name(Nuvio.Item it) { return nameUp(it); }") && home.contains("openDetails(item, true);") && in(cut(home, "private View nameUp(Nuvio.Item it) {", "\n    }\n"), "shownToken != heroToken", "!TextUtils.equals(it.title, heroTitle.getText())) return null;", "v.getAlpha() == 1f && hero.getAlpha() == 1f && ui.getAlpha() == 1f ? v : null"), "the name goes along only when it's this film's, and there");
+        // each fade is made once, and stays (Shade): Home's and a film's page never wear each other's
+        String sh = src("Shade.java");
+        truth(sh.contains("private static final Bitmap[] masks = new Bitmap[4];") && sh.contains("final Bitmap mask = masks[kind];") && sh.contains("masks[kind] = bm") && !sh.contains("masks[0]"), "one of each");
+        truth(sh.contains("@Override public boolean hasOverlappingRendering() { return kind == HOME; }"), "no layer as large as the screen for the page's own");
+        // its own wall: no black under it, it doesn't count as a change for the glass on Home, and it rests by itself
+        String wall = src("HeroWall.java");
+        truth(wall.contains("if (!bare) setBackgroundColor(Color.BLACK);") && wall.contains("private void dirty() { if (!bare) Glass.markDirty(); }") && count(wall, "Glass.markDirty()") == 1 && wall.contains("if (!bare) Glass.drifted();") && in(cut(wall, "@Override protected void onWindowVisibilityChanged(int seen) {", "\n    }\n"), "if (!bare) return;", "if (seen == VISIBLE) resume();", "else pause();"), "a picture and nothing else");
+        truth(in(cut(wall, "    void none(int ms) {", "\n    }\n"), "final int gen = ++showGen;", "front = -1;", "if (gen == showGen) release();"), "gone, unless the next one is on its way already");
         // the score is in the line, the votes are gone
         Streaming.Details d = new Streaming.Details();
         d.year = "2025"; d.voteText = "\u2605 7.4"; d.ageRating = "PG-13"; d.runtimeText = "2h 11m"; d.genres = "Adventure, Drama";
@@ -450,20 +564,26 @@ public final class FinishingChecks {
         equal("2025  \u00b7  \u2605 7.4  \u00b7  PG-13  \u00b7  2h 11m  \u00b7  Adventure", DetailsSheet.factLine(d, null, DetailsSheet.oneLess(d.genres)), "a genre that doesn't fit is left out whole");
         equal("2025  \u00b7  \u2605 7.4  \u00b7  PG-13  \u00b7  2h 11m", DetailsSheet.factLine(d, null, DetailsSheet.oneLess("Adventure")), "and the only one too, with the dot before it");
         truth(in(cut(det, "private final Runnable showFacts", "\n    };\n"), "line = factLine(facts, done);", "while (!fits(line, genres)) line = factLine(facts, done, genres = oneLess(genres));", "metaText.setText(line);"), "measured before it's shown, every minute again");
-        truth(cut(det, "private boolean fits(", "\n    }\n").contains("return TextUtils.isEmpty(genres) || metaText.getPaint().measureText(line) <= metaText.getMaxWidth();"), "by the line's own width; with no genre left it has to do");
+        truth(cut(det, "private boolean fits(", "\n    }\n").contains("return TextUtils.isEmpty(genres) || !wide(line);") && det.contains("private boolean wide(String line) { return metaText.getPaint().measureText(line) > metaText.getMaxWidth(); }"), "by the line's own width");
+        // and still too long without a genre ("New episode on Sunday 3 January"): whole parts go, never a letter with dots (seen on two TVs, 31 December)
+        truth(in(cut(det, "private final Runnable showFacts", "\n    };\n"), "genres = oneLess(genres));", "for (int less = 1; less <= 3 && wide(line); less++) line = factLine(facts, done, genres, less);", "metaText.setText(line);"), "then the rest");
+        String[] shorter = {"PG-13  \u00b7  2h 11m  \u00b7  done by 23:10", "PG-13  \u00b7  2h 11m", "PG-13", null};
+        int long_ = d.minutes; d.minutes = 131;
+        for (int less = 0; less <= 3; less++) equal("2025  \u00b7  \u2605 7.4" + (shorter[less] == null ? "" : "  \u00b7  " + shorter[less]), DetailsSheet.factLine(d, "done by 23:10", "", less), "without " + less + " of them");
+        d.minutes = long_;
         truth(!det.contains("scoreBox") && !det.toLowerCase(java.util.Locale.ROOT).contains("votes"), "no box and no votes");
         // the buttons
         truth(build.contains("playBtn = pill(true, Icon.PLAY,") && build.contains("trailerBtn = pill(false, Icon.TRAILER,"), "Trailer has a drawing of its own");
         truth(file("launcher/src/com/vesper/home/Icon.java").contains("case TRAILER:"), "which is drawn");
-        truth(in(build, "saveBtn = pill(false, Icon.CHECK,", "saveTick = saveBtn.getChildAt(0);", "saveTick.setVisibility(View.GONE);"), "Saved has the drawn tick");
+        truth(in(build, "saveBtn = pill(false, Icon.CHECK,", "saveTick = (Icon) saveBtn.getChildAt(0);", "saveTick.setVisibility(View.GONE);"), "Saved has the drawn tick");
         truth(in(cut(det, "private void showSaveState(", "\n    }\n"), "saveBtnText.setText(Watchlist.saveLabel(s));", "saveTick.setVisibility(s == Watchlist.State.SAVED ? View.VISIBLE : View.GONE);"), "only when it is saved");
         for (String l : new String[] {"res/values", "translations/values-nl", "translations/values-fr", "translations/values-de", "translations/values-it", "translations/values-es", "translations/values-pt", "translations/values-pl"}) {
             String xml = file("launcher/" + l + "/strings.xml");
             truth(!cut(xml, "<string name=\"wl_saved\">", "</string>").contains("\u2713"), "no typed tick next to it: " + l);
         }
         String pill = cut(det, "private LinearLayout pill(", "\n    }\n");
-        truth(count(pill, "p.setBackground(grounded(") == count(pill, "p.setBackground(") && count(pill, "p.setBackground(") == 3 && det.contains("V.shape(0xBE101420, 17, 0), over}"), "each button has its own ground, so it reads on the bright side too");
-        double bright = over(1, Tone.FILM_ART, 0x1E / 255.0), ground = over(over(0x14 / 255.0, 0xBE / 255.0, bright), 1 - 0x16 / 255.0, 1);
+        truth(count(pill, "p.setBackground(grounded(") == count(pill, "p.setBackground(") && count(pill, "p.setBackground(") == 3 && det.contains("V.shape(0xC4101420, 17, 0), over}"), "each button has its own ground, so it reads on the bright side too");
+        double ground = over(over(0x14 / 255.0, 0xC4 / 255.0, 1), 1 - 0x16 / 255.0, 1);
         truth((light(over(0.96, 0.80, ground)) + 0.05) / (light(ground) + 0.05) >= 4.5, "its label over a white picture with no shade at all");
         // the line until the rest is known, and without internet: whole genres there too
         Nuvio.Item saved = new Nuvio.Item();
@@ -490,8 +610,8 @@ public final class FinishingChecks {
         equal("\u51ac\ud842\udfb7", DetailsSheet.whole("\u51ac\ud842\udfb7Batman\u3068", 0, 6), "a rare sign of two halves stays whole");
         equal("One two Donaudampf", DetailsSheet.whole("One two Donaudampfschifffahrt", 8, 18), "one long word on the last line: the lines above stay");
         equal("One two.", DetailsSheet.flat(" One\n\n two. \r\n"), "a story in one piece");
-        truth(in(bind, "fullSynopsis = it.desc == null ? \"\" : it.desc;", ": flat(it.desc));") && in(det, "fullSynopsis = d.overview;", "synopsis.setText(flat(d.overview));") && in(det, ": flat(pd.biography);", "pd.biography.trim();", "personBio.setText(bio);"), "a film's and a person's; opened, they keep their paragraphs");
-        String more = cut(det, "private static void sayMore(", "\n    }\n"), expand = cut(det, "private void updateExpandableFocus(", "\n    }\n");
+        truth(in(cut(det, "private void bindTitle(final Nuvio.Item it) {", "\n    }\n"), "fullSynopsis = it.desc == null ? \"\" : it.desc;", ": flat(it.desc));") && in(det, "fullSynopsis = d.overview;", "synopsis.setText(flat(d.overview));") && in(det, ": flat(pd.biography);", "pd.biography.trim();", "personBio.setText(bio);"), "a film's and a person's; opened, they keep their paragraphs");
+        String more = cut(det, "private void sayMore(", "\n    }\n"), expand = cut(det, "private void cutOff(", "\n    }\n");
         truth(in(more, "lay.getLineStart(lay.getLineCount() - 1);", "- tv.getPaint().measureText(more)", "breakText(text, from, text.length(), true, room, null);", "whole(text, from, from + n) + more"), "in the last line, with room for the word");
         truth(in(expand, "if (truncated && !said && lay != null) sayMore(tv, lay);", "tv.setFocusable(truncated);"), "only when it's cut off, and then OK opens it");
         for (String t : new String[] {"synopsis", "personBio"}) truth(build.contains(t + ".setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);"), "the lines above stay as they are: " + t);
@@ -601,10 +721,10 @@ public final class FinishingChecks {
                 if (lines(n, V.dpf(splits ? HomeActivity.TWO_SP : 12), width) <= 2) whole++;
             }
             truth(whole >= 10, "ten of these fifteen are whole without selecting them, at " + size + ": " + whole);
-            // the bar: 1% is a dot, 99% not quite the end, and it never leaves its track
-            int wide = V.dp(66 - 2 * 6), high = V.dp(3);
+            // the line: 1% is a dot, 99% not quite the end, and it never goes further than where the round corner starts
+            int wide = HomeActivity.cwW() - 2 * V.dp(14), high = V.dp(3);
             equal(high, HomeActivity.barFill(0.01f, wide, high), "1%: its round end, whole, at " + size);
-            truth(HomeActivity.barFill(0.99f, wide, high) >= wide - 2 && HomeActivity.barFill(0.99f, wide, high) < wide, "99%: nearly the end, at " + size);
+            truth(HomeActivity.barFill(0.99f, wide, high) >= wide * 0.98 && HomeActivity.barFill(0.99f, wide, high) < wide, "99%: nearly the end, at " + size);
             equal(wide, HomeActivity.barFill(1f, wide, high), "all of it, at " + size);
             equal(Math.round(wide / 2f), HomeActivity.barFill(0.5f, wide, high), "half, at " + size);
         }
@@ -612,18 +732,34 @@ public final class FinishingChecks {
         truth(!HomeActivity.splits(100, 60, 100) && HomeActivity.splits(101, 60, 100) && !HomeActivity.splits(150, 101, 100), "two lines only when it's too long for one, and never with a word broken in the middle");
         // as high as the card allows (54), also in Classic at Large, where only the words grow
         for (float words : new float[] {1f, 1.17f}) {
-            double high = HomeActivity.TWO_SP * words * 1.366 * (1 + HomeActivity.TWO_LINE) + 1 + V.SMALL * words * 1.366;
+            double high = (words > 1 ? HomeActivity.TWO_LARGE_SP : HomeActivity.TWO_SP) * words * 1.366 * (1 + HomeActivity.TWO_LINE) + 1 + V.SMALL * words * 1.366;
             truth(high <= 52, "two lines and the episode fit in the card: " + high);
         }
         truth(HomeActivity.TWO_LINE * 1.366 >= 1.1, "and the lines don't touch");
         truth(fill.contains("LinearLayout p = V.pill(this, 54, 6, 12);") && fill.contains("final int cardWidth = cwW();"), "the card doesn't grow");
-        truth(in(two, "if (!splits(", "V.ellipsize(t);", "return false;", "V.dpf(V.row(TWO_SP))", "t.setLineSpacing(0, TWO_LINE);", "BREAK_STRATEGY_SIMPLE", "t.setMaxLines(2);", "t.setEllipsize(TextUtils.TruncateAt.END);", "return true;"), "on two lines, the end cut off with \"\u2026\"");
+        truth(in(two, "if (!splits(", "V.ellipsize(t);", "return false;", "V.dpf(V.row(V.rowText > 1f ? TWO_LARGE_SP : TWO_SP))", "t.setLineSpacing(0, TWO_LINE);", "BREAK_STRATEGY_SIMPLE", "t.setMaxLines(2);", "t.setEllipsize(TextUtils.TruncateAt.END);", "return true;"), "on two lines, the end cut off with \"\u2026\"");
         truth(in(fill, "final boolean two = twoLines(t, tw);", "tx.addView(s, lp(tw, U.WRAP, 0, two ? 1 : 3, 0, 0));", "if (!two) V.marquee(t, has);", "V.marquee(s, has);"), "one line still passes by; two can't, and the episode line is as it was");
         truth(fill.contains("String sub = !TextUtils.isEmpty(it.episode) ? it.episode : remainingLine(it);"), "with the episode's name");
-        // the bar inside the picture, with room around it; the fill's width set, not stretched
-        truth(in(fill, "int wide = V.dp(66 - 2 * 6), high = V.dp(3);", "V.shape(0x73FFFFFF, 1.5f, 0)", "V.shape(V.cinemaAccent(), 1.5f, 0)", "new FrameLayout.LayoutParams(barFill(it.progress(), wide, high), U.MATCH)", "Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL", "bp.bottomMargin = V.dp(4);") && !fill.contains("setScaleX(it.progress())"), "round ends, inside the picture's own corners");
-        // its corners: 10 round, and the bar's ends 6 in and 4 up stay inside them
-        for (double x = 6; x < 10; x += 0.5) truth(Math.hypot(10 - x, 10 - 4) <= 10, "the corner doesn't cut the bar at " + x);
+        // the line along the bottom of the card (1.10.2, GitHub #36): inside its edge, from round corner to round corner, and nothing in the picture any more
+        String line = cut(home, "    private static Drawable watchedLine(", "\n    }\n");
+        truth(fill.contains("if (it.progress() > 0) p.setForeground(watchedLine(it.progress(), cardWidth));") && !fill.contains("0x73FFFFFF") && !fill.contains("0x8C000000"), "on the card; no line and no shade in the small picture");
+        truth(in(line, "int side = V.dp(14), high = V.dp(3), edge = (int) Math.ceil(V.ringIn(0) + V.ring() / 2f);", "V.shape(V.cinemaAccent(), 1.5f, 0), side, V.dp(54) - edge - high,", "card - side - barFill(progress, card - 2 * side, high), edge);"), "only the part you've watched, in the theme's colour, with round ends");
+        // two lines, an episode and the line under them, in whole pixels as Android rounds them, at 720p, 1080p and 4K: nothing touches,
+        // not even an \u00c5 (1.033 of its size in the title's weight, 1.0095 in the episode's) or a g (0.245 under the line) (manrope.ttf)
+        for (float words : new float[] {1f, 1.17f}) for (double d : new double[] {4 / 3d, 2, 4}) {
+            boolean large = words > 1;
+            double size = (large ? HomeActivity.TWO_LARGE_SP : HomeActivity.TWO_SP) * words * d, small = V.SMALL * words * d, ring = 1.375 * d;
+            long up = Math.round(1.066 * size), down = Math.round(0.3 * size), closer = Math.round((up + down) * (1 - HomeActivity.TWO_LINE)), sUp = Math.round(1.066 * small), sDown = Math.round(0.3 * small);
+            long card = Math.round(54 * d), start = (card - (2 * (up + down) - closer + Math.round(d) + sUp + sDown)) / 2;
+            long title = start - (large ? Math.round(HomeActivity.TITLE_LIFT * d) : 0), second = title + up + down - closer + up;
+            long episode = start + 2 * (up + down) - closer + Math.round(d) + sUp - (large ? Math.round(HomeActivity.LINE_LIFT * d) : 0), bar = card - (long) Math.ceil(ring) - Math.round(3 * d);
+            String at = " at " + words + ", " + d;
+            truth(title + up - 1.033 * size >= ring, "the ring stays clear of the title" + at);
+            truth(second + 0.245 * size <= episode - 1.0095 * small, "the episode stays under it" + at);
+            truth(episode + 0.245 * small <= bar, "and above the line" + at);
+        }
+        truth(HomeActivity.TWO_LARGE_SP * 1.17 > HomeActivity.TWO_SP * 1.1, "larger text is still larger");
+        truth(fill.contains("if (two && it.progress() > 0 && V.rowText > 1f) { t.setTranslationY(-V.dp(TITLE_LIFT)); s.setTranslationY(-V.dp(LINE_LIFT)); }"), "larger text, two lines: a bit higher");
     }
 
     // ------------------------------------------------------------------ part 8: a poster without a picture
@@ -701,7 +837,7 @@ public final class FinishingChecks {
         truth(in(cut(home, "private void loadHeroLogo(", "\n    }\n"), "heroLogoUrl = url;", "LogoFit.name("), "Home remembers the logo it asked for: left before it's there, it's asked for again");
         truth(in(src("SettingsActivity.java"), "float x = on ? U.f(20) : 0;", "knob.animate().cancel();", "if (knob.isLaidOut() && !Motion.reduced(this))"), "a switch pressed twice quickly ends on the right side");
         String ask = cut(home, "private void askArt(final ImageView iv, String uri, int reqW) {", "\n    }\n"), let = cut(home, "private boolean picturesAway() {", "private void restorePictures() {");
-        truth(in(ask, "if (gen != pictureGen || picturesAway()) return;", "if (b == null) artFailed.put(iv, Boolean.TRUE);", "Cover.answer(iv, b);", "if (b != null && later[0]) fadeIn(iv);"), "Home: only the answer decides, and not while its pictures are away: one that failed just then is asked for again, or its card stays empty");
+        truth(in(ask, "if (gen != pictureGen || picturesAway()) return;", "if (b == null) artFailed.put(iv, SystemClock.elapsedRealtime());", "Cover.answer(iv, b);", "if (b != null && later[0]) fadeIn(iv);"), "Home: only the answer decides, and not while its pictures are away: one that failed just then is asked for again, or its card stays empty");
         truth(in(ask, "loadArt(iv, (String) want[2], reqW);", "return;", "Cover.answer(iv, b);"), "the poster is tried first");
         truth(!let.contains("Cover") && count(home, "Cover.answer(") == 3 && count(home, "Cover.ready(") == 1, "nowhere else on Home");
         String card = cut(home, "private FrameLayout makeTitleCard(", "\n    }\n");

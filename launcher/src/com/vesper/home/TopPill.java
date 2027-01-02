@@ -32,8 +32,11 @@ final class TopPill {
         return AS_BEFORE;
     }
 
-    /** The menu's rows, in order: Date, Weather, Song at the top, 24-hour clock, and Clock & weather in Settings. */
-    static final int DATE = 0, WEATHER = 1, SONG = 2, CLOCK_24H = 3, SETTINGS = 4, ROWS = 5;
+    /**
+     * The menu's rows, in order: while there's a song, Pause or Play, Next song and Open its app (1.10.1); then Date, Weather, Song
+     * at the top, 24-hour clock, and Clock & weather in Settings.
+     */
+    static final int PAUSE = 0, NEXT = 1, OPEN = 2, DATE = 3, WEATHER = 4, SONG = 5, CLOCK_24H = 6, SETTINGS = 7, ROWS = 8;
 
     /** Song at the top's four choices in the order each OK takes them (Settings' order): Off, the words, with the cover, the cover only. */
     static final int[] SONG_ORDER = {0, 1, 2, 3};

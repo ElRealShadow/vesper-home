@@ -50,11 +50,14 @@ PARTS = {
     "//PHONE": block(search, "    private void phonePressed() {") + "\n" + block(search, "    private void codeShow() {")
         + "\n" + block(search, "    private boolean codeAway() {") + "\n" + block(search, "    boolean handleBack() {") + "\n" + block(search, "    private void phoneStart() {") + "\n" + block(search, "    private void phoneIdleFromNow() {") + "\n" + block(search, "    void phoneStop() {")
         + "\n" + block(search, "    private void phoneOpen(Nuvio.Item it, String text) {"),
-    "//DETAILS": block(details, "    private void openWith(NavNode node) {") + "\n" + block(details, "    boolean handleBack() {") + "\n" + block(details, "    void dismiss() {")
-        + "\n" + block(details, "    private void bindNode(NavNode node) {") + "\n" + block(details, "    private void closeFullText() {")
+    "//AWAY": between(search, "    /** Gone from under that page, unless you're back already. */", "    void dismiss(boolean notifyDismiss) {") + block(search, "    void dismiss(boolean notifyDismiss) {").replace("blockedSiblings.get(i).setDescendantFocusability(savedFocusability.get(i));", ""),
+    "//LETGO": block(details, "    void letGo() {") + "\n" + block(details, "    void picturesBack() {") + "\n" + block(details, "    void homeShows() {") + "\n" + block(details, "    private void behindPerson(Nuvio.Item film) {"),
+    "//WALL": "\n".join(block(read("HeroWall.java"), "    " + s) for s in ("void pause() {", "void resume() {", "void under(", "private void rests(", "private void starts(")).replace("System.currentTimeMillis()", "Handler.now").replace("private void", "void"),
+    "//DETAILS": block(details, "    private void openWith(NavNode node, boolean atOnce) {") + "\n" + block(details, "    boolean handleBack() {") + "\n" + "\n".join(block(details, s) for s in ("    void dismiss() {", "    void leave() {", "    private void shut() {", "    private void under(", "    private void rests(", "    private static void closer(", "    private void turnTo(", "    private void turned(")).replace("private void rests(", "void rests(").replace("private void turnTo(", "void turnTo(")
+        + "\n" + block(details, "    private void bindNode(NavNode node, boolean arrives) {").replace("private void", "void") + "\n" + block(details, "    private void closeFullText() {")
         + "\n    private int chooserAsk;\n" + block(details, "    private void showPlayerChooser(final Nuvio.Item it) {"),
     "//MENU": block(menu, "    void show(String title, String[] options, final Pick pick) {") + "\n" + block(menu, "    void show(String title, String[] options, int initialFocus, final Pick pick) {"),
-    "//BUILD": between(home, "        detailsSheet = new DetailsSheet(this, root, true, () -> {", "        glassMenu = new GlassMenu(this, root, this::menuChanged);"),
+    "//BUILD": between(home, "        detailsSheet = new DetailsSheet(this, root, new DetailsSheet.Behind() {", "        glassMenu = new GlassMenu(this, root, this::menuChanged);"),
     "//PAUSE": "        inFront = false;\n" + pause[pause.index("        Streaming.dropOpening();"):pause.rindex("}")],
     "//RESUME": "        resumed = true;\n        inFront = true;\n" + "\n".join(l for l in resume.splitlines() if "searchSheet" in l),
     "//STARTSTOP": "\n".join(l for l in (start + stop).splitlines() if "searchSheet" in l),
@@ -88,11 +91,11 @@ class Handler {
 }
 class Later { final List<Runnable> waiting = new ArrayList<>(); void execute(Runnable r) { waiting.add(r); } }
 class View {
-    static final int VISIBLE = 0, GONE = 8;
-    int vis = VISIBLE; float alpha = 1f; Runnable end;
+    static final int VISIBLE = 0, INVISIBLE = 4, GONE = 8;
+    int vis = VISIBLE; float alpha = 1f, scale = 1f; Runnable end;
     void setVisibility(int v) { vis = v; } int getVisibility() { return vis; }
-    void setAlpha(float a) { alpha = a; } void setScaleX(float f) {} void setScaleY(float f) {}
-    void bringToFront() {} ViewGroup getParent() { return null; }
+    void setAlpha(float a) { alpha = a; } void setScaleX(float f) { scale = f; } void setScaleY(float f) {}
+    void bringToFront() {} int getWidth() { return 100; } int getHeight() { return 50; } void setPivotX(float x) {} void setPivotY(float y) {} int getWindowVisibility() { return VISIBLE; } ViewGroup parent; ViewGroup getParent() { return parent; }
     boolean isAttachedToWindow() { return true; }
     /** The highlight leaves one place for another, and the place it left hears it. */
     Runnable left; boolean hasFocus() { return Probe.focus == this; }
@@ -105,17 +108,18 @@ class View {
 }
 class ViewGroup extends View {
     static final int FOCUS_BLOCK_DESCENDANTS = 1, FOCUS_AFTER_DESCENDANTS = 2;
-    int getChildCount() { return 0; } View getChildAt(int i) { return null; } void addView(View v, Object lp) {} void removeView(View v) {}
+    int getChildCount() { return 0; } View getChildAt(int i) { return null; } void addView(View v, Object lp) {} View gone; void removeView(View v) { gone = v; v.parent = null; }
     int getDescendantFocusability() { return 0; } void setDescendantFocusability(int f) {}
 }
 class FrameLayout extends ViewGroup { static class LayoutParams { LayoutParams(int w, int h) {} } }
 class Motion { // as Motion itself does it, without Reduced motion
+    static boolean less; static boolean reduced(Context c) { return less; }
     static void lists(View v) {}
     static void open(View dark, View card, float from, int fadeMs, int growMs) { dark.animate().alpha(1f).setDuration(fadeMs).start(); }
     static void close(View dark, View card, int ms, Runnable gone) { dark.animate().alpha(0f).setDuration(ms).withEndAction(gone).start(); }
 }
 class ImageView extends View { Object d; void setImageBitmap(Bitmap b) { d = b; } void setImageDrawable(Object o) { d = o; } Object getDrawable() { return d; } }
-class Apps { static class App { String pkg, label, category; } static final String WATCH = "watch"; static List<App> load(Context c) { return new ArrayList<>(); }
+class Apps { static class App { String pkg, label, category; } static final String WATCH = "watch"; static List<App> load(Context c) { return new ArrayList<>(); } static boolean forFilms(Context c, App a) { return WATCH.equals(a.category); }
     static int launches; static void noteLaunch(Context c, String pkg) { launches++; }
     static boolean start(Context c, Intent i) { Probe.opened.add(i.action + " " + i.extra + " in " + i.pkg + i.cls); return Probe.searchWorks; }
     static boolean launchPackage(Context c, String pkg) { Probe.opened.add("just opens"); if (Probe.works) launches++; return Probe.works; } }
@@ -149,7 +153,7 @@ class Toast { static final int LENGTH_LONG = 1; }
 class Say { static void show(Context c, String s, int n) { Probe.told.add(s); } }
 class Tr { static String s(int id, Object... a) { return id == R.string.phone_needs_network ? "no network" : ""; } }
 class U {
-    static final Handler MAIN = new Handler(); static final Later IO = new Later();
+    static final Handler MAIN = new Handler(); static final Later IO = new Later(), HERE = IO;
     static final int MATCH = -1; static final String VESPERTV = "com.nox.nox_iptv", JELLYFIN = "org.jellyfin.androidtv";
 //JELLYFIN
     static String player = "com.nuvio.tv";
@@ -165,7 +169,7 @@ class Opened { static void note(Context c, Nuvio.Item it) { Probe.noted.add(it.t
 class Addons { static long tmdbOf(String s) { return s != null && s.startsWith("tmdb:") ? Long.parseLong(s.substring(5)) : 0; } static String imdbOf(String s) { return s != null && s.startsWith("tt") ? s.split(":")[0] : null; } }
 class NuvioConnect { static class Spot { final String id; String video = "v"; Spot(String i) { id = i; } } }
 class Nuvio {
-    static class Item {
+    static class Item { String desc;
         String type = "movie", title, imdbId, pkg; long tmdbId; NuvioConnect.Spot account;
         Item(String t, long id, String imdb) { title = t; tmdbId = id; imdbId = imdb; }
         String key() { return "null|" + title + "|null"; } long linkId() { return tmdbId; }
@@ -173,6 +177,7 @@ class Nuvio {
 }
 /** The phone's server: which are up now, and what an earlier one still had on its way. */
 class PhoneSetup {
+    Runnable moved;
     static final List<PhoneSetup> up = new ArrayList<>(); static int count; static boolean net = true;
     final PhoneSearch search; int nr;
     PhoneSetup(PhoneSearch s) { search = s; }
@@ -180,12 +185,12 @@ class PhoneSetup {
     void stop() { up.remove(this); }
 }
 class PhoneSearch {
-    interface Tv { void typed(String t); List<Nuvio.Item> search(String t); byte[] poster(Nuvio.Item it); void open(Nuvio.Item it, String t); void asked(); boolean hasKey(); }
+    interface Tv { void typed(String t); List<Nuvio.Item> search(String t); Nuvio.Item linked(String l); byte[] poster(Nuvio.Item it); void open(Nuvio.Item it, String t); void asked(); boolean hasKey(); }
     final Tv tv; PhoneSearch(Tv t) { tv = t; }
 }
 
 class Streaming {
-    static class Found { List<Nuvio.Item> titles; } static Found searchMulti(Context c, String t) { return new Found(); }
+    static class Found { List<Nuvio.Item> titles; } static Found searchMulti(Context c, String t) { return new Found(); } static Nuvio.Item linked(Context c, String l) { return null; }
     static String tmdbKey(Context c) { return "k"; }
     static class LocaleCfg { static boolean missesAnId(String imdb, long id) { return imdb == null || id <= 0; } }
     static class Streams {
@@ -201,8 +206,8 @@ class Streaming {
     static String resolveImdbId(Context c, Nuvio.Item it) { if (Probe.offline) throw new RuntimeException("no network"); return it.imdbId != null && it.imdbId.startsWith("tt") ? it.imdbId : "tt" + it.tmdbId; }
     static boolean went(String how) { Probe.opened.add(how); return Probe.works; }
     static boolean launchStremio(Context c, String p, String type, String imdb, String t) { return went("stremio " + t); }
-    static boolean startStreams(Context c, String t, String p, String imdb) { return went("streams " + t); }
-    static boolean startStreams(Context c, String t, String p, NuvioConnect.Spot at) { return went("streams " + t + " at " + at.id); }
+    static boolean startStreams(Context c, Nuvio.Item it, String p, String imdb) { return went("streams " + it.title); }
+    static boolean startStreams(Context c, Nuvio.Item it, String p, NuvioConnect.Spot at) { return went("streams " + it.title + " at " + at.id); }
     static boolean launchTitle(Context c, Nuvio.Item it, String p, boolean byImdb, String imdb) { return went("page " + it.title + (imdb == null || U.VESPERTV.equals(p) ? "" : " by " + imdb)); }
     static boolean openApp(Context c, String p, String t) { return p.equals(U.JELLYFIN) ? realApp(c, p, t) : went("app " + t); }
 //OPENAPP
@@ -213,19 +218,23 @@ class android { static class app { static class SearchManager { static final Str
 class SearchSheet {
     interface Callbacks { void onOpenTitle(Nuvio.Item it); void onPhone(); void onDismiss(); void onOpenPerson(long id, String n, String p, String r); List<Apps.App> installedApps(); void onVoiceRequest(); }
     static final long PHONE_IDLE_MS = 10 * 60_000L; static final float PHONE_CODE = 100;
-    final Context act; final Callbacks cb; final ImageView phoneCode = new ImageView();
+    final HomeActivity act; final Callbacks cb; final ImageView phoneCode = new ImageView();
     PhoneSetup phone; volatile int phoneSession; final Runnable phoneIdle = this::phoneStop; boolean open, listening;
     final View voiceBtn = new View(), phoneBtn = new View(), phoneBox = new View(), found = new View(), about = new View();
-    SearchSheet(HomeActivity a, FrameLayout root, Callbacks c) { act = a; cb = c; phoneBox.vis = View.GONE; phoneBtn.left = this::codeAway; }
+    SearchSheet(HomeActivity a, FrameLayout root, Callbacks c) { act = a; cb = c; host = root; phoneBox.vis = View.GONE; phoneBtn.left = this::codeAway; }
     /** OK on Phone. */
     void press() { phoneBtn.requestFocus(); phonePressed(); }
     boolean code() { truth(found.alpha == (phoneBox.vis == View.VISIBLE ? 0f : 1f), "the code or the results, never both, never neither"); return phoneBox.vis == View.VISIBLE; }
     static void truth(boolean ok, String what) { Probe.truth(ok, what); }
     boolean isOpen() { return open; }
-    void showOverlay() { if (!open) { open = true; Streaming.dropOpening(); voiceBtn.requestFocus(); } }
+    final ViewGroup host, overlay = new ViewGroup(); final View card = new View(); int searchToken; View lastPicked; final Runnable runSearch = () -> {}; void hideKeyboard() {}
+    final List<View> blockedSiblings = new ArrayList<>(); final List<Integer> savedFocusability = new ArrayList<>();
+    void showOverlay() { U.MAIN.removeCallbacks(under); if (!open) { open = true; overlay.parent = host; Streaming.dropOpening(); voiceBtn.requestFocus(); } }
+    /** It's still on the screen, open or not. */
+    boolean seen() { return overlay.parent == host; }
+//AWAY
     void reopen() { if (!open) { showOverlay(); Probe.back++; } }
     void dismiss() { dismiss(true); }
-    void dismiss(boolean notify) { if (!open) return; open = false; if (notify) phoneStop(); }
     void stopVoiceListening() { listening = false; } void destroyVoice() {} void saveRecent(String t) {}
     void phoneTyped(String t) { if (phone != null) { Probe.typed.add(t); codeAway(); } }
     static String posterOf(Nuvio.Item it) { return null; }
@@ -242,15 +251,21 @@ class Menu {
     boolean handleBack() { boolean was = up != null; up = null; return was; }
 }
 class DetailsSheet {
-    static class NavNode { final Nuvio.Item item; NavNode(Nuvio.Item it) { item = it; } boolean isPerson() { return false; } }
+    static class NavNode { final Nuvio.Item item; String returnTag; Nuvio.Item over; boolean seen; NavNode(Nuvio.Item it) { item = it; } boolean person; boolean isPerson() { return person; } }
     final HomeActivity act; final FrameLayout host; final Runnable onDismiss; final Menu playerMenu = new Menu();
-    final View overlay = new View(), card = new View(), textOverlay = new View(), synopsis = new View(), playBtn = new View(); final ViewGroup titlePage = new ViewGroup(), personPage = new ViewGroup();
+    final ViewGroup overlay = new ViewGroup(); final View textOverlay = new View(), synopsis = new View(), playBtn = new View(); final ViewGroup titlePage = new ViewGroup(), personPage = new ViewGroup();
     final ArrayDeque<NavNode> history = new ArrayDeque<>(); final List<ViewGroup> blockedSiblings = new ArrayList<>(); final List<Integer> savedFocusability = new ArrayList<>();
-    boolean open, closedByBack; int loadToken; NavNode current; Object facts; View textReturnFocus; final Runnable showFacts = () -> {};
-    DetailsSheet(HomeActivity a, FrameLayout root, boolean b, Runnable d) { act = a; host = root; onDismiss = d; textOverlay.vis = View.GONE; }
+    boolean open, closedByBack; int loadToken; Object unanswered; NavNode current; Object facts; View textReturnFocus; final Runnable showFacts = () -> {};
+    interface Behind { HeroWall wall(); int dark(); View shade(); View name(Nuvio.Item it); } final Behind behind; final HeroWall pics = new HeroWall(); View nameThere, itsName; NavNode turning; Nuvio.Item pictured; boolean floor, stays, blank, overHome = true, nameIn; int shadeTurn; static final String RET = "ret:"; final Runnable late = () -> {};
+    static class Way { float at; void is(float v) { at = v; } void go(float to, int ms, Runnable there) { if (there != null) U.MAIN.postDelayed(there, ms); } } final Way page = new Way(), person = new Way(), words = new Way(), half = new Way(), light = new Way();
+    void begin(NavNode n, boolean atOnce) {} void hush(boolean p, boolean f) {} void halfUp(boolean up) {}
+    DetailsSheet(HomeActivity a, FrameLayout root, Behind b, Runnable d) { act = a; behind = b; host = root; onDismiss = d; textOverlay.vis = View.GONE; }
     boolean isOpen() { return open; } boolean closedByBack() { return closedByBack; }
-    void show(Nuvio.Item it) { openWith(new NavNode(it)); } void showPerson(long id, String n, String p, String r) {}
-    void bindPerson(NavNode n) {} void noFilm() {} void faintFilm() {} void letGo() {} void bindTitle(Nuvio.Item it) { loadToken++; playBtn.post(playBtn::requestFocus); }
+    void show(Nuvio.Item it) { openWith(new NavNode(it), false); } void showPerson(long id, String n, String p, String r) {}
+    void bindPerson(NavNode n) {} void noStar() {}
+//LETGO
+    final ImageView logoView = new ImageView(); Integer tint; Bitmap up; final List<String> asked = new ArrayList<>(); void filmArt(Bitmap b, int token) { up = b; pics.picture = b; } void pictures(Nuvio.Item it, int token) { asked.add(it.title); } String[] addresses(Nuvio.Item it) { return new String[] {it.title}; } void film(String[] of, int at, int token) { asked.add(of[at]); } void noArt(int token) { asked.add("none"); }
+    void bindTitle(Nuvio.Item it) { loadToken++; playBtn.post(playBtn::requestFocus); }
     /** OK on Open, a hold on it and OK on a player, and the story in full. */
     void pressOpen() { Streaming.open(act, current.item); }
     void hold() { showPlayerChooser(current.item); }
@@ -258,8 +273,16 @@ class DetailsSheet {
 //DETAILS
 }
 
+class HeroWall extends View {
+    boolean paused, under; long driftStart; final View driftView = new View(); final Runnable driftTick = () -> {}; void removeCallbacks(Runnable r) { U.MAIN.removeCallbacks(r); }
+    Bitmap picture; Bitmap current() { return picture; } boolean hasImage() { return picture != null; } void release() { picture = null; } void goOn(HeroWall w) {} boolean moves() { return pausedAt == 0 && U.MAIN.due.stream().anyMatch(d -> d.r == driftTick); }
+    private long pausedAt;
+//WALL
+}
+class FilmPage { static final float FROM_X = 0.5f, FROM_Y = 0.5f; static final int DOWN_MS = 600, OUT_MS = 600, OVER_MS = 700, WORDS_OUT_MS = 160; }
 class HomeActivity extends Context {
-    static volatile boolean inFront; boolean resumed, searchUnderDetails, ambient; Object lastDetailsFocus, lastDetailsRow; View searchBtn = new View(), spotBtn = new View();
+    HeroWall wall; View shade; int shadeDark() { return 0; } View heroName = new View(); String onHome; View nameUp(Nuvio.Item it) { return it.title.equals(onHome) ? heroName : null; } void openDetails(Nuvio.Item it, boolean fromSearch) { detailsSheet.show(it); }
+    static volatile boolean inFront; boolean resumed, searchUnderDetails, homeOverSearch, ambient; Object lastDetailsFocus, lastDetailsRow, lastDetailsList; View startingPoint() { return spotBtn; } void fromSearch() { lastDetailsFocus = searchBtn; } View searchBtn = new View(), spotBtn = new View();
     final FrameLayout root = new FrameLayout(); final Menu glassMenu = new Menu(); DetailsSheet detailsSheet; SearchSheet searchSheet; final List<Apps.App> apps = new ArrayList<>();
     void updateAtmospherePause() {} View detailsReturnTarget() { return null; } void startVoiceSearch() {} void noteInput() {} void exitAmbient(boolean b) {} View getCurrentFocus() { return null; }
     void openDetails(Nuvio.Item it) { detailsSheet.show(it); }
@@ -543,7 +566,70 @@ public class Probe {
         quiet("and it doesn't start again with nothing to see it by");
     }
 
+    /** A film's page over Home: what it takes from there, and that Home has everything back, also when it's made anew under it. */
+    static void overHome() {
+        newHome(); home.wall = new HeroWall(); home.shade = new View(); home.onHome = "A"; DetailsSheet d = home.detailsSheet;
+        Nuvio.Item a = known("A", 1), b = known("B", 2);
+        d.show(a); truth(d.nameThere == home.heroName && d.itsName == home.heroName, "the film that's up on Home brings its name and its picture along");
+        d.rests(true); truth(home.wall.vis == View.INVISIBLE && !home.wall.moves() && home.shade.vis == View.INVISIBLE, "nobody sees Home's picture: it rests");
+        home.heroName.alpha = 0f; d.history.push(d.current); d.bindNode(new DetailsSheet.NavNode(b), false);
+        truth(d.nameThere == null && d.itsName == null && home.heroName.alpha == 1f, "a film you go on to never wears the first one's name or picture");
+        d.history.push(d.current); d.bindNode(new DetailsSheet.NavNode(known("A", 3)), false); truth(d.nameThere == null, "nor does another film with the same name");
+        d.handleBack(); truth(!d.current.item.title.equals("B"), "Back: the words that are up go first"); U.MAIN.run(200); truth(d.nameThere == null && d.current.item == b, "back on it: still its own");
+        d.handleBack(); U.MAIN.run(200); truth(d.nameThere == null && d.itsName == home.heroName && d.current.item == a, "back on the first: its picture may be Home's again, but its name waits for it, or it stood over the other film's (31 December)");
+        d.words.at = 0f; d.dismiss(); truth(d.nameThere == null && home.heroName.alpha == 1f, "closed before its name was up: Home's own is there, it doesn't fly"); d.show(a);
+        d.words.at = 1f; d.dismiss(); truth(d.nameThere == home.heroName, "closed with its name up: that goes along"); d.show(a);
+        // on and back before the words were gone
+        d.history.push(d.current); d.turnTo(new DetailsSheet.NavNode(b)); d.handleBack(); U.MAIN.run(200); truth(d.isOpen() && d.current.item == a && d.history.isEmpty(), "OK and Back at once: the first one, and the page stays open"); U.MAIN.run(500); truth(d.current.item == a, "and nothing comes after it");
+        d.history.push(d.current); d.turnTo(new DetailsSheet.NavNode(b)); d.dismiss(); U.MAIN.run(500); truth(!d.isOpen() && d.current.item == a, "closed meanwhile: it isn't turned to any more"); d.show(a);
+        d.rests(true); home.wall.scale = 1.045f; int token = d.loadToken; d.leave();
+        truth(home.wall.vis == View.VISIBLE && home.wall.moves() && home.wall.scale == 1f && home.shade.vis == View.VISIBLE, "Home is made anew with the page open: its picture is there again");
+        truth(!d.open && d.loadToken != token && home.root.gone == d.overlay, "and the page is gone, with all it was waiting for");
+        home.wall.under(true); U.MAIN.run(9000); d.leave(); truth(home.wall.vis == View.VISIBLE, "also when it was closed already and still on its way out");
+        // a film from its page, two hours in the player, and Home: its picture goes on from where it stood, in whichever order Android wakes the two
+        for (int way = 0; way < 4; way++) {
+            HeroWall w = home.wall = new HeroWall(); U.MAIN.run(1000); w.starts(Handler.now); w.resume(); U.MAIN.post(w.driftTick); d.show(a); U.MAIN.run(4000); d.rests(true);
+            U.MAIN.run(1000); if (way > 0) w.pause(); U.MAIN.run(7200_000);
+            if (way == 1) w.resume(); if (way == 3) w.starts(Handler.now - 5000);
+            d.dismiss(); truth(w.vis == View.VISIBLE, "seen again"); if (way > 1) { truth(!w.moves(), "but not before its own screen is there"); U.MAIN.run(500); w.resume(); }
+            truth(w.moves(), "it moves again (" + way + ")"); long been = Handler.now - w.driftStart; truth(been == (way == 3 ? 5000 : 4000), "from where it stood: " + way + ", " + been);
+            U.MAIN.run(1000);
+        }
+        d.overHome = false; d.show(a); truth(d.nameThere == null, "from Search nothing comes along: Home isn't what you saw");
+    }
+
+    /** Search and the page of what you picked there: when Search is really off the screen, and what a page left behind keeps (three testers, and Codex, 31 December). */
+    static void fromSearchToPage() {
+        for (int less = 0; less < 2; less++) {
+            Motion.less = less == 1;
+            newHome(); SearchSheet s = home.searchSheet; s.showOverlay();
+            s.dismiss(false); s.cb.onOpenTitle(known("A", 1));
+            if (less == 0) { truth(s.seen() && !s.open, "the page comes over it: Home isn't seen in between"); U.MAIN.run(FilmPage.OVER_MS / 2); truth(s.seen(), "half way it's still there"); }
+            U.MAIN.run(FilmPage.OVER_MS); truth(!s.seen(), "and then it goes, behind the page");
+            home.onBackPressed(); U.MAIN.run(3000); truth(s.seen() && s.open, "Back: Search again"); U.MAIN.run(3000); truth(s.seen(), "and it stays");
+            s.dismiss(false); s.cb.onOpenTitle(known("B", 2)); U.MAIN.run(100); s.reopen(); U.MAIN.run(3000); truth(s.seen() && s.open, "back in it before it had gone: it isn't taken away any more");
+            // the Home button right after OK
+            newHome(); s = home.searchSheet; s.showOverlay(); s.dismiss(false); s.cb.onOpenTitle(known("A", 1)); U.MAIN.run(less == 1 ? 0 : 50);
+            home.homeButton(); truth(!s.seen() && !s.open, "Home at once: Search isn't left over it"); U.MAIN.run(3000); truth(!s.seen() && !home.detailsSheet.isOpen(), "nor later, and the page has gone too");
+            newHome(); s = home.searchSheet; s.showOverlay(); home.homeButton(); U.MAIN.run(3000); truth(!s.seen() && !s.open && !home.homeOverSearch, "Home from Search itself");
+        }
+        Motion.less = false;
+        // Home hands its pictures back while a page is still on its way out
+        newHome(); DetailsSheet d = home.detailsSheet; home.heroName.alpha = 0f; d.nameThere = home.heroName; d.letGo();
+        truth(home.heroName.alpha == 1f && d.nameThere == null, "Home's own name is there when you're back");
+        // back on the TV: the picture behind what was left open
+        home.wall = new HeroWall(); d.open = true; d.current = new DetailsSheet.NavNode(known("A", 1)); d.pictured = d.current.item; d.pics.picture = null; d.picturesBack(); truth(d.asked.toString().equals("[A]"), "a film's page asks for its own");
+        d.current.person = true; d.asked.clear(); d.picturesBack(); truth(d.asked.toString().equals("[A]"), "a person: of the film before them");
+        d.pictured = null; d.asked.clear(); d.picturesBack(); U.MAIN.run(1000); truth(d.up == null && d.asked.isEmpty(), "without one it waits for Home's");
+        U.MAIN.run(60_000); truth(U.MAIN.due.isEmpty(), "without asking all the time");
+        d.pictured = d.current.item; home.wall.picture = new Bitmap("home"); d.homeShows(); truth(d.up == null && d.asked.isEmpty(), "a page about a film doesn't mind what Home shows"); d.pictured = null; d.homeShows(); truth(d.up == home.wall.picture, "and takes that when Home shows it, however late");
+        d.up = null; home.wall.picture = new Bitmap("the next one"); d.homeShows(); truth(d.up == null, "it has one: Home's next one isn't for this page");
+        d.open = false; d.pics.picture = null; d.homeShows(); truth(d.up == null && d.asked.isEmpty(), "nor for a page that's closed");
+    }
+
     public static void main(String[] a) {
+        overHome();
+        fromSearchToPage();
         opening();
         wontOpen();
         jellyfin();

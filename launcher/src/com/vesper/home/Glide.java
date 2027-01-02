@@ -13,7 +13,7 @@ final class Glide {
     static final float ZOOM = 1.04f;
     /** The ring's glide to the next card; a few cards further takes a little longer, never more than the max. */
     static final int GLIDE_MS = 140, GLIDE_STEP_MS = 20, GLIDE_MAX_MS = 200;
-    /** Key presses closer together than this are a run (or a held key): the ring keeps up instead of gliding. */
+    /** Key presses closer together than this are a run (or a held key): from row to row the ring then keeps up instead of gliding. */
     static final int QUICK_MS = 180;
 
     /**
@@ -37,6 +37,21 @@ final class Glide {
         if (t >= 1f) return 1f;
         float u = 1f - t;
         return 1f - u * u;
+    }
+
+    /** How hard a row is pulled to its place: from standing still it's there in about a quarter of a second. */
+    static final float ROW_PULL = 26f;
+
+    /**
+     * A row on its way to {@code goal}, {@code s} seconds further. {@code row}: where it is (px) and how fast it goes (px a
+     * second). The next press only moves the goal, so quick presses are one movement: it keeps its speed, and slows down
+     * by itself. True once it's there.
+     */
+    static boolean pull(float[] row, float goal, float s) {
+        float off = row[0] - goal, push = (row[1] + ROW_PULL * off) * s, left = (float) Math.exp(-ROW_PULL * s);
+        row[0] = goal + (off + push) * left;
+        row[1] = (row[1] - ROW_PULL * push) * left;
+        return Math.abs(row[0] - goal) < 0.5f && Math.abs(row[1]) < 30f;
     }
 
     /**
@@ -64,6 +79,17 @@ final class Glide {
      */
     static boolean whole(int left, int right, int from, int to, int slack) {
         return left >= from - slack && (right <= to + slack || left <= from + slack);
+    }
+
+    /**
+     * And where a row then comes to rest (1.10.1, GitHub #29): {@code x}, or a little further, with the first card that's
+     * whole there on the left margin. {@code lefts}: where the row stands with each card on it. Cards of one width come out
+     * right by themselves; an app is as wide as its name, so at the end of its row the first one was cut off, and away.
+     * Past the last one (it's wider than there's room): {@code x}.
+     */
+    static int stand(int[] lefts, int x, int slack) {
+        for (int left : lefts) if (left >= x - slack) return Math.max(x, left);
+        return x;
     }
 
     /** Frames an Up/Down from a shelf card waits at most for its rows' layout; then it goes with what's there. */

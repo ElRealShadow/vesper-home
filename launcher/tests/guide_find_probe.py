@@ -31,16 +31,17 @@ def block(text, start):
 
 
 parts = "\n".join(block(guide, s) for s in (
-    "static final class Ch {", "private void setChannels(", "private void focusPending() {", "private boolean plWaits() {", "private void chose() {", "private boolean matchCat(", "private boolean matchSrc(",
+    "static final class Ch {", "private void playingIs(", "private void failStream() {", "private void setChannels(", "private void focusPending() {", "private boolean plWaits() {", "private void chose() {", "private boolean matchCat(", "private boolean matchSrc(",
     "private boolean matchLang(", "static String plain(String s) {", "private boolean matchFind(", "private void endFind() {", "private void leaveFind() {",
     "private boolean findAnywhere() {", "private int foundAnywhere() {", "private void applyGroup() {", "private void noChannels(", "private void showCover(", "private void updateChips() {",
     "private String typed() {", "private String savedSrcF() {", "private Ch current(", "private void openMenu(", "private void openDrop(", "private View findRow() {", "private void closeDrop() {",
-    "private void loadFilters() {", "private void zap(", "private void watch(", "private void openSources() {", "private void previewFocused() {", "private void landOnFound() {", "private void relisted(", "private void stopVideo() {", "protected void onStop() {", "protected void onRestart() {",
+    "private void loadFilters() {", "private void zap(", "private void startZapIn(", "private void dropZap() {", "private void loadAgain() {", "private int goTo(", "private void watch(", "private void openSources() {", "private void previewFocused() {", "private void landOnFound() {", "private void relisted(", "private void stopVideo() {", "protected void onStop() {", "protected void onRestart() {",
     "private static boolean isCountry(", "static Set<String> favCountries(", "private void loadFavs() {", "private boolean favsFrom(", "private void favsIn(", "private List<Ch> pool() {", "private int favCount() {", "private String tag(Ch c) {", "private String place(Ch c) {", "static void carryOver(",
-    "protected void onNewIntent(", "public boolean onKeyDown(", "public boolean onKeyUp(", "public boolean onKeyLongPress("))
+    "protected void onNewIntent(", "public boolean onKeyDown(", "public boolean onKeyUp(", "public boolean onKeyLongPress(")).replace("android.os.SystemClock.", "SystemClock.")
 ask = guide.index("    private void askFind() {")
 parts += "\n" + guide[ask:guide.index("\n    }\n", ask) + 6]
-fields = "\n".join(l for l in guide.split("\n") if l.startswith(("    private String find = ", "    private boolean findWide;", "    private boolean away;", "    private String cat = ", "    private final List<Ch> all =", "    private final List<Ch> rows =", "    private TextView openChip;", "    private final Map<String, List<Ch>> favParts", "    private final Set<String> favBusy", "    private int favFor;", "    private volatile int favToken;", "    private boolean ownIn;", "    private static final long CHANNELS_MS", "    private static final long ADDON_LINKS_MS")))
+zap = next(l for l in guide.split("\n") if l.startswith("    private final Runnable zapStart = "))
+fields = "\n".join(l for l in guide.split("\n") if l.startswith(("    private String find = ", "    private boolean findWide;", "    private boolean away;", "    private String cat = ", "    private final List<Ch> all =", "    private final List<Ch> rows =", "    private TextView openChip;", "    private final Map<String, List<Ch>> favParts", "    private final Set<String> favBusy", "    private int favFor;", "    private volatile int favToken;", "    private boolean ownIn;", "    private static final long CHANNELS_MS", "    private static final long ADDON_LINKS_MS", "    private int zapKey;", "    private long zapLet;", "    private boolean zapOn;", "    private boolean zapDue;", "    private boolean paused;", "    static final long ZAP_ON_MS")))
 keys = "\n".join(l for l in guide.split("\n") if l.startswith(("    static final String P_SRC = ", "    static final int COVER_NONE = ", "    private int coverKind;")))
 grid = "\n".join(block(guide, s) for s in ("        void setRows(List<Ch> l) {", "        boolean atTop() {", "        Ch sel() {", "        void focus(Ch c) {", "        void move(int d) {", "        private void ensureVisible() {"))
 
@@ -60,7 +61,10 @@ public class GuideActivity extends Act {
     static final String OTHER = "g:";
     static final Map<String, String> SOURCES = new LinkedHashMap<>();
     static class Prog {}
-    static class JSONArray { int length() { return 0; } }
+    static class JSONArray { final List<String> l = new ArrayList<>(); JSONArray(String... u) { l.addAll(Arrays.asList(u)); } int length() { return l.size(); } }
+    static String good; // the link that last showed a picture: tried first
+    static String urlAt(Ch c, int i) { return c.streams == null || i < 0 || i >= c.streams.length() ? "" : c.streams.l.get(i); }
+    static JSONArray tryOrder(Ch c) { if (good == null || !c.streams.l.contains(good)) return c.streams; List<String> l = new ArrayList<>(c.streams.l); l.remove(good); l.add(0, good); return new JSONArray(l.toArray(new String[0])); }
     static class Playlist { static final String CC = "my", SRC = "my"; static boolean isCc(String c) { return CC.equals(c); } }
     final Set<String> plBusy = new HashSet<>(); final Map<String, List<Ch>> plParts = new HashMap<>(); boolean plChanged(String cc) { return false; }
     static class Addons { static boolean isTvCc(String cc) { return cc.startsWith("ao."); } }
@@ -82,7 +86,7 @@ public class GuideActivity extends Act {
     static class Tr {
         static String s(String t, Object... a) { return a.length == 0 ? t : t + " " + a[0]; }
     }
-    static class R { static class string { static final String gd_find = "Find channel", gd_find_hint = "Channel name", search = "Search", gd_find_none = "No channel with that name",
+    static class R { static class string { static final String gd_tuning = "Tuning", gd_find = "Find channel", gd_find_hint = "Channel name", search = "Search", gd_find_none = "No channel with that name",
         gd_find_elsewhere = "With all filters off", gd_find_back = "Press Back", gd_no_channels = "No channels for this choice", gd_pick_other_filter = "Pick another", gd_fav_remove = "Remove", gd_fav_add = "Add", gd_watch_full = "Watch", open_in = "Open in", gd_category = "Category", gd_language = "Language", gd_try_link = "Try link", gd_loading_channels = "Loading channels", gd_load_failed = "Can't reach"; } }
     static class V { static final int TEXT = 1; static int accent() { return 2; } static int dp(float x) { return (int) x; } static float dpf(float x) { return x; } static Object font(Object c, int w) { return null; } static Object shape(int a, int b, int c) { return null; }
         static TextView text(Object c, String s, float z, int w, int col) { TextView t = new TextView(); t.setText(s); return t; } }
@@ -105,10 +109,11 @@ public class GuideActivity extends Act {
     }
     static class LinearLayout extends View { LinearLayout(Object c) {} static class LayoutParams { LayoutParams(int a, int b) {} LayoutParams(int a, int b, float w) {} } }
     static class TextView extends View { String text = ""; int mark = -1; String says() { return (mark == Icon.CHECK ? "✓  " : mark == Icon.STAR ? "★  " : "") + text; } void setText(String s) { text = s; } void setTextSize(int u, float s) {} void setTypeface(Object f) {} void setTextColor(int c) {} }
-    static class android { static class graphics { static class drawable { static class Drawable {} } } static class util { static class TypedValue { static final int COMPLEX_UNIT_PX = 0; } } }
+    static class android { static class graphics { static class drawable { static class Drawable {} } } static class util { static class TypedValue { static final int COMPLEX_UNIT_PX = 0; } } static class view { static class ViewConfiguration { static int getKeyRepeatTimeout() { return 500; } } } }
     static class KeyEvent {
         static final int KEYCODE_BACK = 4, KEYCODE_DPAD_UP = 19, KEYCODE_DPAD_DOWN = 20, KEYCODE_DPAD_LEFT = 21, KEYCODE_DPAD_RIGHT = 22, KEYCODE_DPAD_CENTER = 23, KEYCODE_ENTER = 66,
             KEYCODE_NUMPAD_ENTER = 160, KEYCODE_CHANNEL_UP = 166, KEYCODE_CHANNEL_DOWN = 167, KEYCODE_INFO = 165, KEYCODE_MENU = 82, KEYCODE_PAGE_UP = 92, KEYCODE_PAGE_DOWN = 93;
+        static long now; final int code; KeyEvent() { this(0); } KeyEvent(int c) { code = c; } int getKeyCode() { return code; } long getEventTime() { return now += 1000; } // one press at a time
         int getRepeatCount() { return 0; } void startTracking() {} boolean isCanceled() { return false; }
     }
     static class Intent {}
@@ -133,8 +138,11 @@ public class GuideActivity extends Act {
     }
     static View focused;
     final Prefs prefs = new Prefs(); { prefs.mine = this; }
-    static final long STALE_GUIDE_MS = 1; long loadedAt; int playToken, reloads; Runnable previewTask, audioCheck;
-    static class U { static class Main { void removeCallbacks(Runnable r) {} void post(Runnable r) { main.add(r); Runnable b = between; between = null; if (b != null) b.run(); } } static Runnable between; static final Main MAIN = new Main(); static class Io { void execute(Runnable r) { io.add(r); } } static final Io IO = new Io(); }
+    // what a channel that stops by itself does isn't played here (MoreChecks has its times): only that nothing of it is in the way
+    static class WindowManager { static class LayoutParams { static final int FLAG_KEEP_SCREEN_ON = 128; } } static class Win { int flags; void addFlags(int f) { flags |= f; } void clearFlags(int f) { flags &= ~f; } } final Win win = new Win(); Win getWindow() { return win; }
+    static class Again { static final long PLAYED_MS = 30_000, PULSE_MS = 5_000; void goesOn() {} boolean still(int ms, long now) { return false; } } final Again again = new Again(); static class SystemClock { static long elapsedRealtime() { return 0; } } boolean quiet; final Runnable playsTask = () -> {}, pulse = () -> {}; int fresh; void anew() { quiet = false; fresh++; }
+    static final long STALE_GUIDE_MS = 1; long loadedAt; boolean loadMissed; int misses, playToken, reloads; Runnable previewTask, audioCheck;
+    static class U { static class Main { void removeCallbacks(Runnable r) {} void postDelayed(Runnable r, long ms) {} void post(Runnable r) { main.add(r); Runnable b = between; between = null; if (b != null) b.run(); } } static Runnable between; static final Main MAIN = new Main(); static class Io { void execute(Runnable r) { io.add(r); } } static final Io IO = new Io(); }
     static final List<Runnable> main = new ArrayList<>(), io = new ArrayList<>();
     /** The other thread runs through; then its answers come in, {@code n} of them. */
     static void work() { while (!io.isEmpty()) io.remove(0).run(); } static void in(int n) { for (int i = 0; i < n && !main.isEmpty(); i++) main.remove(0).run(); } static void all() { work(); in(999); }
@@ -149,12 +157,13 @@ public class GuideActivity extends Act {
     View iLogo = new View(), iBar = new View(), root = new View(), drop = new View(), dropScroll = new View(), chipBar = new View();
     { dropScroll.vis = View.GONE; for (View v : new View[] {chipCc, chipCat, chipLang, chipSrc}) chipBar.kids.add(v); }
     int mode = GRID; boolean okDown, stopped, finished, pendingWatch, softPending, sourceChanged;
-    String pendingCh; Ch playing; int tuned, asked; boolean moved;
-    static class Video { boolean plays = true; boolean isPlaying() { return plays; } void stopPlayback() { plays = false; } } Video video = new Video();
+    String pendingCh, playingQuality; Ch playing; int tuned, asked, streamIdx; boolean moved, rendered;
+//ZAP
+    static class Video { boolean plays = true; boolean isPlaying() { return plays; } void stopPlayback() { plays = false; } int place() { return -1; } } Video video = new Video();
     Map<String, String[]> countryOptions() { return new HashMap<>(); }
     String catName(String k) { return k; } String langName(String k) { return k; } String srcName(String k) { return k; }
     void updateCount() {} String told = ""; void updateInfo() { told = grid.sel() == null ? "" : grid.sel().key(); }
-    void openCountries() {} void showBanner() {} View menu = new View(); { menu.vis = View.GONE; } final List<Integer> icons = new ArrayList<>(); boolean menuOpen() { return menu.vis == View.VISIBLE; } void openInNuvio(Ch c) {} int nexts; void nextStream() { nexts++; } Object lp(int... a) { return null; }
+    void openCountries() {} void showBanner() {} View menu = new View(); { menu.vis = View.GONE; } final List<Integer> icons = new ArrayList<>(); boolean menuOpen() { return menu.vis == View.VISIBLE; } void openInNuvio(Ch c) {} int nexts; void nextStream() { nexts++; } static final class Links { String bad; void failed(String ch, String url, long at) { bad = url; } } final Links LINKS = new Links(); Object lp(int... a) { return null; }
     void soften(Ch c) { soft = c; } Ch soft;
     static class Icon { static final int PLAY = 1, CHECK = 2, STAR = 3, STAR_LINE = 4, LIST = 5, SWAP = 6, GLOBE = 7, OUT = 8; static class Mark extends android.graphics.drawable.Drawable { final int type; Mark(Object c, int type, int color, int size) { this.type = type; } } }
     /** The drawing before a text: * a star, v a tick. */
@@ -202,7 +211,7 @@ public class GuideActivity extends Act {
     }
     /** Your filters, on TF1, which plays. */
     static GuideActivity tf1() { GuideActivity g = guide("news"); g.grid.focus(g.rows.get(3)); g.onFocusChanged(); g.later(); same("7 7", g.on() + " " + g.playing.id, "TF1"); return g; }
-    void key(int k) { onKeyDown(k, new KeyEvent()); onKeyUp(k, new KeyEvent()); }
+    void key(int k) { onKeyDown(k, new KeyEvent(k)); onKeyUp(k, new KeyEvent(k)); }
     void ok() { if (focused != root && focused != null && focused.click != null) focused.click.onClick(focused); else key(KeyEvent.KEYCODE_DPAD_CENTER); }
     void open(TextView chip) { chip.requestFocus(); openDrop(chip); }
     View row(String says) { for (View v : drop.kids) if (v.says().contains(says)) return v; throw new AssertionError("no row " + says + " in the menu"); }
@@ -236,6 +245,19 @@ public class GuideActivity extends Act {
         g.open(g.chipCat); same("✓  Find channel | “tele”", focused.says(), "the menu: on what you typed"); check(!g.drop.says0().contains("✓  news"), "no category is on"); g.ok(); same("tele", g.glassMenu.initial, "to change it");
         g.glassMenu.type("TF 1"); same("7", g.shown(), "another name, straight away");
         g.setChannels("us", list()); same("7", g.shown(), "the list comes in again: the search stays"); same("7", g.on(), "and so do you");
+        // the list comes in again under a channel that plays: the same link is on, the others after it (1.10.1)
+        for (int how = 0; how < 5; how++) {
+            GuideActivity h = tf1(); h.playing.streams = how == 4 ? null : new JSONArray("c", "a", "b"); h.streamIdx = how == 1 || how == 2 ? 2 : 0; good = how == 2 ? null : "c";
+            List<Ch> again = list(); Ch now = null; for (Ch c : again) if (c.key().equals(h.playing.key())) now = c;
+            now.streams = how == 1 ? new JSONArray("a", "x") : how == 3 ? null : new JSONArray("a", "b", "c"); h.setChannels("us", again);
+            check(h.playing == now, "the new copy"); same(new String[] {"0 c c,a,b", "-1  a,x", "1 b a,b,c", "0  -", "0 c c,a,b"}[how], h.streamIdx + " " + urlAt(h.playing, h.streamIdx) + " " + (now.streams == null ? "-" : String.join(",", now.streams.l)), "the link that's on, " + how);
+            if (how == 1) { // once more, and it still isn't there
+                again = list(); for (Ch c : again) if (c.key().equals(h.playing.key())) { now = c; c.streams = new JSONArray("a", "x"); }
+                h.setChannels("us", again); check(h.playing == now && h.streamIdx == -1, "the list comes in twice: still none of these");
+            }
+            h.LINKS.bad = null; int went = h.nexts; h.failStream(); same(new String[] {"c", "", "b", "", "c"}[how] + " 1", h.LINKS.bad + " " + (h.nexts - went), "it fails: only the link that was on gets the blame, " + how);
+            good = null;
+        }
         // the channel you're on isn't in your filters any more (Codex's first review of 1.9.3): the search stays within them
         g.glassMenu.open = false; g.search("tele"); same("3", g.on(), "on the first"); List<Ch> worse = list(); worse.get(2).works = false; g.setChannels("us", worse);
         same("8", g.shown(), "still news, English and working"); same("news eng working", g.cat + " " + g.lang + " " + g.srcF, "your filters as they were"); same("8", g.on(), "on the one that's left");
@@ -372,7 +394,7 @@ public class GuideActivity extends Act {
         g.open(g.chipCat); same("✓  fav | 5", g.row("fav").says(), "the number is what you see"); g.closeDrop(); g.open(g.chipSrc); same("all | 6", g.row("all").says(), "the source menu counts them too"); g.row("all").requestFocus(); g.ok(); same("us:3 us:5 de:1 de:2 de:3 in:4", g.keys(), "all sources: also the one that doesn't work"); same("us:5", g.grid.sel().key(), "on the same channel");
         same("3 DE Germany", g.tagged(0) + " " + g.tagged(2) + " " + g.placed(2, "Germany"), "its number, or its country"); g.countries.clear(); same("DE", g.place(g.rows.get(2)), "letters while the names aren't in"); check(g.chipLang.vis == View.GONE && g.chipSrc.vis == View.VISIBLE, "no language to pick here");
         // up and down through all of them, round
-        g.focusGrid(); g.playing = g.rows.get(1); g.mode = PLAYER; StringBuilder way = new StringBuilder(); for (int i = 0; i < 6; i++) { g.key(KeyEvent.KEYCODE_DPAD_DOWN); way.append(g.playing.key()).append(' '); } same("de:1 de:2 de:3 in:4 us:3 us:5 ", way.toString(), "Down over the picture"); g.key(KeyEvent.KEYCODE_CHANNEL_UP); same("us:3", g.playing.key(), "and up"); g.mode = GRID;
+        g.focusGrid(); g.playing = g.rows.get(1); g.mode = PLAYER; StringBuilder way = new StringBuilder(); for (int i = 0; i < 6; i++) { g.key(KeyEvent.KEYCODE_DPAD_DOWN); way.append(g.playing.key()).append(' '); } same("de:1 de:2 de:3 in:4 us:3 us:5 ", way.toString(), "Down over the picture"); g.key(KeyEvent.KEYCODE_CHANNEL_DOWN); same("us:3", g.playing.key(), "CH- is the one before (after 1.10.1: it was the other way round)"); g.key(KeyEvent.KEYCODE_CHANNEL_UP); same("us:5", g.playing.key(), "and CH+ the next, as Down"); g.key(KeyEvent.KEYCODE_DPAD_UP); same("us:3", g.playing.key(), "Up is back"); g.mode = GRID;
         // taken off again, also one from elsewhere
         Edit.kept = null; g.grid.focus(g.rows.get(2)); g.openMenu(g.grid.sel()); same("DE 1", ((TextView) g.menu.kids.get(0)).text, "hold OK on Germany's"); same("Remove", focused.kids.isEmpty() ? ((TextView) focused).text : "", "Remove"); same("[3, 1, 8, 5]", g.icons.toString(), "a star, a play button, the way out and a list before them"); check(!g.menuSays().contains("Language"), "no language to pick"); g.ok(); same("us:3 us:5 de:2 de:3 in:4", g.keys(), "gone from the list"); same("de:2 de:2", g.on2() + " " + g.told, "you're on the one that took its place, and the text above is about that one"); check(!Edit.kept.contains("de:1") && Edit.kept.contains("de:2") && Edit.kept.contains("my:1"), "and from what's saved, only that one");
         g.grid.focus(g.rows.get(4)); g.openMenu(g.grid.sel()); g.ok(); same("us:3 us:5 de:2 de:3 on de:3", g.keys() + " on " + g.on2(), "the last one: on the one before"); g.favs.add("in:4"); g.applyGroup();
@@ -455,7 +477,7 @@ class Act {
 }
 '''
 moved = next(l for l in block(guide, "private void onFocusChanged() {").split("\n") if "findOn = null" in l)
-code = STUB.replace("//LETTERS", block(index, "static String letters(String s) {")).replace("//KEYS", keys).replace("//FIELDS", fields).replace("//PARTS", parts.replace("@Override", "")).replace("//GRID", grid).replace("//MOVED", moved)
+code = STUB.replace("//LETTERS", block(index, "static String letters(String s) {")).replace("//KEYS", keys).replace("//ZAP", zap).replace("//FIELDS", fields).replace("//PARTS", parts.replace("@Override", "")).replace("//GRID", grid).replace("//MOVED", moved)
 code = code.replace("g.drop.says0()", "rowsOf(g)").replace("    static int checks;", '    static int checks;\n    static String rowsOf(GuideActivity g) { StringBuilder b = new StringBuilder(); for (View v : g.drop.kids) b.append(v.says()).append(\'\\n\'); return b.toString(); }', 1)
 
 java = os.environ.get("JAVA_HOME")

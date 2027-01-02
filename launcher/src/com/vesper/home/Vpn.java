@@ -77,6 +77,17 @@ final class Vpn {
         return false;
     }
 
+    /** Whether what Vesper itself asks goes through a VPN: then the internet says where the VPN is, not the TV. */
+    static boolean ours(Context c) {
+        try {
+            ConnectivityManager cm = manager(c);
+            NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
+            return nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
+        } catch (Throwable unknown) {
+            return false;
+        }
+    }
+
     private static ConnectivityManager manager(Context c) {
         return (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
     }

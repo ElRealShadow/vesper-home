@@ -36,10 +36,12 @@ lists = "\n".join(block(addons, s) for s in ("static String homeKey(", "static b
 page = "\n".join(block(service, s) for s in ("private void loadFolder() {", "private void folderAsk(", "private void loadFolderList(", "private void folderFocus(", "private void folderCame() {", "private void sayAtEnd(", "private static final class Poster {", "private void gridPictures("))
 page = page.replace("private void folderFocus(", "void folderFocus(").replace("private void gridPictures(", "void around(").replace("private static final class Poster {", "static final class Poster {")
 saved = "\n".join(block(addons, s) for s in ("static List<Nuvio.Item> shelfItems(", "private static boolean fresh(", "static boolean shelfFresh(",
-                                             "static final class Reloads {", "private static File shelfFile("))
+                                             "static final class Reloads {", "private static File shelfFile(", "private static int after(", "private static List<String> keys(", "static String seeAllKey("))
 metas = addons.index("private static JSONArray savedMetas(String body")
 saved += "\n" + addons[metas:addons.index("\n    }\n", metas) + 6]  # it has a brace in a text
-saved += "\n" + "\n".join(l for l in addons.split("\n") if "SHELF_TTL_MS =" in l or "String SAVED_METAS" in l or "Reloads RELOADS" in l)
+saved += "\n" + "\n".join(l for l in addons.split("\n") if "SHELF_TTL_MS =" in l or "String SAVED_METAS" in l or "Reloads RELOADS" in l or "AFTER_MS =" in l or "AFTER_LANES =" in l or "int SHELF_LANES =" in l)
+i = addons.index("    private static final java.util.concurrent.ThreadPoolExecutor AFTER =")
+saved += "\n" + addons[i:addons.index("AFTER.allowCoreThreadTimeOut(true); }", i) + 37]
 sees = block(home, "static boolean seeAllOn(")
 card = block(service, "private View addSeeAll(")
 at = card.index("? new Intent(this") + 2
@@ -210,15 +212,17 @@ class U {
 class Stremio {
     static class Catalog { String type = "", id = "", name = ""; boolean skip; Catalog() {} Catalog(String t, String i, String n) { type = t; id = i; name = n; skip = true; } }
     static class Failure extends Exception { Failure(String m) { super(m); } }
-    static String net; static int calls; // what the add-on sends; null: it can't be reached
-    static JSONArray catalogPage(String base, Catalog c, String genre, int skip) throws Exception { calls++; if (net == null) throw new Failure("no answer"); return new JSONArray(net); }
+    static String net; static volatile int calls; // what the add-on sends; null: it can't be reached
+    static volatile String next = "[]"; static volatile long slow; static final List<Integer> skips = Collections.synchronizedList(new ArrayList<>()); // and after its first page
+    static JSONArray pageOrNone(String base, Catalog c, String genre, int skip, int wait) throws Exception { calls++; if (wait <= 0 || wait > 5000) throw new AssertionError("waits as long as for a list: " + wait); skips.add(skip); Thread.sleep(slow); if (next == null) throw new Failure("no answer"); return next.isEmpty() ? null : new JSONArray(next); }
+    static JSONArray catalogPage(String base, Catalog c, String genre, int skip) throws Exception { calls++; if (skip > 0) throw new AssertionError("asked as if no list is an empty one"); if (net == null) throw new Failure("no answer"); return new JSONArray(net); }
     static class Manifest { String id = ""; final List<Catalog> catalogs = new ArrayList<>(); Manifest(String id, Catalog... c) { this.id = id; catalogs.addAll(Arrays.asList(c)); } }
 }
-class Nuvio { static class Item { final String t; Item(String t) { this.t = t; } } }
+class Nuvio { static class Item { final String t; String imdbId, type, title; Item(String t) { this.t = title = t; } } }
 class Addons {
     static final int SHELF_ITEMS = 30;
     static class Addon { String url, fp, name; Addon(String n) { name = n; fp = "fp" + n; url = "https://" + n + ".example/secret"; } }
-    static class HomeList { String key, name, addonName, base, genre; Stremio.Catalog catalog; int firstPage; boolean answered; }
+    static class HomeList { String key, name, addonName, base, genre; Stremio.Catalog catalog; int firstPage, after = -1; boolean answered; }
     static final Map<Addon, Stremio.Manifest> here = new LinkedHashMap<>(), later = new HashMap<>();
     static int stale;
     static boolean down; static Runnable meanwhile;
@@ -237,6 +241,7 @@ class Addons {
     }
 //LISTS
 }
+class Collage { static void removeAll(Object c) {} }
 class PlaylistParser { static String fingerprint(String s) { return String.format("%016x", (long) s.hashCode()); } }
 /** The app's own way with a list's saved copy, on this computer's disk. */
 class Saved extends Addons {
@@ -918,6 +923,20 @@ public class Probe {
             Stremio.net = null; is(copy ? 1 : 0, Saved.shelfItems(C, l, true).size(), "no internet: the old copy, if any"); yes(!l.answered, "and that's no answer");
             yes(full.setWritable(true), "room again"); if (!copy) yes(kept.createNewFile(), "for the next");
         }
+        // what comes after a first page that's here whole (1.10.1): See all only when there's more
+        java.util.function.Function<String, Boolean> sees = answer -> { Stremio.net = answer; Stremio.skips.clear(); kept.delete(); l.after = 7; Saved.shelfItems(C, l, true); return HomeActivity.seeAllOn(l); };
+        java.util.function.BiFunction<Integer, Integer, String> page = (from, n) -> { StringBuilder b = new StringBuilder("["); for (int i = from; i < from + n; i++) b.append(i > from ? "," : "").append("{'id':'x").append(i).append("'}"); return q(b.append("]").toString()); };
+        Stremio.next = "[]"; is(false, sees.apply(page.apply(0, 3)), "three films and nothing after them: no See all"); is("[3]", Stremio.skips, "asked once, as See all would");
+        HomeActivity.seeAllOn(l); l.after = 7; is(3, Saved.shelfItems(C, l, false).size(), "from the copy"); is(false, HomeActivity.seeAllOn(l), "which remembers it"); is("[3]", Stremio.skips, "without asking again"); l.after = 7; Saved.shelfItems(C, l, true); is(false, HomeActivity.seeAllOn(l), "nor while it's fresh"); is("[3]", Stremio.skips, "really");
+        Stremio.next = page.apply(3, 2); is(true, sees.apply(page.apply(0, 3)), "a short page, and more after it: See all"); is(SeeAll.MORE, l.after, "known");
+        Stremio.next = page.apply(0, 3); is(false, sees.apply(page.apply(0, 3)), "it sends the same three again: nothing more");
+        Stremio.next = page.apply(2, 2); is(true, sees.apply(page.apply(0, 3)), "one of them is new");
+        Stremio.next = ""; is(true, sees.apply(page.apply(0, 3)), "an answer without a list, like an error: as before"); is(SeeAll.UNKNOWN, l.after, "nothing known from that");
+        Stremio.next = null; is(true, sees.apply(page.apply(0, 3)), "no answer: as before"); is(SeeAll.UNKNOWN, l.after, "not known"); is(3, Saved.shelfItems(C, l, false).size(), "and the titles are kept all the same");
+        Stremio.next = "[]"; Stremio.slow = 60_000; long before = System.nanoTime(); is(true, sees.apply(page.apply(0, 3)), "too slow: as before"); long took = (System.nanoTime() - before) / 1_000_000; yes(took >= 1_900 && took < 10_000, "after two seconds: " + took); yes(l.answered, "the list itself did answer"); Stremio.slow = 0;
+        is(true, sees.apply(page.apply(0, 20)), "TMDB's twenty"); is("[]", Stremio.skips, "aren't asked"); is(true, sees.apply(page.apply(0, 31)), "more than the shelf keeps"); is("[]", Stremio.skips, "nor these"); is(false, sees.apply(page.apply(0, 23)), "a series of 23 films"); is("[23]", Stremio.skips, "is"); is(false, sees.apply(page.apply(0, 30)), "and one of thirty");
+        l.catalog.skip = false; is(false, sees.apply(page.apply(0, 3)), "an add-on without pages"); is("[]", Stremio.skips, "isn't asked for one"); l.catalog.skip = true;
+        Files.write(kept.toPath(), page.apply(0, 3).getBytes()); l.after = 0; Saved.shelfItems(C, l, false); is(true, HomeActivity.seeAllOn(l), "a copy from before: as before");
         yes(kept.delete() && Context.cache.delete(), "tidied up");
 
         // See all of a row: found again by its key

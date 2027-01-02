@@ -18,7 +18,8 @@ import java.util.List;
  * The song that's playing, for the pill at the top of Home and the line in Ambient (1.9.0, asked on Reddit). Only
  * with the setting on and Android's notification access allowed; it reads the title, the artist and (when the pill
  * shows it) the cover from the music app's media controls, keeps only the song shown (in memory) and sends
- * nothing. Nothing playing (paused, stopped, none) or a video: nothing shown. Ambient's album cover (1.9.4, {@link
+ * nothing. Nothing playing (stopped, none) or a video: nothing shown; for Home a song you paused stays a while, so you can go on
+ * from there ({@link #keep}, 1.10.1). Ambient's album cover (1.9.4, {@link
  * AmbientCover}) listens with one of its own, while Ambient is up.
  */
 final class NowPlaying {
@@ -73,6 +74,14 @@ final class NowPlaying {
      */
     static final int CONTENT_UNKNOWN = 0, CONTENT_MUSIC = 2, CONTENT_MOVIE = 3;
 
+    /** A song you paused stays this long (1.10.1), and an app that played for this long with Home in front plays music: a film stops when Home comes. */
+    static final long PAUSED_MS = 10 * 60_000, MUSIC_MS = 10_000;
+
+    /** How long a session paused {@code since} then still shows; 0 when it's over, or when nobody knows since when. */
+    static long left(long since, long now) {
+        return since <= 0 || since > now ? 0 : Math.max(0, PAUSED_MS - (now - since));
+    }
+
     /** The first non-blank of the two, trimmed; null when both are blank. */
     static String first(String a, String b) {
         if (a != null && !a.trim().isEmpty()) return a.trim();
@@ -114,6 +123,21 @@ final class NowPlaying {
             @Override public int state(int i) { return states[i]; }
             @Override public int kind(int i) { return kinds[i]; }
         }, own);
+    }
+
+    /** The same for one that's paused: with a title, not Vesper's own, no video, heard on Home ({@link #heard}), and not paused for long ({@code left}: ms). */
+    static int paused(int n, Sessions s, String own, java.util.Map<String, String> music, String here, java.util.function.IntToLongFunction left) {
+        for (int i = 0; i < n; i++) {
+            String title = s.title(i), pkg = s.pkg(i);
+            if (title == null || title.trim().isEmpty() || pkg == null || pkg.equals(own) || !heard(music, here, pkg, title)) continue;
+            if (s.state(i) == PAUSED && s.kind(i) != CONTENT_MOVIE && left.applyAsLong(i) > 0) return i;
+        }
+        return -1;
+    }
+
+    /** Whether that's the song an app last played on Home, or any of the app that has played music since Home came ({@code here}): its film isn't. */
+    static boolean heard(java.util.Map<String, String> music, String here, String pkg, String title) {
+        return pkg.equals(here) || title.equals(music.get(pkg));
     }
 
     /** "Song · Artist", or the song alone. */
@@ -260,6 +284,18 @@ final class NowPlaying {
     private boolean on;
     private String shownTitle, shownArtist;
     private Bitmap shownCover;
+    /** Home's (1.10.1): a song that's paused stays for {@link #PAUSED_MS}. */
+    private boolean keep;
+    /** The song shown, and whether it's paused; null: none. */
+    private Watch at;
+    private boolean paused, shownPaused;
+    private int shownCan;
+    /** Of each app that played music with Home in front, the last song it played there. Only while Vesper runs: nothing of it is written down. */
+    static final java.util.Map<String, String> MUSIC = new java.util.HashMap<>();
+    /** The app that has done so since Home came. */
+    private String here;
+    private final Runnable look = this::update, isMusic = this::isMusic;
+    private String maybeMusic;
     /** px: the cover's square in the pill; 0: no cover wanted, so none is read. */
     private int coverSize;
     /** Each change of the cover's size or choice: a small cover still being made for an earlier one is dropped. */
@@ -281,6 +317,10 @@ final class NowPlaying {
         int smallRev = -1, smallSize, makingRev = -1, makingSize;
         /** The song details read again for these ({@link #update}): once, not again for the same ones. */
         int readRev = -1;
+        /** Since when it's paused (elapsed realtime); 0: it isn't. */
+        long since;
+        /** What its app said it can do (PlaybackState's ACTION_) when it last played or was paused: between two songs it often says less. */
+        long can;
 
         Watch(MediaController c) {
             this.c = c;
@@ -294,7 +334,16 @@ final class NowPlaying {
             art = coverSize > 0 ? cover(m) : null;
         }
 
-        @Override public void onPlaybackStateChanged(PlaybackState state) { update(); }
+        /** Paused since: as the app says, else {@code unknown}. Saying it again doesn't count as pausing again. */
+        void state(PlaybackState s, long unknown) {
+            if (s == null || s.getState() != PAUSED) since = 0;
+            else if (since == 0) since = s.getLastPositionUpdateTime() > 0 ? s.getLastPositionUpdateTime() : unknown;
+        }
+
+        @Override public void onPlaybackStateChanged(PlaybackState state) {
+            if (keep) state(state, android.os.SystemClock.elapsedRealtime());
+            update();
+        }
         @Override public void onMetadataChanged(MediaMetadata metadata) { take(metadata); update(); }
         @Override public void onAudioInfoChanged(MediaController.PlaybackInfo info) { update(); }
         @Override public void onSessionDestroyed() { update(); }
@@ -305,6 +354,74 @@ final class NowPlaying {
     NowPlaying(Context c, Show show) {
         this.app = c.getApplicationContext();
         this.show = show;
+    }
+
+    /** Home's own: a song you paused stays for a while, and its menu can go on with it. */
+    NowPlaying keep() {
+        keep = true;
+        return this;
+    }
+
+    private void isMusic() {
+        if (on && at != null && !paused && maybeMusic != null && maybeMusic.equals(app())) music();
+    }
+
+    /** What's on now is music, and what its app plays next while Home stays. */
+    private void music() {
+        here = app();
+        if (here != null && at.title != null) MUSIC.put(here, at.title);
+    }
+
+    // ------------------------------------------------------------------ the song's own buttons (1.10.1)
+
+    /** The app of the song shown; null without one. */
+    String app() {
+        try { return at == null ? null : at.c.getPackageName(); } catch (Throwable gone) { return null; }
+    }
+
+    /** The song shown is paused. */
+    boolean paused() { return at != null && paused; }
+
+    /** Whether its app can be told to pause, or to go on when it's paused; and to go to the next one. */
+    boolean canPause() { return can(PlaybackState.ACTION_PLAY_PAUSE | (paused ? PlaybackState.ACTION_PLAY : PlaybackState.ACTION_PAUSE)); }
+    boolean canNext() { return can(PlaybackState.ACTION_SKIP_TO_NEXT); }
+
+    private boolean can(long any) {
+        try {
+            PlaybackState s = at == null ? null : at.c.getPlaybackState();
+            if (s != null && (s.getState() == PLAYING || s.getState() == PAUSED)) at.can = s.getActions();
+            return at != null && (at.can & any) != 0;
+        } catch (Throwable gone) {
+            return false;
+        }
+    }
+
+    void pauseOrPlay() {
+        try {
+            if (at == null) return;
+            if (!paused && keep) music(); // you pause it from Home: that's music, however short it played
+            if (paused) at.c.getTransportControls().play();
+            else at.c.getTransportControls().pause();
+        } catch (Throwable gone) { // its app went away: Android says so next
+        }
+    }
+
+    void next() {
+        try {
+            if (at != null) at.c.getTransportControls().skipToNext();
+        } catch (Throwable gone) {
+        }
+    }
+
+    /** The song before ({@code by} -1) or after it (1). False: its app can't be told. */
+    boolean skip(int by) {
+        if (by > 0 ? !canNext() : !can(PlaybackState.ACTION_SKIP_TO_PREVIOUS)) return false;
+        try {
+            if (by > 0) next();
+            else at.c.getTransportControls().skipToPrevious();
+        } catch (Throwable gone) {
+        }
+        return true;
     }
 
     /**
@@ -320,6 +437,8 @@ final class NowPlaying {
             say(null, null, null);
             return;
         }
+        U.MAIN.removeCallbacks(isMusic);
+        here = maybeMusic = null; // Home came: what plays now can be a film that's about to stop
         try {
             // Already watching: asked again all the same. The access taken back and given again quickly, Android has
             // let go of the list at once and says so later, after it's back (Android 14; Codex): Home back in front
@@ -345,6 +464,10 @@ final class NowPlaying {
             try { w.c.unregisterCallback(w); } catch (Throwable ignored) {}
         }
         watched.clear(); // their covers with them
+        at = null;
+        U.MAIN.removeCallbacks(look);
+        U.MAIN.removeCallbacks(isMusic);
+        here = maybeMusic = null;
         say(null, null, null);
     }
 
@@ -393,6 +516,7 @@ final class NowPlaying {
                 next.add(w); // let go of in stop() from now on, even if reading it fails
                 try {
                     w.take(c.getMetadata());
+                    if (keep) w.state(c.getPlaybackState(), 0);
                 } catch (Throwable ignored) { // gone meanwhile: it says so next
                 }
             }
@@ -444,7 +568,21 @@ final class NowPlaying {
     private void update() {
         if (!on) return;
         int i = choose(watched.size(), asked, app.getPackageName());
-        Watch w = i < 0 ? null : watched.get(i);
+        paused = keep && i < 0;
+        if (keep) {
+            final long now = android.os.SystemClock.elapsedRealtime();
+            U.MAIN.removeCallbacks(look);
+            if (paused) i = paused(watched.size(), asked, app.getPackageName(), MUSIC, here, n -> left(watched.get(n).since, now));
+            if (paused && i >= 0) U.MAIN.postDelayed(look, left(watched.get(i).since, now));
+        }
+        Watch w = at = i < 0 ? null : watched.get(i);
+        final String plays = keep && !paused ? app() : null;
+        if (keep && !eq(plays, maybeMusic)) { // ten seconds on end: a pause starts them again
+            U.MAIN.removeCallbacks(isMusic);
+            maybeMusic = plays;
+            if (plays != null && !plays.equals(here)) U.MAIN.postDelayed(isMusic, MUSIC_MS);
+        }
+        if (w != null && here != null && w.title != null && here.equals(app())) MUSIC.put(here, w.title); // its next song
         for (Watch x : watched) if (x != w) x.art = null; // another song's big picture isn't kept (Codex)
         if (w == null) {
             say(null, null, null);
@@ -513,7 +651,7 @@ final class NowPlaying {
 
     /**
      * The picture a music app gives with the song: the album's or the song's own. Only a picture it hands over: one
-     * behind a web link isn't fetched (Vesper sends nothing), and the app's own icon is no cover.
+     * behind a web link isn't fetched (Vesper sends nothing), and the icon of the app itself is no cover.
      */
     private static Bitmap cover(MediaMetadata m) {
         if (m == null) return null;
@@ -584,7 +722,10 @@ final class NowPlaying {
 
     /** Tells Home only what changed, so the pill doesn't redraw on every tick of the music's progress. */
     private void say(String title, String artist, Bitmap cover) {
-        if (eq(title, shownTitle) && eq(artist, shownArtist) && cover == shownCover) return;
+        int can = !keep ? 0 : (canPause() ? 1 : 0) + (canNext() ? 2 : 0); // the menu says so
+        if (eq(title, shownTitle) && eq(artist, shownArtist) && cover == shownCover && paused() == shownPaused && can == shownCan) return;
+        shownPaused = paused();
+        shownCan = can;
         shownTitle = title;
         shownArtist = artist;
         shownCover = cover;

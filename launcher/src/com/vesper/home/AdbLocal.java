@@ -7,7 +7,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.math.BigInteger;
 import java.net.InetSocketAddress;
@@ -145,16 +144,27 @@ final class AdbLocal {
         File pri = new File(c.getFilesDir(), "adbkey"), pub = new File(c.getFilesDir(), "adbkey.pub");
         KeyFactory kf = KeyFactory.getInstance("RSA");
         if (pri.exists() && pub.exists()) {
-            PrivateKey p = kf.generatePrivate(new PKCS8EncodedKeySpec(readAll(pri)));
-            java.security.PublicKey q = kf.generatePublic(new X509EncodedKeySpec(readAll(pub)));
-            return new KeyPair(q, p);
+            KeyPair kept = pair(kf, readAll(pri), readAll(pub));
+            if (kept != null) return kept;
         }
         KeyPairGenerator g = KeyPairGenerator.getInstance("RSA");
         g.initialize(2048);
         KeyPair kp = g.generateKeyPair();
-        writeAll(pri, kp.getPrivate().getEncoded());
-        writeAll(pub, kp.getPublic().getEncoded());
+        Whole.write(pri, kp.getPrivate().getEncoded());
+        Whole.write(pub, kp.getPublic().getEncoded());
         return kp;
+    }
+
+    /** The key as it was kept; null when it's broken (cut off, or halves of two): then there's a new one, and the TV asks once more (1.10.1). */
+    static KeyPair pair(KeyFactory kf, byte[] pri, byte[] pub) {
+        try {
+            PrivateKey p = kf.generatePrivate(new PKCS8EncodedKeySpec(pri));
+            java.security.PublicKey q = kf.generatePublic(new X509EncodedKeySpec(pub));
+            boolean one = ((java.security.interfaces.RSAKey) p).getModulus().equals(((RSAPublicKey) q).getModulus());
+            return one ? new KeyPair(q, p) : null;
+        } catch (java.security.spec.InvalidKeySpecException | RuntimeException broken) {
+            return null;
+        }
     }
 
     /** Android's adb public key format: words, n0inv, modulus (LE), rr (LE), exponent; base64. */
@@ -185,9 +195,5 @@ final class AdbLocal {
             new DataInputStream(in).readFully(d);
             return d;
         }
-    }
-
-    private static void writeAll(File f, byte[] d) throws Exception {
-        try (FileOutputStream o = new FileOutputStream(f)) { o.write(d); }
     }
 }

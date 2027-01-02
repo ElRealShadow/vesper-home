@@ -50,15 +50,7 @@ final class Img {
     private Img() {}
 
     /** TMDB serves several sizes; ask for one that suits the place it's shown. */
-    static String sized(String uri, String size) {
-        if (uri == null) return null;
-        int i = uri.indexOf("image.tmdb.org/t/p/");
-        if (i < 0) return uri;
-        int start = i + "image.tmdb.org/t/p/".length();
-        int end = uri.indexOf('/', start);
-        if (end < 0) return uri;
-        return uri.substring(0, start) + size + uri.substring(end);
-    }
+    static String sized(String uri, String size) { return Sizes.sized(uri, size); }
 
     /** Sizes the picture cache for the TV's memory (see {@link Budget}). */
     static void fitTo(boolean lowRam, boolean midRam) {
@@ -216,8 +208,8 @@ final class Img {
 
     /** Decoding from disk: two threads, one on a low-RAM TV (pictures from the TV's storage come back fast). */
     private static final Lane DECODE = new Lane(64);
-    /** Downloads: three threads; a finished download goes back to decoding. */
-    private static final Lane FETCH = new Lane(32);
+    /** Downloads: three at a time from one site, and a fourth for the others; a finished download goes back to decoding. */
+    private static final Lane FETCH = new Lane(32, 3);
     private static boolean started;
 
     private static synchronized void start(Context c) {
@@ -225,7 +217,7 @@ final class Img {
         started = true;
         int decoders = U.lowRam(c) ? 1 : 2;
         for (int i = 0; i < decoders; i++) worker("VesperImgDecode" + i, Img::decodeLoop);
-        for (int i = 0; i < 3; i++) worker("VesperImgFetch" + i, Img::fetchLoop);
+        for (int i = 0; i < 4; i++) worker("VesperImgFetch" + i, Img::fetchLoop);
     }
 
     private static void worker(String name, Runnable loop) {
@@ -242,7 +234,7 @@ final class Img {
             } catch (InterruptedException e) {
                 return;
             }
-            decode(j);
+            try { decode(j); } catch (Throwable t) { Lanes.note(t); } // the next picture still comes
             j = null;
         }
     }
@@ -258,8 +250,9 @@ final class Img {
         try {
             b = cached(w.uri, w.reqW);
             if (b == null) {
-                if (needsDownload(w.app, w.uri)) download = w.download; // else: not on the TV, answered with null
-                else b = loadSync(w.app, w.uri, w.reqW, false);
+                if (!needsDownload(w.app, w.uri)) b = loadSync(w.app, w.uri, w.reqW, false);
+                else if (w.download) download = true;
+                else b = loadSync(w.app, here(w.app, w.uri, w.reqW), w.reqW, false); // null: not on the TV in any size
             }
         } catch (Throwable t) {
             Log.w(TAG, "image decode failed: " + t.getClass().getSimpleName());
@@ -281,7 +274,7 @@ final class Img {
             } catch (InterruptedException e) {
                 return;
             }
-            download(j);
+            try { download(j); } catch (Throwable t) { Lanes.note(t); }
             j = null;
         }
     }
@@ -294,14 +287,13 @@ final class Img {
             File f = file(w.app, w.uri);
             if (!f.exists() || f.length() == 0) fetch(w.app, w.uri, f);
             ok = f.exists() && f.length() > 0;
+        } catch (java.net.SocketTimeoutException t) {
+            FETCH.slow(Lane.site(w.uri), Lane.now());
+            Log.w(TAG, "image download failed: too slow"); // never the link
         } catch (Throwable t) {
             Log.w(TAG, "image download failed: " + t.getClass().getSimpleName()); // never the link
         }
         List<Lane.Waiter> ws = FETCH.finish(j);
-        if (!ok) {
-            answer(ws, null);
-            return;
-        }
         ws = stillWanted(ws);
         // back to decoding: once per size asked for
         Map<Integer, List<Lane.Waiter>> bySize = new HashMap<>();
@@ -311,8 +303,22 @@ final class Img {
             l.add(x);
         }
         for (Map.Entry<Integer, List<Lane.Waiter>> e : bySize.entrySet()) {
-            DECODE.forward(w.uri + "@" + e.getKey(), j.prio, e.getValue(), new Want(w.app, w.uri, e.getKey(), true));
+            String uri = ok ? w.uri : here(w.app, w.uri, e.getKey());
+            if (uri == null) answer(e.getValue(), null);
+            else DECODE.forward(uri + "@" + e.getKey(), j.prio, e.getValue(), new Want(w.app, uri, e.getKey(), ok));
         }
+    }
+
+    /**
+     * It can't be had now: the same picture in another size, if this TV has that one ({@link Sizes#others}); null if not.
+     * Under its own address, so the right one is asked for again next time.
+     */
+    private static String here(Context c, String uri, int reqW) {
+        try {
+            for (String other : Sizes.others(uri, reqW)) if (!needsDownload(c, other)) return other;
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     /**
@@ -409,7 +415,8 @@ final class Img {
             Bitmap b = BitmapFactory.decodeFile(f.getAbsolutePath(), o);
             // Power-of-two sampling can leave a picture far bigger than needed (a 2000 px poster for a
             // 160 px card); scale it to the exact size so memory matches what's on screen.
-            if (b != null && b.getWidth() > reqW * 1.2f) {
+            // A full-screen one never gets more than it asked for: two of those fill what there is for them (1.10.1).
+            if (b != null && b.getWidth() > (reqW >= Split.BIG_W ? reqW : reqW * 1.2f)) {
                 int h = Math.max(1, Math.round(b.getHeight() * reqW / (float) b.getWidth()));
                 Bitmap s = Bitmap.createScaledBitmap(b, reqW, h, true);
                 if (s != b) b.recycle();
@@ -418,6 +425,7 @@ final class Img {
             if (b != null && reqW >= Split.BIG_W) b.prepareToDraw();
             if (b != null) cacheFor(reqW).put(key, b);
             else if (!own) f.delete();
+            if (b != null && Disk.renews(Sizes.size(uri) != null, f.lastModified(), System.currentTimeMillis())) f.setLastModified(System.currentTimeMillis());
             return b;
         } catch (Throwable t) {
             Log.w(TAG, "image load failed: " + t.getClass().getSimpleName()); // never the link: it can carry a login
@@ -426,6 +434,27 @@ final class Img {
     }
 
     /** A picture as it was downloaded, for the phone's page (1.9.2): from the disk, or fetched now. Null: no such picture. */
+    /** Whether a picture is on the TV already, in the very size asked for; not on the main thread. */
+    static boolean there(Context c, String uri) {
+        try {
+            return !needsDownload(c, uri);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** A picture as a file, asked for when it isn't there yet; null when it can't be had, or is over {@code most} bytes. Not on the main thread. */
+    static File saved(Context c, String uri, long most) {
+        if (TextUtils.isEmpty(uri) || !uri.startsWith("https://")) return null;
+        try {
+            File f = file(c, uri);
+            if (!f.exists() || f.length() == 0) fetch(c, uri, f, most);
+            return f.length() == 0 || f.length() > most ? null : f;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     static byte[] bytes(Context c, String uri) {
         if (TextUtils.isEmpty(uri) || !uri.startsWith("https://")) return null;
         try {
@@ -472,12 +501,22 @@ final class Img {
         }
     }
 
+    /** When {@code key}'s copy on this TV was saved; 0: there's none. */
+    static long savedAt(Context c, String key) {
+        try {
+            File f = file(c, key);
+            return f.isFile() && f.length() > 0 ? f.lastModified() : 0;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
     /**
      * TMDB's answers (Streaming), into the same store as the pictures: written to a .part file first, then put in
      * place, so neither a reader nor the trim meets half an answer (1.9.0).
      */
     static void save(Context c, File out, byte[] data) throws Exception {
-        File tmp = File.createTempFile("json_", ".part", out.getParentFile());
+        File tmp = part(c, "json_", out);
         activeParts.add(tmp.getName());
         try {
             try (OutputStream os = new FileOutputStream(tmp)) {
@@ -486,6 +525,7 @@ final class Img {
             publish(tmp, out);
         } catch (Throwable t) {
             tmp.delete();
+            trimSoon(c); // a full TV: the next one finds room
             throw t;
         } finally {
             activeParts.remove(tmp.getName());
@@ -503,14 +543,47 @@ final class Img {
         }, TRIM_AFTER_MS);
     }
 
-    private static void fetch(Context c, String uri, File out) throws Exception {
-        File tmp = File.createTempFile("img_", ".part", out.getParentFile());
+    private static void fetch(Context c, String uri, File out) throws Exception { fetch(c, uri, out, Long.MAX_VALUE); }
+
+    private static void fetch(Context c, String uri, File out, long most) throws Exception {
+        try {
+            fetchOnce(c, uri, out, most);
+        } catch (java.io.IOException e) {
+            if (!Disk.full(e)) throw e;
+            tidy(c, true); // now, not in a minute: this picture is wanted now
+            fetchOnce(c, uri, out, most);
+        }
+    }
+
+    /** A file to write into first; on a full TV even that can be too much. */
+    private static File part(Context c, String name, File out) throws java.io.IOException {
+        try {
+            return File.createTempFile(name, ".part", out.getParentFile());
+        } catch (java.io.IOException e) {
+            trimSoon(c);
+            throw e;
+        }
+    }
+
+    private static final java.util.Set<String> GONE = new java.util.HashSet<>();
+
+    /** Its site answered that this picture isn't there: something else than no answer. Until Vesper starts again. */
+    static boolean gone(String uri) { synchronized (GONE) { return GONE.contains(uri); } }
+
+    private static void fetchOnce(Context c, String uri, File out, long most) throws Exception {
+        File tmp = part(c, "img_", out);
         activeParts.add(tmp.getName());
         InputStream in = null;
         HttpURLConnection con = null;
         try {
             if (uri.startsWith("http://") || uri.startsWith("https://")) {
+                String instead = Sizes.instead(uri); // for when TMDB doesn't have it in this size
+                boolean without = false;
                 URL url = new URL(uri);
+                if (instead != null && Sizes.isMissing(uri, System.currentTimeMillis())) {
+                    url = new URL(instead);
+                    instead = null;
+                }
                 for (int hop = 0; hop < 4; hop++) {
                     con = (HttpURLConnection) url.openConnection();
                     con.setConnectTimeout(7000);
@@ -523,7 +596,17 @@ final class Img {
                         con.disconnect();
                         continue;
                     }
+                    if (Sizes.notThere(code) && instead != null) { // kept under the address it was asked by
+                        without = true;
+                        con.disconnect();
+                        url = new URL(instead);
+                        instead = null;
+                        hop--; // another question, not a redirect
+                        continue;
+                    }
+                    if (Sizes.notThere(code)) synchronized (GONE) { if (GONE.size() < 500) GONE.add(uri); }
                     if (code != 200) throw new Exception("HTTP " + code);
+                    if (without) Sizes.missing(uri, System.currentTimeMillis()); // it's the size that isn't there, not the picture
                     break;
                 }
                 in = con.getInputStream();
@@ -534,11 +617,17 @@ final class Img {
             try (OutputStream os = new FileOutputStream(tmp)) {
                 byte[] buf = new byte[16384];
                 int n;
-                while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+                long all = 0;
+                while ((n = in.read(buf)) > 0) {
+                    all += n;
+                    if (all > most) throw new Exception("too large");
+                    os.write(buf, 0, n);
+                }
             }
             publish(tmp, out);
         } catch (Throwable t) {
             tmp.delete();
+            trimSoon(c); // a full TV: the next one finds room
             throw t;
         } finally {
             activeParts.remove(tmp.getName());
@@ -549,43 +638,82 @@ final class Img {
     }
 
     /**
-     * Keeps the disk cache tidy: files older than two weeks go, then the oldest until the rest fits in {@link Disk#MAX},
+     * Keeps the disk cache tidy: files not used for two weeks go ({@link Disk#renews}), then the oldest until the rest fits in {@link Disk#MAX},
      * and stale orphaned .part files; never a download in progress. Home and the screensaver both call it, and
      * {@link #trimSoon} after writes. One at a time, and never while a finished file takes its place; a file that was
      * written again since it was looked at stays.
      */
-    static void trim(Context c) {
-        U.IMG.execute(() -> {
-            synchronized (DISK_LOCK) {
-                File dir = new File(c.getCacheDir(), "img");
-                File[] fs = dir.listFiles();
-                if (fs == null) return;
-                int n = fs.length;
-                String[] names = new String[n];
-                long[] sizes = new long[n], modified = new long[n];
-                boolean[] active = new boolean[n];
-                for (int i = 0; i < n; i++) {
-                    names[i] = fs[i].getName();
-                    sizes[i] = fs[i].length();
-                    modified[i] = fs[i].lastModified();
-                    active[i] = activeParts.contains(names[i]);
-                }
-                boolean[] gone = Disk.plan(names, sizes, modified, active, System.currentTimeMillis(), Disk.MAX);
-                for (int i = 0; i < n; i++) {
-                    if (gone[i] && !activeParts.contains(names[i]) && fs[i].lastModified() == modified[i]) fs[i].delete();
-                }
+    /** What's still in memory is in use, though nobody read its file lately: it isn't too old either (1.10.1). */
+    private static void used(Context c) {
+        java.util.Set<String> links = new java.util.HashSet<>();
+        for (LruCache<String, Bitmap> in : java.util.Arrays.asList(mem, big)) for (String key : in.snapshot().keySet()) if (key.lastIndexOf('@') > 0) links.add(key.substring(0, key.lastIndexOf('@')));
+        long now = System.currentTimeMillis();
+        for (String link : links) try {
+            File f = Sizes.size(link) == null ? null : file(c, link);
+            if (f != null && f.exists() && Disk.renews(true, f.lastModified(), now)) f.setLastModified(now);
+        } catch (Exception ignored) {}
+    }
+
+    static void trim(Context c) { U.IMG.execute(() -> tidy(c, false)); }
+
+    /** {@code full}: the TV is, so half of them goes, the oldest first, also below what Vesper keeps otherwise. */
+    private static void tidy(Context c, boolean full) {
+        synchronized (DISK_LOCK) {
+            File dir = new File(c.getCacheDir(), "img");
+            File[] fs = dir.listFiles();
+            if (fs == null) return;
+            used(c);
+            int n = fs.length;
+            String[] names = new String[n];
+            long[] sizes = new long[n], modified = new long[n];
+            boolean[] active = new boolean[n];
+            long own = 0;
+            for (int i = 0; i < n; i++) {
+                names[i] = fs[i].getName();
+                own += sizes[i] = fs[i].length();
+                modified[i] = fs[i].lastModified();
+                active[i] = activeParts.contains(names[i]);
             }
-        });
+            long room = Disk.room(own, dir.getUsableSpace());
+            boolean[] gone = Disk.plan(names, sizes, modified, active, System.currentTimeMillis(), full ? Math.min(room, own / 2) : room);
+            for (int i = 0; i < n; i++) {
+                if (gone[i] && !activeParts.contains(names[i]) && fs[i].lastModified() == modified[i]) fs[i].delete();
+            }
+        }
     }
 
     /** The picture cache on the TV's storage (1.9.0). Plain Java, for the host checks. */
     static final class Disk {
-        /** Its room: past it, the oldest files go first. Pictures and TMDB's answers. */
+        /** Its room: past it, the oldest files go first. Pictures and TMDB's answers. See {@link #room}. */
         static final long MAX = 256L * 1024 * 1024;
-        /** Files older than this go anyway; a half-done download nobody's writing, once it's this old. */
+        /** What the TV keeps free for everything else, and what pictures get even then. */
+        static final long SPARE = 200L * 1024 * 1024, LEAST = 48L * 1024 * 1024;
+
+        /** Its room on this TV: less when there's hardly any left. {@code own}: what it holds, {@code free}: what's free next to that. */
+        static long room(long own, long free) { return Math.max(LEAST, Math.min(MAX, own + free - SPARE)); }
+
+        /** Files not renewed for this long go anyway; a half-done download nobody's writing, once it's this old. */
         static final long AGE_MS = 14L * 24 * 3600 * 1000, PART_AGE_MS = 5L * 60 * 1000;
 
         private Disk() {}
+
+        /** Whether it went wrong because the TV's storage is full. */
+        static boolean full(Throwable t) {
+            for (int i = 0; t != null && i < 5; i++, t = t.getCause()) {
+                String s = String.valueOf(t.getMessage());
+                if (s.contains("ENOSPC") || s.contains("No space left")) return true;
+            }
+            return false;
+        }
+
+        /** A picture that's used counts from today again, at most once a day (1.10.1): two weeks is for what nobody looks at any more. */
+        static final long RENEW_MS = 24L * 3600 * 1000;
+
+        /**
+         * {@code tmdb}: only its pictures, as those never change under their address. A channel's logo or an add-on's poster can,
+         * and is downloaded again after two weeks, as before.
+         */
+        static boolean renews(boolean tmdb, long modified, long now) { return tmdb && now - modified > RENEW_MS; }
 
         /**
          * Which cached files go ({@link #trim}): finished ones older than two weeks, then the oldest finished ones until
@@ -664,9 +792,54 @@ final class Img {
         private final int cap;
         private long seq;
         private int queued;
+        /** At most this many at a time for one site (0: no limit), and one for a site that didn't answer in the last minute (1.10.1). */
+        private final int perSite;
+        static final long SLOW_MS = 60_000;
+        private final Map<String, Long> slow = new HashMap<>();
 
         Lane(int cap) {
+            this(cap, 0);
+        }
+
+        Lane(int cap, int perSite) {
             this.cap = cap;
+            this.perSite = perSite;
+        }
+
+        /** A site that didn't answer: a few of its pictures held up everyone else's, for up to 19 seconds each. */
+        synchronized void slow(String site, long now) {
+            if (site.isEmpty()) return;
+            if (slow.size() > 20) slow.clear();
+            slow.put(site, now + SLOW_MS);
+        }
+
+        /** The host a picture comes from; "" for one on the TV. */
+        static String site(String uri) {
+            int from = uri.indexOf("://");
+            if (from < 0 || !uri.startsWith("http")) return "";
+            int to = uri.indexOf('/', from + 3);
+            return uri.substring(from + 3, to < 0 ? uri.length() : to).toLowerCase(java.util.Locale.ROOT);
+        }
+
+        static long now() {
+            return System.nanoTime() / 1_000_000;
+        }
+
+        /** How many are running for each site; null without a limit. */
+        private Map<String, Integer> busy() {
+            if (perSite == 0) return null;
+            Map<String, Integer> out = new HashMap<>();
+            for (Job j : jobs.values()) if (j.running) out.merge(site(j.key), 1, Integer::sum);
+            return out;
+        }
+
+        /** Whether this one's site has all it may have. */
+        private boolean full(Job j, Map<String, Integer> busy, long now) {
+            String site = site(j.key);
+            Integer n = site.isEmpty() ? null : busy.get(site);
+            if (n == null) return false;
+            Long until = slow.get(site);
+            return n >= (until != null && now < until ? 1 : perSite);
         }
 
         /** Adds {@code w} to the job for {@code key} (new: with {@code data}); returns any waiters dropped to keep in bounds. */
@@ -714,11 +887,13 @@ final class Img {
             return dropped;
         }
 
-        /** The next job (marked running): the most urgent, the oldest among equals; null when none waits. */
+        /** The next job (marked running): the most urgent, the oldest among equals; null when none waits, or all of them for a site that's full. */
         synchronized Job poll() {
             Job best = null;
+            final Map<String, Integer> busy = busy();
+            final long now = now();
             for (Job j : jobs.values()) {
-                if (j.running) continue;
+                if (j.running || busy != null && full(j, busy, now)) continue;
                 if (best == null || j.prio > best.prio || (j.prio == best.prio && j.seq < best.seq)) best = j;
             }
             if (best != null) {
@@ -737,6 +912,7 @@ final class Img {
         /** The job is done: everyone who waited for it, also those who joined while it ran. */
         synchronized List<Waiter> finish(Job j) {
             if (jobs.get(j.key) == j) jobs.remove(j.key);
+            if (perSite > 0) notifyAll(); // its site has room again
             return new ArrayList<>(j.waiters);
         }
 

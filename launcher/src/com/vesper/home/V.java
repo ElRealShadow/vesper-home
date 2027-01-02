@@ -137,14 +137,13 @@ final class V {
         return g;
     }
 
-    /** True from half an hour after local sunset until sunrise when Evening mode is enabled. */
-    static boolean eveningNow(Context c) {
+    /** How much of the evening it is ({@link Sun#evening}), for every picture on the screen; 0 with Evening mode off. */
+    static float eveningNow(Context c) {
         android.content.SharedPreferences p = U.prefs(c);
-        if (!p.getBoolean("evening", true)) return false;
+        if (!p.getBoolean("evening", true)) return 0f;
         java.util.Calendar cal = java.util.Calendar.getInstance();
         int m = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE);
-        int rise = p.getInt("sun_rise_min", 7 * 60 + 30), set = p.getInt("sun_set_min", 17 * 60 + 30);
-        return m >= set + 30 || m < rise;
+        return Sun.evening(m, Sun.today(p));
     }
 
     static void loadTheme(Context c) {
@@ -174,6 +173,9 @@ final class V {
         android.content.SharedPreferences p = U.prefs(c);
         return size(p.getInt(P_SIZE, NORMAL), p.getBoolean(U.P_CINEMA_DOCK, true));
     }
+
+    /** A new Vesper on a TV whose letters are set clearly larger starts at Large (1.10.1). One that's in use keeps its size. */
+    static boolean startsLarge(boolean nothingSaved, float letters) { return nothingSaved && letters >= 1.15f; }
 
     /** The size in use. Classic stays at Normal with Large: its four rows leave no room for larger cards and the film's title. */
     static int size(int saved, boolean dock) {
@@ -232,6 +234,39 @@ final class V {
         return t;
     }
 
+    // ------------------------------------------------------------------ the book letter (1.10.2)
+
+    /** What assets/book.ttf has (first and last of each stretch); launcher/book_letter.py makes it. */
+    private static final String BOOK = " ~\u00a0\u0180\u01a0\u01a1\u01af\u01b0\u0218\u021b\u0384\u038a\u038c\u038c\u038e\u03a1\u03a3\u03ce\u0400\u045f\u0490\u0491\u1e00\u1ef9"
+            + "\u2010\u2022\u2025\u2026\u2030\u203a\u20ac\u20ac\u2116\u2116\u2122\u2122\u2212\u2212";
+    private static Typeface book;
+
+    /** Whether the book letter has every letter of this name: one it doesn't have would come in another letter, in the middle of it. */
+    static boolean inBook(CharSequence s) {
+        for (int i = 0; s != null && i < s.length(); i++) {
+            boolean there = false;
+            for (int k = 0; k < BOOK.length() && !there; k += 2) there = s.charAt(i) >= BOOK.charAt(k) && s.charAt(i) <= BOOK.charAt(k + 1);
+            if (!there) return false;
+        }
+        return true;
+    }
+
+    /**
+     * A big name: with {@code big} (a person, a film without a logo, a collection) in the book letter, else as everywhere,
+     * its letters {@code tight} together. Before it's measured.
+     */
+    static void name(TextView t, CharSequence s, boolean big, float tight) {
+        boolean own = big && inBook(s);
+        if (own && book == null) try {
+            book = Typeface.createFromAsset(t.getContext().getAssets(), "book.ttf");
+        } catch (Throwable e) {
+            own = false;
+        }
+        t.setTypeface(own ? book : font(t.getContext(), 800));
+        t.setLetterSpacing(own ? -0.01f : tight);
+        t.setText(s);
+    }
+
     /** Every digit as wide as the next, for a clock: 11:11 takes the room of 20:00, so nothing next to it moves as the minutes change. */
     static final String SAME_DIGITS = "tnum";
 
@@ -258,11 +293,43 @@ final class V {
     static void fitWords(TextView t, int width) {
         float w = 0f;
         for (String p : t.getText().toString().split(" ")) w = Math.max(w, t.getPaint().measureText(p));
-        t.setTextScaleX(narrower(w, width));
+        float s = narrower(w, width);
+        t.setTextScaleX(s);
+        if (s <= NARROWEST) wholeWords(t, width);
     }
 
-    /** 1 when it fits; never under 0.88, where letters start to look squeezed. */
-    static float narrower(float word, int width) { return word < width ? 1f : Math.max(0.88f, (width - 1) / word); }
+    /** Smaller letters for a word that's still too wide as narrow as it is now: "Chocoladefabriek", not "Cho / coladefabriek". */
+    private static void wholeWords(TextView t, int width) {
+        String longest = "";
+        for (String p : unbroken(t.getText().toString())) if (t.getPaint().measureText(p) > t.getPaint().measureText(longest)) longest = p;
+        final String word = longest;
+        final float size = t.getTextSize();
+        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, size * smaller(percent -> {
+            t.setTextSize(TypedValue.COMPLEX_UNIT_PX, size * percent / 100);
+            return t.getPaint().measureText(word) < width;
+        }) / 100);
+    }
+
+    /** The parts of a name that stay on one line: up to a space or a hyphen, and each character of a language without spaces. */
+    static java.util.List<String> unbroken(String s) {
+        java.util.List<String> l = new java.util.ArrayList<>();
+        java.text.BreakIterator b = java.text.BreakIterator.getLineInstance();
+        b.setText(s);
+        for (int from = b.first(), to = b.next(); to != java.text.BreakIterator.DONE; from = to, to = b.next()) l.add(s.substring(from, to).trim());
+        return l;
+    }
+
+    /** The size it {@code fits} at, in percent; 100 when it doesn't at 85 either, and breaks as before. */
+    static int smaller(java.util.function.IntPredicate fits) {
+        for (int p = 100; p >= 85; p -= 3) if (fits.test(p)) return p;
+        return 100;
+    }
+
+    /** Under this letters start to look squeezed. */
+    private static final float NARROWEST = 0.88f;
+
+    /** 1 when it fits. */
+    static float narrower(float word, int width) { return word < width ? 1f : Math.max(NARROWEST, (width - 1) / word); }
 
     static TextView caps(Context c, String s, float sp, int color) {
         TextView t = drawn(c, s, Math.max(SMALL_CAPS, sp), 700, color);

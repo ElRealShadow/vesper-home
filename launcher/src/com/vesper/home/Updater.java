@@ -498,6 +498,51 @@ final class Updater {
         return true;
     }
 
+    /** When you pressed Install now for an update that's in, while Android couldn't ask yet: Settings wasn't what you saw, or you were allowing it. */
+    static final String K_WISH = "upd_wish";
+
+    static void wish(Context c, boolean on) {
+        SharedPreferences.Editor e = U.prefs(c).edit();
+        if (on) e.putLong(K_WISH, System.currentTimeMillis());
+        else e.remove(K_WISH);
+        e.apply();
+    }
+
+    /** Whether there's such a wish, half a day old at most. It counts once. */
+    static boolean wished(Context c) {
+        boolean yes = waits(c);
+        if (U.prefs(c).contains(K_WISH)) wish(c, false);
+        return yes;
+    }
+
+    /** The same, only looking. */
+    static boolean waits(Context c) { return wished(U.prefs(c).getLong(K_WISH, 0), System.currentTimeMillis()); }
+
+    static boolean wished(long at, long now) { return at > 0 && now >= at && now - at < 12 * 3600_000L; }
+
+    /** Android's question about the update that's in, after another look at the file. */
+    static void askNow(final Activity act, final Runnable failed) {
+        U.HERE.execute(() -> {
+            File f = ApkProvider.apkFile(act);
+            final boolean right = f.exists() && checkApk(act.getApplicationContext(), f) == null;
+            U.MAIN.post(() -> {
+                if (!SettingsActivity.inFront) { // you went on while a slow TV looked: the next time
+                    if (right) wish(act, true);
+                    return;
+                }
+                if (!right || !launchInstaller(act)) failed.run();
+            });
+        });
+    }
+
+    /** What went wrong in Vesper's own words, for the screen; Android's are English, and say little. */
+    static final class Said extends IOException {
+        Said(String why) { super(why); }
+    }
+
+    /** Whether it's time to look for an update. A last time from the future says nothing: the TV's clock was wrong. */
+    static boolean due(long last, long now) { return now < last || now - last >= CHECK_INTERVAL_MS; }
+
     static boolean isChecking() { return checking; }
     static boolean isDownloading() { return downloading; }
 
@@ -511,7 +556,7 @@ final class Updater {
         if (!manual && !p.getBoolean(U.P_AUTO_UPD_CHECK, true)) return false;
         if (checking) return false;
         long last = p.getLong(K_CHECKED_AT, 0L);
-        if (!manual && System.currentTimeMillis() - last < CHECK_INTERVAL_MS) return false;
+        if (!manual && !due(last, System.currentTimeMillis())) return false;
         checking = true;
         U.IO.execute(() -> {
             Meta.Release rel = null;
@@ -589,9 +634,9 @@ final class Updater {
                 } catch (Throwable ignored) {} // no answer from GitHub: the release found earlier, checked as before
                 // 1.6.0: what GitHub has now isn't newer (a release taken back, or a test value), or this Vesper's own
                 // version couldn't be read (RC5): nothing to install
-                if (block != null) throw new IOException(block);
+                if (block != null) throw new Said(block);
                 if (!Meta.isAllowedDownloadUrl(dlUrl)) {
-                    throw new IOException(Tr.s(R.string.upd_odd_link));
+                    throw new Said(Tr.s(R.string.upd_odd_link));
                 }
                 con = openGitHub(dlUrl);
                 long total = con.getContentLengthLong();
@@ -610,7 +655,7 @@ final class Updater {
                             headGot += take;
                         }
                         got += n;
-                        if (got > MAX_APK_BYTES) throw new IOException(Tr.s(R.string.upd_too_large));
+                        if (got > MAX_APK_BYTES) throw new Said(Tr.s(R.string.upd_too_large));
                         md.update(buf, 0, n);
                         os.write(buf, 0, n);
                         if (total > 0 && cb != null) {
@@ -624,25 +669,26 @@ final class Updater {
                     }
                 }
                 if (got < MIN_APK_BYTES || !Meta.isZipMagic(head)) {
-                    throw new IOException(Tr.s(R.string.upd_not_apk));
+                    throw new Said(Tr.s(R.string.upd_not_apk));
                 }
                 if (!expectedSha.isEmpty()) {
                     String actual = hex(md.digest());
                     if (!expectedSha.equalsIgnoreCase(actual)) {
-                        throw new IOException(Tr.s(R.string.upd_integrity));
+                        throw new Said(Tr.s(R.string.upd_integrity));
                     }
                 }
                 if (out.exists()) out.delete();
-                if (!tmp.renameTo(out)) throw new IOException(Tr.s(R.string.upd_save_failed));
+                if (!tmp.renameTo(out)) throw new Said(Tr.s(R.string.upd_save_failed));
                 String verdict = checkApk(app, out);
                 if (verdict != null) {
                     out.delete();
-                    throw new IOException(verdict);
+                    throw new Said(verdict);
                 }
             } catch (Throwable t) {
+                boolean full = tmp.getParentFile().getUsableSpace() < 2L * 1024 * 1024;
                 tmp.delete();
-                err = t.getMessage();
-                if (err == null || err.trim().isEmpty()) err = Tr.s(R.string.upd_download_failed);
+                err = t instanceof Said ? t.getMessage() : full ? Tr.s(R.string.tv_full) : Tr.s(R.string.upd_download_failed);
+                if (full) Img.trim(app); // pictures make room for it
             } finally {
                 if (con != null) con.disconnect();
             }
@@ -651,6 +697,11 @@ final class Updater {
                 downloading = false;
                 if (fail != null) {
                     if (cb != null) cb.onError(fail);
+                    return;
+                }
+                if (!SettingsActivity.inFront) { // you went on to a film: asked when you're back in Settings
+                    wish(app, true);
+                    if (cb != null) cb.onReady();
                     return;
                 }
                 if (Build.VERSION.SDK_INT >= 26 && !act.getPackageManager().canRequestPackageInstalls()) {
@@ -723,7 +774,10 @@ final class Updater {
             android.util.Log.w("VesperUpdate", "no install session: " + t.getClass().getSimpleName());
             if (rx != null) try { app.unregisterReceiver(rx); } catch (Throwable ignored) {}
             if (id != -1) abandon(pi, id);
-            U.MAIN.post(() -> { if (!openApk(act)) sayFailed(app); });
+            U.MAIN.post(() -> {
+                if (!SettingsActivity.inFront) wish(app, true); // you went on meanwhile: asked when you're back
+                else if (!openApk(act)) sayFailed(app);
+            });
         }
     }
 
@@ -734,6 +788,12 @@ final class Updater {
                 int what = Meta.sessionAnswer(i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE));
                 if (what == Meta.ASK) {
                     Intent ask = i.getParcelableExtra(Intent.EXTRA_INTENT);
+                    if (!SettingsActivity.inFront) { // Android took its time and you went on to a film: asked when you're back in Settings
+                        wish(c, true);
+                        try { c.unregisterReceiver(this); } catch (Throwable ignored) {}
+                        abandon(pi, id);
+                        return;
+                    }
                     // A question left open from an earlier try belongs to a session that's gone, and Android would
                     // bring that one back: start over
                     if (ask != null && Apps.start(c, ask.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK))) {
@@ -810,7 +870,7 @@ final class Updater {
     private static HttpURLConnection openGitHub(String url) throws IOException {
         String u = url;
         for (int hop = 0; hop < 6; hop++) {
-            if (!Meta.isAllowedDownloadUrl(u)) throw new IOException(Tr.s(R.string.upd_blocked_redirect));
+            if (!Meta.isAllowedDownloadUrl(u)) throw new Said(Tr.s(R.string.upd_blocked_redirect));
             HttpURLConnection con = (HttpURLConnection) new URL(u).openConnection();
             con.setInstanceFollowRedirects(false);
             con.setConnectTimeout(12000);
@@ -820,17 +880,17 @@ final class Updater {
             if (code >= 300 && code < 400 && code != 304) {
                 String loc = con.getHeaderField("Location");
                 con.disconnect();
-                if (loc == null) throw new IOException(Tr.s(R.string.upd_empty_redirect));
+                if (loc == null) throw new Said(Tr.s(R.string.upd_empty_redirect));
                 u = new URL(new URL(u), loc).toString();
                 continue;
             }
             if (code != 200) {
                 con.disconnect();
-                throw new IOException(Tr.s(R.string.upd_http, code));
+                throw new Said(Tr.s(R.string.upd_http, code));
             }
             return con;
         }
-        throw new IOException(Tr.s(R.string.upd_redirects));
+        throw new Said(Tr.s(R.string.upd_redirects));
     }
 
     private static String hex(byte[] d) {

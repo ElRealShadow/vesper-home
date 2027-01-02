@@ -190,14 +190,14 @@ final class HomeUnlock {
         };
         nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, l);
         try {
-            long end = System.currentTimeMillis() + 8000;
+            long end = android.os.SystemClock.elapsedRealtime() + 8000;
             boolean any = false;
-            while (System.currentTimeMillis() < end) {
+            while (android.os.SystemClock.elapsedRealtime() < end) {
                 Thread.sleep(100);
                 synchronized (ports) {
                     if (!any && !ports.isEmpty()) {
                         any = true;
-                        end = Math.min(end, System.currentTimeMillis() + 1000);
+                        end = Math.min(end, android.os.SystemClock.elapsedRealtime() + 1000);
                     }
                 }
             }

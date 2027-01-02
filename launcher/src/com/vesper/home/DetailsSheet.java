@@ -2,8 +2,11 @@ package com.vesper.home;
 
 import android.app.Activity;
 import android.content.Context;
+import android.animation.Animator;
 import android.graphics.Bitmap;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -54,6 +57,9 @@ final class DetailsSheet {
         String returnTag;
         /** Active filmography filter tab on a person page, preserved across Back navigation. */
         String savedFilter;
+        /** The film whose picture is up behind a person; null: what the screen under the page has. And whether they were on already. */
+        Nuvio.Item over;
+        boolean seen;
 
         boolean isPerson() { return item == null && personId > 0; }
         String label() { return item != null ? (item.title == null ? "" : item.title) : personName; }
@@ -61,20 +67,20 @@ final class DetailsSheet {
 
     private final Activity act;
     private final FrameLayout host;
-    private final boolean useHomeBlur;
+    private final Behind behind;
     private final Runnable onDismiss;
     private final FrameLayout overlay;
-    private final FrameLayout card;
-    /** The film's own picture, bright on the right, with the shade for the text over it: one layer, so they come up together. */
-    private final FrameLayout film;
-    private final ImageView cardArt;
-    /** Under it and faint: Home's picture, blurred, until the film's own is there (and behind a person). */
-    private final ImageView homeArt;
+    /** Under the picture: the theme's own dark, for a film without one. */
+    private final View ground;
+    /** The picture that was up already, in its very place, until the film's own is there. The same one in memory, not a copy. */
+    private final HeroWall pics;
+    /** Behind the words, in the film's own dark: the page's shade, more of it on a light picture, and the one under the cast. */
+    private final Shade shade, more, low;
     /** The width of a film's text (dp): what {@link Tone#filmShade} keeps dark enough. */
     static final int TEXT_W = 420, TITLE_W = 465;
     private final GlassMenu playerMenu;
 
-    // Expandable full-text reader layer inside card (for long synopses & actor bios)
+    // Expandable full-text reader layer over the page (for long synopses & actor bios)
     private final LinearLayout textOverlay;
     private final TextView textOverlayTitle, textOverlayBody;
     private final LinearLayout textOverlayClose;
@@ -86,7 +92,10 @@ final class DetailsSheet {
     private final List<Integer> savedFocusability = new ArrayList<>();
 
     // Title view widgets
-    private final LinearLayout titlePage;
+    private final FrameLayout titlePage;
+    /** What the film is and its buttons; the cast and films like this, which come up from below; and the line that says so. */
+    private final LinearLayout upper, lower, eyeRow;
+    private final TextView hint;
     private final TextView eyebrow, titleText, metaText, synopsis, closeBtnText, saveBtnText, playBtnText;
     private final LinearLayout creditPill, actionsRow, castRow, simRow, castCol, simCol;
     /** "More from <collection>": its own group at the start of the More Like This strip, with its own heading. */
@@ -103,12 +112,13 @@ final class DetailsSheet {
     private final TextView creditPillText;
     private final ImageView logoView;
     private final LinearLayout playBtn, trailerBtn, saveBtn, closeBtn;
-    private final View saveTick;
+    private final Icon saveTick;
     /** The drawing in a button, and the gap to its label. */
     private static final int TICK = 11, TICK_GAP = 7;
+    private static final float PILL_ZOOM = 1.04f;
 
     // Person view widgets
-    private final LinearLayout personPage;
+    private final LinearLayout personPage, personTop, personRows;
     private final ImageView personPhoto;
     private final TextView personInit, personEyebrow, personName, personBio, personBackText;
     private final LinearLayout personBackBtn, personFilterRow, personCreditsRow;
@@ -124,77 +134,55 @@ final class DetailsSheet {
     private int loadToken;
     private boolean open;
 
-    DetailsSheet(Activity a, FrameLayout host, Runnable onDismiss) {
-        this(a, host, true, onDismiss);
+    /** What the page opens over (v1.10.2): its picture stays up, and the film's name goes from its place there to its place here. */
+    interface Behind {
+        HeroWall wall();
+        /** The colour of the shade over it. */
+        int dark();
+        View shade();
+        /** Where this film's name is now, its logo or its letters; null: not on the screen. */
+        View name(Nuvio.Item it);
     }
 
-    DetailsSheet(Activity a, FrameLayout host, boolean useHomeBlur, Runnable onDismiss) {
+    DetailsSheet(Activity a, FrameLayout host, Behind behind, Runnable onDismiss) {
         this.act = a;
         this.host = host;
-        this.useHomeBlur = useHomeBlur;
+        this.behind = behind;
         this.onDismiss = onDismiss;
 
-        overlay = new FrameLayout(a);
-        overlay.setBackgroundColor(0xC205070C);
+        overlay = new FrameLayout(a) {
+            @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) { return unseen(e.getKeyCode()) || super.dispatchKeyEvent(e); }
+
+            @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+                super.onLayout(changed, l, t, r, b);
+                place();
+            }
+        };
         overlay.setClickable(true);
         overlay.setFocusable(false);
-        overlay.setAlpha(0f);
         playerMenu = new GlassMenu(a, overlay);
 
-        // Centered floating Liquid Glass card (408dp tall, balanced margins all around)
-        card = new FrameLayout(a);
-        card.setClipChildren(true);
-        card.setClipToOutline(true);
-        V.round(card, 22);
-        GradientDrawable cardBg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[] {0xE6141926, 0xE60B0E16});
-        cardBg.setCornerRadius(V.dpf(22));
-        card.setBackground(Finish.panel(card, V.dpf(22), cardBg));
+        ground = new View(a);
+        pics = new HeroWall(a, true);
+        shade = new Shade(a, Shade.FILM);
+        more = new Shade(a, Shade.MORE);
+        low = new Shade(a, Shade.LOW);
+        for (View v : new View[] {ground, pics, shade, more, low}) overlay.addView(v, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
 
-        homeArt = new ImageView(a);
-        homeArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        homeArt.setAlpha(Finish.art(0.24f));
-        card.addView(homeArt, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-
-        View veil = new View(a);
-        veil.setBackground(Finish.veil(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] {0x700A0D14, 0xB80A0D14, 0xE0080A10}));
-        card.addView(veil, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-
-        film = new FrameLayout(a);
-        film.setAlpha(0f);
-        cardArt = new ImageView(a);
-        cardArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        cardArt.setAlpha(Tone.FILM_ART);
-        film.addView(cardArt, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-        ImageView side = new ImageView(a);
-        side.setScaleType(ImageView.ScaleType.FIT_XY);
-        side.setImageBitmap(Bitmap.createBitmap(Tone.filmPixels(Tone.FILM_PX_W, Tone.FILM_PX_H), Tone.FILM_PX_W, Tone.FILM_PX_H, Bitmap.Config.ARGB_8888));
-        film.addView(side, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-        card.addView(film, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-
-        View rim = new View(a);
-        GradientDrawable rimBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] {0x1AFFFFFF, 0x00FFFFFF, 0x08FFFFFF});
-        rimBg.setCornerRadius(V.dpf(22));
-        rimBg.setStroke(Math.max(1, V.dp(1)), 0x45FFFFFF);
-        rim.setBackground(Finish.rim(rim, V.dpf(22), rimBg));
-        card.addView(rim, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+        final int side = V.px(V.edge(a)); // as far from the screen's edge as Home
 
         // ------------------------------------------------------------ TITLE VIEW
-        titlePage = U.col(a);
-        titlePage.setPadding(V.dp(28), V.dp(22), V.dp(28), V.dp(20));
+        titlePage = new Page(a);
         titlePage.setClipChildren(false);
-        titlePage.setClipToPadding(false);
 
-        LinearLayout info = U.col(a);
-        info.setClipChildren(false);
+        upper = whole(false);
+        upper.setClipChildren(false);
 
         // Eyebrow row: FILM / SERIES + clickable Director / Creator pill
-        LinearLayout eyeRow = U.row(a);
+        eyeRow = whole(true);
         eyeRow.setGravity(Gravity.CENTER_VERTICAL);
         eyeRow.setClipChildren(false);
-        eyebrow = V.caps(a, "", 9.5f, V.accent());
+        eyebrow = V.caps(a, "", 10, V.accent());
         eyebrow.setShadowLayer(V.dpf(6), 0, V.dpf(1), 0xB3000000);
         eyeRow.addView(eyebrow);
 
@@ -206,7 +194,7 @@ final class DetailsSheet {
         final GradientDrawable cpIdle = V.shape(0x18FFFFFF, 11, 0);
         cpIdle.setStroke(Math.max(1, V.dp(0.8f)), 0x3CFFFFFF);
         creditPill.setBackground(cpIdle);
-        creditPillText = V.caps(a, "", 8.5f, V.accent());
+        creditPillText = V.caps(a, "", 9, V.accent());
         creditPill.addView(creditPillText);
         creditPill.setOnFocusChangeListener((v, has) -> {
             if (has) {
@@ -218,7 +206,7 @@ final class DetailsSheet {
                 creditPillText.setTextColor(V.TEXT);
             } else {
                 creditPill.setBackground(cpIdle);
-                creditPillText.setTextColor(V.accent());
+                creditPillText.setTextColor(accent());
             }
             Motion.zoom(creditPill, has ? 1.05f : 1f, V.FOCUS_MS);
         });
@@ -228,32 +216,34 @@ final class DetailsSheet {
         });
         creditPill.setVisibility(View.GONE);
         eyeRow.addView(creditPill, lp(U.WRAP, U.WRAP, 8, 0, 0, 0));
-        info.addView(eyeRow);
+        upper.addView(eyeRow);
 
         logoView = V.image(a, ImageView.ScaleType.FIT_START);
         logoView.setAdjustViewBounds(true);
-        logoView.setMaxHeight(V.dp(50));
-        logoView.setMaxWidth(V.dp(340));
+        logoView.setMaxHeight(V.dp(V.still(LOGO_H)));
+        logoView.setMaxWidth(V.dp(V.still(LOGO_W)));
         logoView.setVisibility(View.GONE);
-        info.addView(logoView, lp(U.WRAP, U.WRAP, 0, 11, 0, 5)); // its own empty edge, which was the air here, is cut off (LogoFit)
+        upper.addView(logoView, lp(U.WRAP, U.WRAP, 0, 12, 0, 8)); // its own empty edge, which was the air here, is cut off (LogoFit)
 
-        titleText = V.text(a, "", 28, 800, V.TEXT);
+        titleText = V.text(a, "", V.still(42), 800, V.TEXT);
         titleText.setLetterSpacing(-0.02f);
         titleText.setMaxLines(2);
-        titleText.setMaxWidth(V.dp(TITLE_W));
+        titleText.setMaxWidth(V.dp(V.still(TITLE_W)));
         titleText.setEllipsize(TextUtils.TruncateAt.END);
         titleText.setLineSpacing(0, 0.96f);
         titleText.setShadowLayer(V.dpf(10), 0, V.dpf(2), 0xB3000000);
-        info.addView(titleText, lp(U.WRAP, U.WRAP, 0, 5, 0, 0));
+        upper.addView(titleText, lp(U.WRAP, U.WRAP, 0, 5, 0, 0));
 
-        metaText = V.text(a, "", 12, 500, U.alpha(V.TEXT, 0.86f));
+        metaText = V.text(a, "", 13, 500, U.alpha(V.TEXT, 0.90f));
+        metaText.setShadowLayer(V.dpf(5), 0, V.dpf(1), 0x99000000);
         metaText.setSingleLine(true);
         metaText.setMaxWidth(V.dp(TEXT_W));
         metaText.setEllipsize(TextUtils.TruncateAt.END);
-        info.addView(metaText, lp(U.WRAP, U.WRAP, 0, 6, 0, 0));
+        upper.addView(metaText, lp(U.WRAP, U.WRAP, 0, 8, 0, 0));
 
-        synopsis = V.text(a, "", 11.5f, 400, U.alpha(V.TEXT, 0.78f));
-        synopsis.setMaxLines(3);
+        synopsis = V.text(a, "", 12.5f, 400, U.alpha(V.TEXT, TEXT_ALPHA));
+        synopsis.setShadowLayer(V.dpf(5), 0, V.dpf(1), 0x99000000);
+        synopsis.setMaxLines(FilmPage.LINES); // and no more than fit: Page
         synopsis.setEllipsize(TextUtils.TruncateAt.END);
         synopsis.setLineSpacing(V.dpf(2), 1f);
         synopsis.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE); // its first lines stay as they are when "more" goes in the last
@@ -266,12 +256,10 @@ final class DetailsSheet {
                 openFullText(current != null ? current.label() : Tr.s(R.string.ds_synopsis), fullSynopsis, synopsis);
             }
         });
-        info.addView(synopsis, lp(V.dp(TEXT_W + 12), U.WRAP, -6, 4, 0, 0));
-
-        titlePage.addView(info, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
+        upper.addView(synopsis, lp(V.dp(TEXT_W + 12), U.WRAP, -6, 5, 0, 0));
 
         // Action Pills Row
-        actionsRow = U.row(a);
+        actionsRow = whole(true);
         actionsRow.setGravity(Gravity.CENTER_VERTICAL);
         actionsRow.setClipChildren(false);
         final TextView[] playRef = new TextView[1];
@@ -310,12 +298,15 @@ final class DetailsSheet {
             // profile is on), the label then shows what the Watchlist holds, for the title on screen by then
             // (showSaveState waits for the end).
             if (s == Watchlist.State.SAVED) Watchlist.remove(act, it, null);
-            else Watchlist.add(act, it, null);
+            else Watchlist.add(act, it, r -> {
+                if (r == Watchlist.Result.SAVED && open && current != null && current.item == it) star();
+            });
             showSaveState(it);
         });
         saveBtnText = saveRef[0];
-        saveTick = saveBtn.getChildAt(0);
+        saveTick = (Icon) saveBtn.getChildAt(0);
         saveTick.setVisibility(View.GONE);
+        saveBtn.setClipChildren(false); // the star's light goes past the tick's place
         // keeps the width of its longest label, so Close beside it doesn't move when "+ Watchlist" turns into the
         // shorter "Saved" behind its tick (1.7.0)
         float widest = 0;
@@ -331,32 +322,28 @@ final class DetailsSheet {
         closeBtn = pill(false, -1, Tr.s(R.string.close), closeRef, v -> handleBack());
         closeBtnText = closeRef[0];
         actionsRow.addView(closeBtn, lp(U.WRAP, V.dp(34), 10, 0, 0, 0));
-        titlePage.addView(actionsRow, lp(U.MATCH, U.WRAP, 0, 13, 0, 0));
-
-        // The card keeps one height (it doesn't jump when cast and similar titles arrive); room a short title
-        // doesn't use goes here, so Top Cast and More Like This sit at the bottom instead of over an empty band.
-        titlePage.addView(new View(a), new LinearLayout.LayoutParams(U.MATCH, 0, 1f));
-        View div = new View(a);
-        div.setBackgroundColor(0x22FFFFFF);
-        titlePage.addView(div, lp(U.MATCH, Math.max(1, V.dp(1)), 0, 14, 0, 12));
+        upper.addView(actionsRow, lp(U.WRAP, U.WRAP, 0, 12, 0, 0));
+        FrameLayout.LayoutParams up = U.flp(U.WRAP, U.WRAP, Gravity.TOP | Gravity.START);
+        up.leftMargin = side;
+        titlePage.addView(upper, up);
 
         // Bottom: Clickable Top Cast (left) + Clickable More Like This (right)
-        LinearLayout bottom = U.row(a);
-        bottom.setGravity(Gravity.TOP);
-        bottom.setClipChildren(false);
+        lower = whole(true);
+        lower.setGravity(Gravity.TOP);
+        lower.setClipChildren(false);
 
         castCol = U.col(a);
         castCol.setClipChildren(false);
-        castCol.addView(V.caps(a, Tr.s(R.string.ds_top_cast), 8.5f, U.alpha(V.TEXT, 0.6f)));
+        castCol.addView(V.caps(a, Tr.s(R.string.ds_top_cast), 9.5f, U.alpha(V.TEXT, 0.65f)));
         castRow = U.row(a);
         castRow.setGravity(Gravity.TOP);
         castRow.setClipChildren(false);
-        castCol.addView(castRow, lp(U.MATCH, U.WRAP, -2, 8, 0, 0));
-        bottom.addView(castCol, new LinearLayout.LayoutParams(0, U.WRAP, 1.04f));
+        castCol.addView(castRow, lp(U.WRAP, U.WRAP, -(CAST_W - 4 - CAST_PIC) / 2f, 7, 0, 0)); // the first face under the first letter
+        lower.addView(castCol, new LinearLayout.LayoutParams(V.dp(CAST_W * 5 - 12), U.WRAP));
 
         simCol = U.col(a);
         simCol.setClipChildren(false);
-        simCaps = V.caps(a, Tr.s(R.string.ds_more_like_this), 8.5f, U.alpha(V.TEXT, 0.6f));
+        simCaps = V.caps(a, Tr.s(R.string.ds_more_like_this), 9.5f, U.alpha(V.TEXT, 0.65f));
         simCol.addView(simCaps);
         simScroll = new HorizontalScrollView(a);
         simScroll.setHorizontalScrollBarEnabled(false);
@@ -372,10 +359,11 @@ final class DetailsSheet {
         LinearLayout strip = U.row(a);
         strip.setGravity(Gravity.TOP);
         strip.setClipChildren(false);
+        strip.setPadding(0, 0, side, 0); // it runs on to the screen's edge, and its last one comes away from it
         franchiseCol = U.col(a);
         franchiseCol.setClipChildren(false);
         franchiseCol.setVisibility(View.GONE);
-        franchiseCaps = V.caps(a, "", 8.5f, U.alpha(V.TEXT, 0.6f));
+        franchiseCaps = V.caps(a, "", 9.5f, U.alpha(V.TEXT, 0.65f));
         franchiseCaps.setSingleLine(true);
         franchiseCaps.setAllCaps(true); // after setSingleLine, which swaps out the capitals of V.caps
         franchiseCol.addView(franchiseCaps, lp(U.WRAP, U.WRAP, 3, 0, 0, 5));
@@ -387,7 +375,7 @@ final class DetailsSheet {
         strip.addView(franchiseCol);
         simGroup = U.col(a);
         simGroup.setClipChildren(false);
-        simCapsInner = V.caps(a, Tr.s(R.string.ds_more_like_this), 8.5f, U.alpha(V.TEXT, 0.6f));
+        simCapsInner = V.caps(a, Tr.s(R.string.ds_more_like_this), 9.5f, U.alpha(V.TEXT, 0.65f));
         simCapsInner.setVisibility(View.GONE);
         simGroup.addView(simCapsInner, lp(U.WRAP, U.WRAP, 3, 0, 0, 5));
         simRow = U.row(a);
@@ -397,37 +385,49 @@ final class DetailsSheet {
         strip.addView(simGroup);
         simScroll.addView(strip);
         simCol.addView(simScroll, lp(U.MATCH, U.WRAP, -3, 5, 0, 0));
-        bottom.addView(simCol, lp(0, U.WRAP, 14, 0, 0, 0));
-        ((LinearLayout.LayoutParams) simCol.getLayoutParams()).weight = 0.96f;
+        lower.addView(simCol, lp(0, U.WRAP, 42, 0, 0, 0));
+        ((LinearLayout.LayoutParams) simCol.getLayoutParams()).weight = 1f;
+        FrameLayout.LayoutParams lo = U.flp(U.MATCH, U.WRAP, Gravity.TOP);
+        lo.leftMargin = side;
+        titlePage.addView(lower, lo);
 
-        titlePage.addView(bottom, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
-        card.addView(titlePage, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+        hint = V.text(a, "", 10.5f, 500, U.alpha(V.TEXT, 0.85f)); // as Home says it under its shelf
+        hint.setShadowLayer(V.dpf(6), 0, V.dpf(1), 0xB3000000);
+        titlePage.addView(hint, U.flp(U.WRAP, U.WRAP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, 0, V.px(25)));
+        overlay.addView(titlePage, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
 
         // ------------------------------------------------------------ PERSON VIEW (Actor / Director)
-        personPage = U.col(a);
-        personPage.setPadding(V.dp(28), V.dp(24), V.dp(28), V.dp(20));
+        personPage = new LinearLayout(a) {
+            @Override protected void onMeasure(int w, int h) {
+                super.onMeasure(w, h);
+                int room = bioLate ? 0 : getMeasuredHeight() - getPaddingTop() - getPaddingBottom() - personRows.getMeasuredHeight() - V.px(FilmPage.PERSON_GAPS);
+                if (fit(personBio, personTop.getMeasuredHeight(), room)) super.onMeasure(w, h);
+            }
+        };
+        personPage.setOrientation(LinearLayout.VERTICAL);
+        personPage.setPadding(side, V.px(20), 0, V.px(20)); // its row runs on to the screen's edge
         personPage.setClipChildren(false);
         personPage.setClipToPadding(false);
         personPage.setVisibility(View.GONE);
 
-        LinearLayout pTop = U.row(a);
-        pTop.setGravity(Gravity.TOP);
-        pTop.setClipChildren(false);
+        personTop = whole(true);
+        personTop.setGravity(Gravity.TOP);
+        personTop.setClipChildren(false);
 
         FrameLayout pAv = new FrameLayout(a);
-        pAv.setBackground(V.shape(0x1EFFFFFF, 44, 0));
+        pAv.setBackground(V.shape(0x1EFFFFFF, 49, 0));
         V.circle(pAv);
-        personInit = V.text(a, "", 22, 800, U.alpha(V.TEXT, 0.85f));
+        personInit = V.text(a, "", 25, 800, U.alpha(V.TEXT, 0.85f));
         personInit.setGravity(Gravity.CENTER);
         pAv.addView(personInit, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         personPhoto = V.image(a, ImageView.ScaleType.CENTER_CROP);
         pAv.addView(personPhoto, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         View pRing = new View(a);
-        GradientDrawable prg = V.shape(0, 44, 0);
+        GradientDrawable prg = V.shape(0, 49, 0);
         prg.setStroke(V.dp(1.5f), 0x55FFFFFF);
         pRing.setBackground(prg);
         pAv.addView(pRing, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-        pTop.addView(pAv, new LinearLayout.LayoutParams(V.dp(86), V.dp(86)));
+        personTop.addView(pAv, new LinearLayout.LayoutParams(V.dp(98), V.dp(98)));
 
         LinearLayout pInfo = U.col(a);
         pInfo.setClipChildren(false);
@@ -441,13 +441,17 @@ final class DetailsSheet {
         pHeader.addView(personBackBtn, lp(U.WRAP, V.dp(28), 10, 0, 0, 0));
         pInfo.addView(pHeader, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
 
-        personName = V.text(a, "", 26, 800, V.TEXT);
+        personName = V.text(a, "", V.still(42), 800, V.TEXT);
+        personName.setSingleLine(true);
+        personName.setEllipsize(TextUtils.TruncateAt.END);
         personName.setLetterSpacing(-0.02f);
         personName.setShadowLayer(V.dpf(10), 0, V.dpf(2), 0xB3000000);
         pInfo.addView(personName, lp(U.WRAP, U.WRAP, 0, 3, 0, 0));
 
-        personBio = V.text(a, "", 11.5f, 400, U.alpha(V.TEXT, 0.78f));
-        personBio.setMaxLines(3);
+        personBio = V.text(a, "", 12.5f, 400, U.alpha(V.TEXT, TEXT_ALPHA));
+        personBio.setShadowLayer(V.dpf(5), 0, V.dpf(1), 0x99000000);
+        personBio.setMaxLines(FilmPage.LINES);
+        personBio.setMinLines(3);
         personBio.setEllipsize(TextUtils.TruncateAt.END);
         personBio.setLineSpacing(V.dpf(2), 1f);
         personBio.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
@@ -460,26 +464,28 @@ final class DetailsSheet {
                 openFullText(personName.getText().toString(), fullBio, personBio);
             }
         });
-        pInfo.addView(personBio, lp(U.MATCH, U.WRAP, -6, 4, 0, 0));
+        pInfo.addView(personBio, lp(V.dp(TEXT_W + 12), U.WRAP, -6, 2, 0, 0));
 
-        pTop.addView(pInfo, lp(0, U.WRAP, 18, 0, 0, 0));
+        personTop.addView(pInfo, lp(0, U.WRAP, 22, 0, 0, 0));
         ((LinearLayout.LayoutParams) pInfo.getLayoutParams()).weight = 1f;
-        personPage.addView(pTop, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
+        ((LinearLayout.LayoutParams) pInfo.getLayoutParams()).rightMargin = side;
+        // the room that's left, over, between and under the two halves: as drawn at Normal, and in the same parts at every size
+        personPage.addView(new View(a), new LinearLayout.LayoutParams(1, 0, 65f));
+        personPage.addView(personTop, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
+        personPage.addView(new View(a), new LinearLayout.LayoutParams(1, 0, 48f));
 
-        personPage.addView(new View(a), new LinearLayout.LayoutParams(U.MATCH, 0, 1f)); // as on a title: rows at the bottom
-        View pDiv = new View(a);
-        pDiv.setBackgroundColor(0x22FFFFFF);
-        personPage.addView(pDiv, lp(U.MATCH, Math.max(1, V.dp(1)), 0, 12, 0, 10));
-
+        personRows = U.col(a);
+        personRows.setClipChildren(false);
         LinearLayout filterHeader = U.row(a);
         filterHeader.setGravity(Gravity.CENTER_VERTICAL);
         filterHeader.setClipChildren(false);
-        filterHeader.addView(V.caps(a, Tr.s(R.string.ds_known_for), 8.5f, U.alpha(V.TEXT, 0.62f)));
+        filterHeader.setMinimumHeight(V.dp(CHIP_H)); // nor when these come
+        filterHeader.addView(V.caps(a, Tr.s(R.string.ds_known_for), 9.5f, U.alpha(V.TEXT, 0.65f)));
         personFilterRow = U.row(a);
         personFilterRow.setGravity(Gravity.CENTER_VERTICAL);
         personFilterRow.setClipChildren(false);
         filterHeader.addView(personFilterRow, lp(U.WRAP, U.WRAP, 12, 0, 0, 0));
-        personPage.addView(filterHeader, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
+        personRows.addView(filterHeader, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
 
         personCreditsScroll = new HorizontalScrollView(a) {
             @Override protected int computeScrollDeltaToGetChildRectOnScreen(android.graphics.Rect r) {
@@ -489,22 +495,27 @@ final class DetailsSheet {
                 return target - getScrollX();
             }
         };
+        personCreditsScroll.setFocusable(false); // only its films: without them there's nothing to stand on (1.10.2)
         personCreditsScroll.setSmoothScrollingEnabled(true);
         personCreditsScroll.setHorizontalScrollBarEnabled(false);
         personCreditsScroll.setHorizontalFadingEdgeEnabled(false); // it ended before the panel does: a hard strip after the fade
         personCreditsScroll.setClipChildren(false);
         personCreditsScroll.setClipToPadding(false);
         personCreditsRow = U.row(a);
-        personCreditsRow.setPadding(V.dp(4), V.dp(8), V.dp(24), V.dp(6));
+        personCreditsRow.setGravity(Gravity.TOP); // the posters in line, whether a title has one line or two
+        personCreditsRow.setPadding(V.dp(4), V.dp(8), side, V.dp(6));
         personCreditsRow.setClipChildren(false);
         personCreditsScroll.addView(personCreditsRow);
-        personPage.addView(personCreditsScroll, lp(U.MATCH, U.WRAP, -4, 2, 0, 0));
+        personCreditsScroll.setMinimumHeight(V.dp(PERSON_H + 6 + 14 + 48)); // before they're there too: a title may have two lines
+        personRows.addView(personCreditsScroll, lp(U.MATCH, U.WRAP, -7, 7, 0, 0)); // the first picture under the first letter
+        personPage.addView(personRows, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
+        personPage.addView(new View(a), new LinearLayout.LayoutParams(1, 0, 58f));
 
-        card.addView(personPage, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+        overlay.addView(personPage, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
 
         // ------------------------------------------------------------ FULL-TEXT READER OVERLAY
         textOverlay = U.col(a);
-        textOverlay.setPadding(V.dp(28), V.dp(24), V.dp(28), V.dp(22));
+        textOverlay.setPadding(V.px(114), V.px(56), V.px(114), V.px(50));
         textOverlay.setBackgroundColor(0xEB0B0E16);
         textOverlay.setVisibility(View.GONE);
         LinearLayout th = U.row(a);
@@ -535,10 +546,8 @@ final class DetailsSheet {
         tsv.addView(textOverlayBody, new FrameLayout.LayoutParams(U.MATCH, U.WRAP));
         textOverlay.addView(tsv, lp(U.MATCH, 0, 0, 14, 0, 0));
         ((LinearLayout.LayoutParams) tsv.getLayoutParams()).weight = 1f;
-        card.addView(textOverlay, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+        overlay.addView(textOverlay, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
 
-        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(V.panel(960 * 0.82f), V.panelTall(438), Gravity.CENTER);
-        overlay.addView(card, cp);
         V.unclip(titlePage);
         V.unclip(personPage);
     }
@@ -551,45 +560,86 @@ final class DetailsSheet {
             tv.setTextColor(V.TEXT);
         } else {
             tv.setBackground(null);
-            tv.setTextColor(U.alpha(V.TEXT, 0.78f));
+            tv.setTextColor(U.alpha(V.TEXT, TEXT_ALPHA));
         }
     }
 
+    /** How white a story is. */
+    static final float TEXT_ALPHA = 0.86f;
+    /** The most room for a film's logo (dp), and what a face and its name take under the page. */
+    static final int LOGO_W = 400, LOGO_H = 66, CAST_W = 82, CAST_PIC = 54, LOW_H = 130;
+    /** A poster under a film, and on a person's page. */
+    static final int FILM_W = 66, FILM_H = 98, PERSON_W = 80, PERSON_H = 117, CHIP_H = 25;
+
     /** Makes a synopsis/biography focusable ONLY when it actually overflows its line limit. */
     private void updateExpandableFocus(final TextView tv, final String raw) {
-        tv.setFocusable(false);
-        tv.setFocusableInTouchMode(false);
-        if (TextUtils.isEmpty(raw)) return;
-        tv.post(() -> {
-            android.text.Layout lay = tv.getLayout();
-            boolean said = tv.getText() instanceof android.text.Spanned, truncated; // only sayMore puts a colour in it
-            if (said) {
-                truncated = true; // looked at again: that it fits now doesn't make it whole
-            } else if (lay != null && lay.getLineCount() > 0) {
-                truncated = lay.getEllipsisCount(lay.getLineCount() - 1) > 0;
-            } else {
-                truncated = raw.length() > 210;
-            }
-            if (truncated && !said && lay != null) sayMore(tv, lay);
-            tv.setFocusable(truncated);
-            tv.setFocusableInTouchMode(truncated);
-            if (!truncated && tv.hasFocus()) {
-                styleTextFocus(tv, false);
-            }
-        });
+        if (TextUtils.isEmpty(raw) || !tv.hasFocus()) { // you're on it: until it's known to fit
+            tv.setFocusable(false);
+            tv.setFocusableInTouchMode(false);
+        }
+        if (!TextUtils.isEmpty(raw)) tv.post(() -> cutOff(tv, raw));
+    }
+
+    private void cutOff(TextView tv, String raw) {
+        android.text.Layout lay = tv.getLayout();
+        boolean said = tv.getText() instanceof android.text.Spanned, truncated; // only sayMore puts a colour in it
+        if (said) {
+            truncated = true; // looked at again: that it fits now doesn't make it whole
+        } else if (lay != null && lay.getLineCount() > 0) {
+            truncated = lay.getEllipsisCount(lay.getLineCount() - 1) > 0;
+        } else {
+            truncated = raw.length() > 210;
+        }
+        if (truncated && !said && lay != null) sayMore(tv, lay);
+        tv.setFocusable(truncated);
+        tv.setFocusableInTouchMode(truncated);
+        if (!truncated && tv.hasFocus()) {
+            styleTextFocus(tv, false);
+        }
+    }
+
+    /** The film's words are up: a story that comes later takes the lines kept for it, and nothing moves. 0: as many as it needs. */
+    private int keeps;
+
+    private void keep(int lines) {
+        keeps = lines;
+        synopsis.setMinLines(lines);
+        synopsis.requestLayout();
+    }
+
+    /**
+     * As many lines of a story as there's {@code room} for, with all it stands between {@code words} high (1.10.2). True: that's not
+     * as many as before, so it's measured again, and looked at again for its "more".
+     */
+    private boolean fit(TextView story, int words, int room) {
+        int line = story.getLineHeight(), rest = words - story.getMeasuredHeight() + story.getPaddingTop() + story.getPaddingBottom();
+        int lines = FilmPage.lines(rest, line, room);
+        if (story == synopsis && keeps > 0 && (lines = Math.min(lines, keeps)) != synopsis.getMinLines()) synopsis.setMinLines(lines); // only then: it asks for another round
+        if (lines == story.getMaxLines()) return false;
+        String whole = story == synopsis ? fullSynopsis : fullBio;
+        story.setMaxLines(lines);
+        if (TextUtils.isEmpty(whole)) return true;
+        if (story.getText() instanceof android.text.Spanned) story.setText(flat(whole)); // it was cut off for the room before
+        story.post(() -> { if (whole.equals(story == synopsis ? fullSynopsis : fullBio)) cutOff(story, whole); });
+        return true;
     }
 
     /** A story in one piece: with paragraphs its three lines were half empty, and "more" could land on one that isn't shown. The whole of it keeps them. */
     static String flat(String story) { return story.trim().replaceAll("\\s*[\\r\\n]\\s*", " "); }
 
+    /** In the page's colour, whichever that is by then. */
+    private final class Accent extends android.text.style.CharacterStyle {
+        @Override public void updateDrawState(android.text.TextPaint p) { p.setColor(accent()); }
+    }
+
     /** A text that's cut off ends in "… more": OK on it opens the whole. */
-    private static void sayMore(TextView tv, android.text.Layout lay) {
+    private void sayMore(TextView tv, android.text.Layout lay) {
         String text = tv.getText().toString(), more = "\u2026 " + Tr.s(R.string.ds_more);
         int from = lay.getLineStart(lay.getLineCount() - 1);
         float room = tv.getWidth() - tv.getPaddingLeft() - tv.getPaddingRight() - tv.getPaint().measureText(more) - V.dp(2);
         int n = room <= 0 ? 0 : tv.getPaint().breakText(text, from, text.length(), true, room, null);
         android.text.SpannableString s = new android.text.SpannableString(whole(text, from, from + n) + more);
-        s.setSpan(new android.text.style.ForegroundColorSpan(V.accent()), s.length() - more.length() + 2, s.length(), 0);
+        s.setSpan(new Accent(), s.length() - more.length() + 2, s.length(), 0);
         tv.setText(s);
     }
 
@@ -619,6 +669,8 @@ final class DetailsSheet {
         textOverlayBody.setText(body == null ? "" : body);
         titlePage.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         personPage.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        titlePage.setAlpha(0f); // words shining through words
+        personPage.setAlpha(0f);
         textOverlay.setVisibility(View.VISIBLE);
         textOverlay.bringToFront();
         Motion.open(textOverlay, null, 1f, 170, 0);
@@ -628,6 +680,8 @@ final class DetailsSheet {
     private void closeFullText() {
         if (textOverlay.getVisibility() != View.VISIBLE) return;
         textOverlay.setVisibility(View.GONE);
+        titlePage.setAlpha(1f);
+        personPage.setAlpha(1f);
         titlePage.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         personPage.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         if (textReturnFocus != null) {
@@ -639,29 +693,33 @@ final class DetailsSheet {
 
     boolean isOpen() { return open; }
 
-    void show(Nuvio.Item item) {
-        if (item == null) return;
-        openWith(new NavNode(item));
+    void show(Nuvio.Item item) { show(item, false); }
+
+    /** {@code fromSearch}: Search was over Home, so Home isn't seen going: the page's picture is there at once. */
+    void show(Nuvio.Item item, boolean fromSearch) {
+        if (item != null) openWith(new NavNode(item), fromSearch);
     }
 
     void showPerson(long personId, String name, String photoUrl, String role) {
         if (personId <= 0) return;
-        openWith(new NavNode(personId, name, photoUrl, role));
+        openWith(new NavNode(personId, name, photoUrl, role), true);
     }
 
     /** True when the last close was Back (remote or the Back pill), not playing a title or pressing Home. */
     private boolean closedByBack;
     boolean closedByBack() { return closedByBack; }
 
-    private void openWith(NavNode node) {
+    private void openWith(NavNode node, boolean atOnce) {
         history.clear();
         closedByBack = false;
         playerMenu.dismissImmediate(false); // "Open with…" of the film before: another one was tapped on your phone (1.9.2)
         textReturnFocus = null;
         closeFullText();
-        if (!open) {
+        turning = null;
+        final boolean arrives = !open;
+        if (arrives) {
             open = true;
-            noFilm(); // that of last time
+            pictured = null; // a person's page says itself what's up behind it
             // Trap D-pad focus inside modal by blocking focus on all sibling views behind overlay
             blockedSiblings.clear();
             savedFocusability.clear();
@@ -675,12 +733,259 @@ final class DetailsSheet {
                 }
             }
             if (overlay.getParent() == null) host.addView(overlay, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+            overlay.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS); // it was still going, perhaps
             overlay.bringToFront();
-            overlay.setVisibility(View.VISIBLE);
             Motion.lists(overlay);
-            Motion.open(overlay, card, 0.95f, 220, 260);
+            begin(node, atOnce);
         }
-        bindNode(node);
+        bindNode(node, arrives);
+    }
+
+    // ------------------------------------------------------------------ coming and going (v1.10.2)
+
+    /** Something on its way from 0 to 1 or back: from where it is, also when it was still going the other way. */
+    private final class Way {
+        float at, to;
+        private int turn;
+        private Animator run;
+
+        void go(final float to, int ms, final Runnable there) {
+            final int mine = ++turn;
+            if (run != null) run.cancel();
+            this.to = to;
+            final float from = at;
+            run = Motion.run(act, Math.max(1, Math.round(ms * Math.abs(to - from))), t -> {
+                if (mine != turn) return;
+                at = from + (to - from) * t;
+                place();
+                if (t < 1f) return;
+                turn++;
+                if (there != null) there.run();
+            });
+        }
+
+        /** There at once. */
+        void is(float v) {
+            turn++;
+            if (run != null) run.cancel();
+            at = to = v;
+        }
+    }
+
+    /** The page itself, its words, its lower half (also: a person is on), a person, and how much more shade a light picture needs. */
+    private final Way page = new Way(), words = new Way(), half = new Way(), person = new Way(), light = new Way();
+    /** The film's name where the page came from, on its way with the page; null: it comes with the other words. */
+    private View nameThere;
+    /** And that name as it stands there, also back on the film from another page: then it no longer moves. */
+    private View itsName;
+    /** No picture was up, or none is: the dark under it fades with the page. */
+    private boolean floor;
+    /** From Search: what was under that isn't this film's, so its own picture comes first, on plain dark. */
+    private boolean blank;
+    /** It came from the screen under it, not from Search: a film that's up there brings its name along. */
+    private boolean overHome;
+
+    private void begin(NavNode node, boolean atOnce) {
+        overHome = !atOnce;
+        if (page.at == 0f) { // and not still on its way out: then it only turns round
+            HeroWall was = behind.wall();
+            blank = atOnce && !node.isPerson();
+            floor = blank || was == null || was.current() == null;
+            pics.release();
+            pics.setDriftOff(Motion.reduced(act));
+            half.is(node.isPerson() ? 1f : 0f); // as dark as it gets, from the start
+            person.is(node.isPerson() ? 1f : 0f);
+            light.is(0f);
+            dark(blank ? V.BG : behind.dark(), 0);
+            if (!floor) {
+                pics.goOn(was);
+                shadeFor(was.current());
+            }
+        }
+        overlay.post(() -> { if (open) page.go(1f, atOnce ? FilmPage.OVER_MS : FilmPage.IN_MS, null); });
+    }
+
+    /** What the screen under it has of this film: only of the one it came with, never of one you went on to from there. */
+    private void under(NavNode node, boolean arrives) {
+        if (nameThere != null) nameThere.setAlpha(1f);
+        itsName = overHome && history.isEmpty() && !node.isPerson() ? behind.name(node.item) : null;
+        nameThere = arrives ? itsName : null; // back on it: its name waits for its picture, as the other words do
+    }
+
+    /** OK while the buttons aren't there yet, or hardly: nobody sees what it would press. */
+    private boolean unseen(int code) {
+        return open && (turning != null || FilmPage.word(words.at, 3) < 0.5f) && (code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER
+                || code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER || code == android.view.KeyEvent.KEYCODE_BUTTON_A);
+    }
+
+    /** Reduced motion was switched on or off while it's up. */
+    void still(boolean on) { pics.setDriftOff(on); }
+
+    /** As warm as the screen under it in the evening, also while it's up. */
+    void tone(float t) { if (open) pics.setTone(t); }
+
+    /** Everything where it belongs now. */
+    private void place() {
+        if (overlay.getWidth() == 0) return;
+        float cover = FilmPage.cover(page.at), up = FilmPage.ease(half.at);
+        boolean there = page.at >= 1f;
+        ground.setAlpha(there ? 1f : blank || floor ? cover : 0f);
+        pics.setAlpha(cover);
+        closer(pics, FilmPage.closer(page.at));
+        HeroWall was = behind.wall();
+        if (was != null) closer(was, there ? 1f : FilmPage.closer(page.at)); // the same picture under it: one picture, not two
+        rests(there);
+        shade.setAlpha(FilmPage.shade(cover));
+        more.setAlpha(light.at * cover);
+        more.setPivotX(0f);
+        more.setScaleX(FilmPage.wider(V.scale / V.base, person.at));
+        low.setAlpha(up * cover);
+
+        View[] said = {eyeRow, metaText, synopsis, actionsRow};
+        float[] seen = new float[said.length];
+        for (int i = 0; i < said.length; i++) {
+            seen[i] = Math.min(FilmPage.word(words.at, i), open ? 1f : FilmPage.leaving(page.at, i));
+            said[i].setAlpha(seen[i]);
+        }
+        lower.setAlpha(seen[3] * FilmPage.lower(half.at));
+        lower.setTranslationY(Math.max(V.px(35), upAt - downAt) * (1f - up)); // as far as the words, so they never cross
+        hint.setAlpha(seen[3] * FilmPage.hint(half.at));
+        upper.setTranslationY((upAt - downAt) * (1f - up));
+        personTop.setAlpha(seen[0]);
+        personRows.setAlpha(seen[2]);
+        fly(seen[0]);
+        if (words.to == 0f && open && turning == null && pictureIn && factsIn && nameIn && page.at >= FilmPage.WORDS_FROM) say();
+    }
+
+    /** The page is there: the picture under it, which nobody sees, needn't be drawn, nor drift on. */
+    private void rests(boolean yes) {
+        HeroWall was = behind.wall();
+        View its = behind.shade();
+        if (its != null) its.setVisibility(yes ? View.INVISIBLE : View.VISIBLE);
+        if (was != null) was.under(yes);
+    }
+
+    private static void closer(View v, float by) {
+        v.setPivotX(v.getWidth() * FilmPage.FROM_X);
+        v.setPivotY(v.getHeight() * FilmPage.FROM_Y);
+        v.setScaleX(by);
+        v.setScaleY(by);
+    }
+
+    /** The name on its way from there to here; without a place there it's one of the words. */
+    private void fly(float seen) {
+        View here = logoView.getVisibility() == View.VISIBLE ? logoView : titleText;
+        boolean flies = nameThere != null && nameThere.isAttachedToWindow() && nameThere.getHeight() > 0 && here.getHeight() > 0
+                && nameThere instanceof TextView == (here == titleText);
+        float way = flies ? FilmPage.name(page.at) : 1f, by = 1f, x = 0f, y = 0f;
+        if (way < 1f) {
+            by = here == titleText ? ((TextView) nameThere).getTextSize() / titleText.getTextSize() : nameThere.getHeight() / (float) here.getHeight();
+            int[] from = new int[2], page = new int[2];
+            nameThere.getLocationInWindow(from);
+            overlay.getLocationInWindow(page);
+            x = from[0] - page[0] - upper.getLeft() - here.getLeft();
+            y = from[1] - page[1] - upper.getTop() - upper.getTranslationY() - here.getTop();
+            if (here == titleText) y += nameThere.getBaseline() - titleText.getBaseline() * by; // on the same line
+        }
+        here.setPivotX(0f);
+        here.setPivotY(0f);
+        here.setTranslationX(x * (1f - way));
+        here.setTranslationY(y * (1f - way));
+        here.setScaleX(by + (1f - by) * way);
+        here.setScaleY(by + (1f - by) * way);
+        here.setAlpha(flies && turning == null ? 1f : seen);
+        if (nameThere != null) nameThere.setAlpha(flies && page.at > 0f && page.at < 1f ? 0f : 1f);
+    }
+
+    /** The film's picture is up, its story known, and its logo there (or it has none): what the words wait for. */
+    private boolean pictureIn, factsIn, nameIn;
+    /** Its picture is on its way in, or there; or another film's is on its way out. */
+    private boolean art;
+    /** When another film's picture is gone: no words before that. */
+    private long goneAt;
+
+    /** It took too long: the words come without it, on plain dark. Another film's picture is gone first. */
+    private final Runnable late = () -> {
+        if (open && !art) {
+            art = true;
+            plain();
+        }
+        say();
+    };
+
+    private void say() {
+        U.MAIN.removeCallbacks(late);
+        if (!open) return;
+        long going = goneAt - SystemClock.uptimeMillis();
+        if (going > 0) U.MAIN.postDelayed(late, going);
+        else words.go(1f, FilmPage.WORDS_MS, null);
+        if (!current.isPerson() && TextUtils.isEmpty(fullSynopsis) && !factsIn) keep(3);
+    }
+
+    /** Another film or person: its words wait for their turn. */
+    private void hush(boolean picture, boolean facts) {
+        if (behind.wall() != null) pics.setTone(behind.wall().tone()); // as warm as Home is in the evening, also without a picture there
+        words.is(0f);
+        art = pictureIn = nameIn = picture;
+        factsIn = facts;
+        U.MAIN.removeCallbacks(late);
+        U.MAIN.postDelayed(late, FilmPage.WORDS_LATEST_MS); // with Reduced motion too: waiting isn't moving
+        place();
+    }
+
+    private void factsIn() {
+        factsIn = true;
+        nameToo();
+        place();
+    }
+
+    /** All there but its logo, or but TMDB's story while it has one already: that gets a moment more, no longer. */
+    private void nameToo() {
+        final int token = loadToken;
+        if (pictureIn && !factsIn && !current.isPerson() && !TextUtils.isEmpty(fullSynopsis)) U.MAIN.postDelayed(() -> { if (token == loadToken && !factsIn) factsIn(); }, FilmPage.NAME_WAIT_MS);
+        if (pictureIn && factsIn && !nameIn) U.MAIN.postDelayed(() -> nameIn(token), FilmPage.NAME_WAIT_MS);
+    }
+
+    /** Its logo is there, or it has none: its name comes once, not in letters first and then as the logo. */
+    private void nameIn(int token) {
+        if (token != loadToken || nameIn) return;
+        nameIn = true;
+        place();
+    }
+
+    /** The words, and under them the cast and films like this. */
+    private final class Page extends FrameLayout {
+        Page(Activity a) { super(a); }
+
+        @Override protected void onMeasure(int w, int h) {
+            super.onMeasure(w, h);
+            int low = Math.max(lower.getMeasuredHeight(), V.dp(LOW_H)); // also before there's anything in it: the story keeps its lines when that comes
+            if (fit(synopsis, upper.getMeasuredHeight(), FilmPage.room(low, getMeasuredHeight(), V.pxf(1f)))) super.onMeasure(w, h);
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            super.onLayout(changed, l, t, r, b);
+            int[] at = FilmPage.rows(upper.getHeight(), lower.getHeight(), b - t, V.pxf(1f));
+            upAt = at[0];
+            downAt = at[1];
+            // laid out as they are with the lower half up, one under the other: that's how the remote finds its way
+            upper.offsetTopAndBottom(at[1] - upper.getTop());
+            lower.offsetTopAndBottom(at[2] - lower.getTop());
+        }
+
+        @Override public void requestChildFocus(View child, View focused) {
+            super.requestChildFocus(child, focused);
+            if (child == lower) stays = false;
+            if (child == lower || child == upper && !stays) halfUp(child == lower);
+        }
+    }
+
+    private int upAt, downAt;
+    /** Back on a page whose poster or face you had picked: the lower half stays up until the highlight is there again. */
+    private boolean stays;
+
+    private void halfUp(boolean up) {
+        if (half.to != (up ? 1f : 0f)) half.go(up ? 1f : 0f, up ? FilmPage.DOWN_MS : FilmPage.UP_MS, null);
     }
 
     /**
@@ -693,6 +998,30 @@ final class DetailsSheet {
         Watchlist.State s = Watchlist.state(act, it, r -> showSavedState());
         saveBtnText.setText(Watchlist.saveLabel(s));
         saveTick.setVisibility(s == Watchlist.State.SAVED ? View.VISIBLE : View.GONE);
+        if (s != Watchlist.State.SAVED) noStar();
+    }
+
+    /** It's written down: a star where the tick comes, for a second. */
+    private Animator starring;
+
+    private void star() {
+        noStar();
+        final int colour = accent();
+        starring = Motion.run(act, Light.SAVED_MS, t -> {
+            float[] at = Light.saved(t * Light.SAVED_MS);
+            saveTick.setSaved(t < 1f ? at : null, colour);
+            saveBtnText.setAlpha(at[2]);
+            if (starring != null && (t < 0.25f || t == 1f) && saveBtn.isFocused()) { // pressed: it gives way a little
+                saveBtn.setScaleX(PILL_ZOOM * at[4]);
+                saveBtn.setScaleY(PILL_ZOOM * at[4]);
+            }
+        });
+    }
+
+    /** Another title, or it's gone again: as it is, at once. */
+    private void noStar() {
+        if (starring != null) starring.cancel(); // and its end tidies up
+        starring = null;
     }
 
     /** The label for the title on screen now (a save ended; the sheet may show another title by then, or be shut). */
@@ -708,7 +1037,23 @@ final class DetailsSheet {
             if (current.isPerson()) current.savedFilter = personFilter;
             history.push(current);
         }
-        bindNode(next);
+        turnTo(next);
+    }
+
+    /** Where the page is going while the words of the one before still go. */
+    private NavNode turning;
+
+    /** On to another film or person, or back: the words that are up go first, so they aren't gone from one moment to the next. */
+    private void turnTo(NavNode next) {
+        turning = next;
+        U.MAIN.removeCallbacks(late);
+        words.go(0f, FilmPage.WORDS_OUT_MS, this::turned);
+    }
+
+    private void turned() {
+        NavNode next = turning;
+        turning = null;
+        if (open && next != null) bindNode(next, false);
     }
 
     private static final String RET = "ret:";
@@ -732,13 +1077,14 @@ final class DetailsSheet {
 
     boolean handleBack() {
         if (!open) return false;
+        if (turning != null) turned(); // pressed again before the words were gone: that one is there, and this is its Back
         if (playerMenu != null && playerMenu.handleBack()) return true;
         if (textOverlay.getVisibility() == View.VISIBLE) {
             closeFullText();
             return true;
         }
         if (!history.isEmpty()) {
-            bindNode(history.pop());
+            turnTo(history.pop());
             return true;
         }
         closedByBack = true;
@@ -748,11 +1094,60 @@ final class DetailsSheet {
 
     void dismiss() {
         if (!open) return;
+        shut();
+        // The remote is Home's again at once; the page goes over it.
+        overlay.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        U.MAIN.post(() -> { if (!open && onDismiss != null) onDismiss.run(); });
+        rests(false);
+        HeroWall was = behind.wall();
+        if (was != null && was.current() == pics.current()) was.goOn(pics); // where its slow drift is by now
+        blank = false;
+        floor = !pics.hasImage();
+        if (nameThere != null) nameThere.setAlpha(1f);
+        boolean away = nameThere == null && words.at == 0f; // its name wasn't up yet: Home's own is, under the page
+        nameThere = away || current == null || current.isPerson() ? null : behind.name(current.item);
+        page.go(0f, FilmPage.OUT_MS, () -> U.MAIN.post(() -> {
+            if (open) return;
+            host.removeView(overlay);
+            letGo();
+        }));
+    }
+
+    /** The screen under it is made anew: gone at once, with what it had put to rest there back. Before that one lets go of its picture. */
+    void leave() {
+        if (open) shut();
+        shadeTurn++;
+        for (Way w : new Way[] {page, words, half, person, light}) w.is(0f);
+        rests(false);
+        if (behind.wall() != null) closer(behind.wall(), 1f);
+        if (nameThere != null) nameThere.setAlpha(1f);
+        host.removeView(overlay);
+        letGo();
+    }
+
+    /**
+     * Its screen is gone for good, with this page still open (Home pressed on a film of a streaming page): the time it
+     * would be done no longer comes every minute, which kept that screen and its pictures in memory (1.10.2, Codex).
+     * Only what is its own: a film you meanwhile asked for on another screen still opens.
+     */
+    void gone() {
         open = false;
+        loadToken++;
+        U.MAIN.removeCallbacks(showFacts);
+        U.MAIN.removeCallbacks(late);
+        Img.cancel(this);
+    }
+
+    /** Nothing it was waiting for comes any more, and the screen under it has the remote. */
+    private void shut() {
+        open = false;
+        turning = null;
+        noStar();
         loadToken++;
         Streaming.dropOpening();
         U.MAIN.removeCallbacks(showFacts);
         Img.cancel(this); // pictures still on their way for this title
+        U.MAIN.removeCallbacks(late);
         if (playerMenu != null) playerMenu.dismiss(false);
         closeFullText();
         for (int i = 0; i < blockedSiblings.size(); i++) {
@@ -760,13 +1155,16 @@ final class DetailsSheet {
         }
         blockedSiblings.clear();
         savedFocusability.clear();
-        Motion.close(overlay, card, 180, () -> {
-            if (!open) {
-                host.removeView(overlay);
-                letGo();
-                if (onDismiss != null) onDismiss.run();
-            }
-        });
+    }
+
+    /** A row (or a column) that fades as it is: faded as one picture, Android cuts off what stands outside it, like the ring of its first button. */
+    private LinearLayout whole(boolean row) {
+        LinearLayout l = new LinearLayout(act) {
+            @Override public boolean hasOverlappingRendering() { return false; }
+        };
+        l.setOrientation(row ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        if (row) l.setGravity(Gravity.CENTER_VERTICAL);
+        return l;
     }
 
     private String backLabel() {
@@ -787,57 +1185,151 @@ final class DetailsSheet {
         return Tr.s(R.string.ds_back_to, prev);
     }
 
-    private void bindNode(NavNode node) {
+    private void bindNode(NavNode node, boolean arrives) {
         Streaming.dropOpening(); // the one before, if it was still being looked up (1.9.2)
         current = node;
+        under(node, arrives);
+        unanswered = null; // a person's page asks for itself
+        noStar();
         facts = null; // the line's clock stops with the title it was about
-        if (node.isPerson()) {
-            faintFilm();
+        person.go(node.isPerson() ? 1f : 0f, FilmPage.DOWN_MS, null);
+        if (node.isPerson()) { // over the picture that's up: the film you came from
+            boolean again = node.seen && pictured != node.over; // back from a film of theirs: that one's picture is up
+            if (!node.seen) node.over = pictured;
+            node.seen = true;
+            hush(!again, false); // with their story: nothing moves when it comes
+            nameIn = true;
+            halfUp(true);
             titlePage.setVisibility(View.GONE);
             personPage.setVisibility(View.VISIBLE);
             bindPerson(node);
+            if (again) behindPerson(node.over);
         } else {
+            hush(false, false);
+            stays = node.returnTag != null && !node.returnTag.equals(RET + "credit");
+            halfUp(stays);
             personPage.setVisibility(View.GONE);
             titlePage.setVisibility(View.VISIBLE);
             bindTitle(node.item);
         }
     }
 
-    /** The film's logo in place of its name. A black one can't be read on this dark panel: then the name stays, as in Ambient (1.9.2). */
-    private void loadLogo(String url, final int token) {
-        LogoFit.name(act, url, V.dp(340), V.dp(50), false, Img.Lane.HERO, this, null, bm -> {
-            if (token != loadToken || bm == null) return;
-            logoView.setImageBitmap(bm);
-            logoView.setVisibility(View.VISIBLE);
-            titleText.setVisibility(View.GONE);
+    /** The picture a person's page had: of the film you came to them from, or what the screen under it has. */
+    private void behindPerson(Nuvio.Item film) {
+        pictured = film;
+        HeroWall was = behind.wall();
+        if (film != null) film(addresses(film), 0, loadToken);
+        else if (was != null && was.current() != null) filmArt(was.current(), loadToken);
+        else noArt(loadToken);
+    }
+
+    /** The film's logo in place of its name. A black one can't be read on the dark behind it: then the name stays, as in Ambient (1.9.2). */
+    private void loadLogo(final String url, final int token) {
+        LogoFit.name(act, url, V.dp(V.still(LOGO_W)), V.dp(V.still(LOGO_H)), false, Img.Lane.HERO, this, null, bm -> {
+            if (token != loadToken) return;
+            final Nuvio.Item it = current.item;
+            if (bm == null && words.to == 0f && LogoFit.other(url) && it != null && FilmPictures.known(it)) { // another one, when TMDB has it
+                LogoFit.ask(act, it, l -> {
+                    if (l != null) it.logo = l;
+                    if (token != loadToken || !open) return;
+                    if (l != null) loadLogo(l, token);
+                    else nameIn(token);
+                });
+                return;
+            }
+            if (bm != null && words.to == 0f) { // with the words up already its name stays: nothing moves
+                logoView.setImageBitmap(bm);
+                logoView.setVisibility(View.VISIBLE);
+                titleText.setVisibility(View.GONE);
+            }
+            nameIn(token);
         });
     }
 
-    /** The film's picture (null: none, or not here yet). */
-    private Bitmap art;
-    private final Runnable putArt = new Runnable() {
-        @Override public void run() {
-            cardArt.setImageBitmap(art);
-            if (art != null && Finish.art(1f) > 0f) Motion.fade(film, 1f, 240); // Basalt: stone, no picture
+    /** The film's picture is here: the one that's up already, or it comes over it. */
+    private void filmArt(Bitmap bm, final int token) {
+        boolean up = bm == pics.current();
+        art = true;
+        if (!up) {
+            HeroWall was = behind.wall();
+            boolean its = itsName != null && was != null && was.current() != null && was.current() == pics.current();
+            int ms = Motion.reduced(act) ? 1 : 0; // 0: the usual cross-fade
+            if (its) pics.same(bm, ms);
+            else pics.show(bm, ms);
+            shadeFor(bm);
         }
-    };
-
-    /** The last title's picture goes first, then this one comes up: a bright picture never jumps into another. */
-    private void filmArt(Bitmap bm) {
-        art = bm;
-        film.removeCallbacks(putArt);
-        if (film.getAlpha() == 0f) {
-            putArt.run();
-            return;
-        }
-        Motion.fade(film, 0f, 140);
-        film.postDelayed(putArt, Motion.ms(act, 140));
+        U.MAIN.postDelayed(() -> pictureIn(token), up ? 0 : Motion.ms(act, FilmPage.PICTURE_FIRST_MS));
     }
 
-    private void noFilm() {
-        film.removeCallbacks(putArt);
-        film.animate().cancel();
-        film.setAlpha(0f);
+    /** It has none. */
+    private void noArt(int token) {
+        art = true;
+        plain();
+        pictureIn(token);
+    }
+
+    /** The page is plain dark, or keeps what stood in for the film's picture where it came from. */
+    private void plain() {
+        HeroWall was = behind.wall();
+        if (itsName != null && was != null && was.current() == pics.current()) return;
+        if (pics.current() != null) goneAt = SystemClock.uptimeMillis() + Motion.ms(act, 400);
+        floor = true; // or what's under the page shines through until it's there
+        pics.none(Motion.reduced(act) ? 1 : 400);
+        shadeTurn++;
+        light.go(0f, 400, null);
+        dark(V.BG, 400);
+        tinted(null);
+    }
+
+    private void pictureIn(int token) {
+        if (token != loadToken) return;
+        pictureIn = true;
+        nameToo();
+        place();
+    }
+
+    private int shadeTurn;
+    /** The picture's own colour, for the small words; null: the theme's, or Home's. */
+    private Integer tint;
+
+    private int accent() { return tint != null ? tint : V.accent(); }
+
+    private void dark(int c, int ms) {
+        for (Shade s : new Shade[] {shade, more, low}) s.dark(c, Motion.ms(act, ms));
+        ground.setBackgroundColor(c);
+    }
+
+    /** The shade takes the picture's own dark, and gets as much more as its light parts need; the small words take its colour. */
+    private void shadeFor(final Bitmap bm) {
+        final int turn = ++shadeTurn;
+        final boolean colours = U.prefs(act).getBoolean("art_colours", true);
+        U.ART.execute(() -> {
+            final int[] some = HomeActivity.sample(bm);
+            final float need = Tone.film(some, Tone.SAMPLE_W, Tone.SAMPLE_H, V.scale / V.base);
+            final float[] own = colours ? Tone.ownDark(some, Tone.SAMPLE_W, Tone.SAMPLE_H) : null;
+            final Integer c = colours ? ArtColor.extract(bm) : null;
+            U.MAIN.post(() -> {
+                if (turn != shadeTurn || !open) return;
+                dark(Tone.asDark(own, V.BG), 700);
+                light.go(need, 400, null);
+                tinted(c == null ? null : ArtColor.asAccent(c));
+            });
+        });
+    }
+
+    private void tinted(Integer colour) {
+        tint = colour;
+        for (TextView t : new TextView[] {eyebrow, creditPillText, personEyebrow}) if (t != creditPillText || !creditPill.hasFocus()) t.setTextColor(accent());
+        for (int i = 0; i < castRow.getChildCount(); i++) { // whoever has the highlight, too: they had the picture's before
+            ViewGroup c = (ViewGroup) castRow.getChildAt(i);
+            if (c.hasFocus()) ((TextView) c.getChildAt(1)).setTextColor(accent());
+        }
+        for (int i = 0; i < personFilterRow.getChildCount(); i++) {
+            TextView chip = (TextView) personFilterRow.getChildAt(i);
+            styleFilterChip(chip, personFilter.equals(chip.getTag()), chip.hasFocus());
+        }
+        synopsis.invalidate(); // their "more" is written in it
+        personBio.invalidate();
     }
 
     /**
@@ -846,27 +1338,28 @@ final class DetailsSheet {
      * as nobody would ask for the actors and the posters again.
      */
     void letGo() {
-        noFilm();
-        art = null;
-        cardArt.setImageDrawable(null);
+        pics.release();
         if (open) return;
-        homeArt.setImageDrawable(null);
         logoView.setImageDrawable(null);
+        if (nameThere != null) nameThere.setAlpha(1f); // it was still on its way back: Home's own is there when you are
+        nameThere = itsName = null;
+        tint = null;
     }
 
-    /** Home has its pictures again: so has the page that was left open. */
+    /** Home has its pictures again: so has the page that was left open, also behind a person. */
     void picturesBack() {
-        if (open && art == null && current != null && !current.isPerson()) pictures(current.item, loadToken);
+        if (!open || pics.hasImage()) return;
+        if (pictured != null) pictures(pictured, loadToken);
+        else if (current != null && current.isPerson() && behind.wall() != null && behind.wall().current() != null) behindPerson(null); // Home's, once that has it again
     }
 
-    /** A person's page has its text all over: the picture of the film you came from stays behind it, as faint as Home's. */
-    private void faintFilm() {
-        if (art != null) {
-            homeArt.setImageBitmap(art);
-            homeArt.setAlpha(Finish.art(0.24f));
-        }
-        filmArt(null);
+    /** Home has a picture up, however late: a person's page left open over it has that one behind it. A film's page asks for its own. */
+    void homeShows() {
+        if (pictured == null) picturesBack();
     }
+
+    /** The last film the page was about. */
+    private Nuvio.Item pictured;
 
     // ---------------------------------------------------------------- TITLE VIEW
 
@@ -880,16 +1373,31 @@ final class DetailsSheet {
 
     /** Asks for the film's picture, and for its logo if that isn't up. */
     private void pictures(Nuvio.Item it, final int token) {
+        film(addresses(it), 0, token);
+        if (current.item == it && logoView.getDrawable() == null && !TextUtils.isEmpty(it.logo)) loadLogo(it.logo, token);
+    }
+
+    /** The one you chose (1.10.1), then without text, as in the Spotlight (1.9.3), then its own: the first that loads. */
+    private String[] addresses(Nuvio.Item it) {
         final String art = it.art();
-        if (!TextUtils.isEmpty(art)) {
-            final Img.Cb show = bm -> { if (token == loadToken && bm != null) filmArt(bm); };
-            final String clean = FilmPictures.clean(art); // without text, as in the Spotlight (1.9.3)
-            Img.load(act, Img.sized(clean == null ? art : clean, "w780"), V.dp(720), Img.Lane.HERO, this, null, bm -> {
-                if (bm != null || clean == null || token != loadToken) show.done(bm);
-                else Img.load(act, Img.sized(art, "w780"), V.dp(720), Img.Lane.HERO, this, null, show); // it doesn't load: its own after all
-            });
+        return new String[] {OtherPicture.of(act, it), FilmPictures.clean(it, art), TextUtils.isEmpty(art) ? null : art};
+    }
+
+    private void film(final String[] pictures, final int at, final int token) {
+        if (token != loadToken) return;
+        if (at >= pictures.length) {
+            noArt(token);
+            return;
         }
-        if (logoView.getDrawable() == null && !TextUtils.isEmpty(it.logo)) loadLogo(it.logo, token);
+        if (pictures[at] == null) {
+            film(pictures, at + 1, token);
+            return;
+        }
+        // in the very size Home asks for (1.10.1): it's shown as large, and a film Home shows is there already
+        Img.load(act, Img.sized(pictures[at], HomeActivity.tmdbWallSize()), HomeActivity.WALL_W, Img.Lane.HERO, this, null, bm -> {
+            if (bm == null) film(pictures, at + 1, token);
+            else if (token == loadToken) filmArt(bm, token);
+        });
     }
 
     private void bindTitle(final Nuvio.Item it) {
@@ -899,22 +1407,29 @@ final class DetailsSheet {
         final int token = ++loadToken;
         Img.cancel(this); // the previous title's pictures that hadn't come yet
 
-        eyebrow.setTextColor(V.accent());
+        eyebrow.setTextColor(accent());
         eyebrow.setText(kind(it));
         creditPill.setVisibility(View.GONE);
         if (closeBtnText != null) closeBtnText.setText(backLabel());
 
         int tLen = it.title == null ? 0 : it.title.length();
-        titleText.setTextSize(TypedValue.COMPLEX_UNIT_PX, V.dpf(tLen > 28 ? 23f : 28f));
-        titleText.setText(it.title == null ? "" : it.title);
+        titleText.setTextSize(TypedValue.COMPLEX_UNIT_PX, V.dpf(V.still(tLen > 28 ? 32f : 42f)));
+        V.name(titleText, it.title == null ? "" : it.title, true, -0.02f);
         titleText.setVisibility(View.VISIBLE);
         logoView.setVisibility(View.GONE);
         logoView.setImageDrawable(null);
+        if (itsName instanceof ImageView && ((ImageView) itsName).getDrawable() instanceof BitmapDrawable) { // the logo that's up: here at once
+            logoView.setImageBitmap(((BitmapDrawable) ((ImageView) itsName).getDrawable()).getBitmap());
+            logoView.setVisibility(View.VISIBLE);
+            titleText.setVisibility(View.GONE);
+            nameIn = true;
+        }
 
         String genres = it.genre, known = known(it, genres);
         while (!fits(known, genres)) known = known(it, genres = oneLess(genres));
         metaText.setText(known);
         fullSynopsis = it.desc == null ? "" : it.desc;
+        keep(0);
         synopsis.setText(TextUtils.isEmpty(it.desc) ? Tr.s(R.string.ds_loading) : flat(it.desc));
         updateExpandableFocus(synopsis, fullSynopsis);
 
@@ -925,44 +1440,63 @@ final class DetailsSheet {
         castCol.setVisibility(View.INVISIBLE);
         simCol.setVisibility(View.INVISIBLE);
 
-        if (useHomeBlur) {
-            Bitmap blurred = Glass.latestBlurred();
-            if (blurred != null) { homeArt.setImageBitmap(blurred); homeArt.setAlpha(Finish.art(0.24f)); }
-        } else {
-            homeArt.setImageDrawable(null);
-            homeArt.setAlpha(0f);
-        }
-        filmArt(null);
+        hint.setVisibility(View.INVISIBLE);
+        pictured = it;
         pictures(it, token);
 
-        playBtnText.setText(it.account != null || Nuvio.Resume.useOwnLink(it.watchNext, it.positionMs, it.intentUri)
-                ? Nuvio.Resume.label(it.watchNextType, it.positionMs, U.nuvioLabel(act, it.pkg))
-                : openLabel());
+        nameOpen(it);
         showSaveState(it);
         playBtn.post(playBtn::requestFocus);
+        ask(it, token);
+    }
 
+    /** The title whose details didn't come: asked again once the internet is back. */
+    private Nuvio.Item unanswered;
+    /** {@link Online#times} when it was asked. */
+    private int askedAt;
+
+    void backOnline() {
+        if (open && unanswered != null) ask(unanswered, loadToken);
+    }
+
+    /** Nothing about it: TMDB has nothing, or didn't answer. */
+    private void noDetails(Nuvio.Item it, boolean noAnswer) {
+        if (noAnswer && askedAt != Online.times) { // the internet came back while this was still waiting for nothing
+            Streaming.SILENCE.heard();
+            ask(it, loadToken);
+            return;
+        }
+        unanswered = noAnswer ? it : null;
+        if (TextUtils.isEmpty(it.logo)) nameIn(loadToken);
+        if (noAnswer && TextUtils.isEmpty(fullSynopsis)) keep(3); // it may still come, with the internet
+        if (TextUtils.isEmpty(fullSynopsis)) synopsis.setText(noAnswer ? Tr.s(R.string.sk_down, "TMDB") : Tr.s(R.string.ds_no_synopsis));
+        nothingBelow();
+        factsIn();
+    }
+
+    private void ask(final Nuvio.Item it, final int token) {
+        unanswered = null;
+        askedAt = Online.times;
         final Context app = act.getApplicationContext();
         U.IO.execute(() -> {
             if (it.tmdbId <= 0) Streaming.resolveTmdb(app, it);
             if (it.tmdbId <= 0) {
-                U.MAIN.post(() -> {
-                    if (token == loadToken && open && TextUtils.isEmpty(fullSynopsis)) {
-                        synopsis.setText(Tr.s(R.string.ds_no_synopsis));
-                    }
-                });
+                final boolean noAnswer = Streaming.silent(app);
+                U.MAIN.post(() -> { if (token == loadToken && open) noDetails(it, noAnswer); });
                 return;
             }
             final boolean noLogo = TextUtils.isEmpty(it.logo);
-            if (noLogo || !FilmPictures.known(it.art())) { // or it was saved with the title, and whether its picture has text isn't known yet (1.9.3)
+            if (noLogo) {
                 final String l = Streaming.tmdbLogo(app, it);
-                if (noLogo && l != null) {
-                    it.logo = l;
-                    U.MAIN.post(() -> {
-                        if (token == loadToken && open) loadLogo(l, token);
-                    });
-                }
-            }
+                if (l != null) it.logo = l;
+                U.MAIN.post(() -> {
+                    if (token != loadToken || !open) return;
+                    if (l != null) loadLogo(l, token);
+                    else nameIn(token);
+                });
+            } else if (!FilmPictures.known(it, it.art())) Streaming.askPictures(app, it); // its logo was saved with it, and whether its picture has text isn't known yet (1.9.3)
             final Streaming.Details d = Streaming.tmdbDetails(app, it);
+            final boolean noAnswer = d == null && Streaming.silent(app);
             // A film in a collection ("More from …"): the copy already on the TV comes with the details, which never
             // wait for the network for it (1.6.0-beta.3); a new or changed one is put in when it arrives.
             final boolean inCollection = d != null && d.collectionId > 0;
@@ -971,7 +1505,7 @@ final class DetailsSheet {
             U.MAIN.post(() -> {
                 if (token != loadToken || !open) return;
                 if (d == null) {
-                    if (TextUtils.isEmpty(fullSynopsis)) synopsis.setText(Tr.s(R.string.ds_no_synopsis));
+                    noDetails(it, noAnswer);
                     return;
                 }
                 showSaveState(it);
@@ -1014,10 +1548,7 @@ final class DetailsSheet {
      * never builds a queue of refreshes for titles that are long gone (1.6.0-beta.7: Codex's review of beta.6). The
      * one running finishes; its result is skipped by the title check if it's stale.
      */
-    static java.util.concurrent.ThreadPoolExecutor newestOnly() {
-        return new java.util.concurrent.ThreadPoolExecutor(1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
-                new java.util.concurrent.ArrayBlockingQueue<Runnable>(1), new java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy());
-    }
+    static java.util.concurrent.ThreadPoolExecutor newestOnly() { return Lanes.newest(); }
 
     /**
      * The collection came after the details: the strip again with it. Focus on a poster stays on the same film (it
@@ -1050,11 +1581,11 @@ final class DetailsSheet {
         final int token = loadToken, ask = ++chooserAsk;
         Streaming.dropOpening(); // you want another player: Open's own film doesn't come up over the list (1.9.2, Codex)
         final Context app = act.getApplicationContext();
-        U.IO.execute(() -> { // every installed app's name and icon is read: never on the main thread
+        U.HERE.execute(() -> { // every installed app's name and icon is read: never on the main thread
             final List<String> pkgs = new ArrayList<>();
             final List<String> labels = new ArrayList<>();
             final java.util.Set<String> seen = new java.util.HashSet<>();
-            // Direct-link players (Nuvio forks, Stremio, VesperTV) first, then other installed Watch / media apps only.
+            // Direct-link players (Nuvio forks, Stremio, VesperTV) first, then the other apps you watch with.
             for (String pkg : U.installedPlayerPkgs(app)) {
                 if (seen.add(pkg)) {
                     pkgs.add(pkg);
@@ -1062,7 +1593,7 @@ final class DetailsSheet {
                 }
             }
             for (Apps.App a : Apps.load(app)) {
-                if (Apps.WATCH.equals(a.category) && seen.add(a.pkg)) {
+                if (Apps.forFilms(app, a) && seen.add(a.pkg)) {
                     pkgs.add(a.pkg);
                     labels.add(a.label);
                 }
@@ -1094,6 +1625,7 @@ final class DetailsSheet {
             long takes = facts.minutes > 0 ? factsOf.toWatchMs(facts.minutes) : 0;
             String done = takes > 0 ? Sleep.doneBy(act, takes) : null, genres = facts.genres, line = factLine(facts, done);
             while (!fits(line, genres)) line = factLine(facts, done, genres = oneLess(genres));
+            for (int less = 1; less <= 3 && wide(line); less++) line = factLine(facts, done, genres, less);
             if (!line.isEmpty() && !line.contentEquals(metaText.getText())) metaText.setText(line);
             if (takes > 0) U.MAIN.postDelayed(this, 60_000 - System.currentTimeMillis() % 60_000 + 20);
         }
@@ -1101,8 +1633,10 @@ final class DetailsSheet {
 
     /** Whether the line fits as it is; false: a genre goes, whole, not cut to "Adve…". With none left it has to. */
     private boolean fits(String line, String genres) {
-        return TextUtils.isEmpty(genres) || metaText.getPaint().measureText(line) <= metaText.getMaxWidth();
+        return TextUtils.isEmpty(genres) || !wide(line);
     }
+
+    private boolean wide(String line) { return metaText.getPaint().measureText(line) > metaText.getMaxWidth(); }
 
     /** {@code genres} without the last one; nothing left after the only one. */
     static String oneLess(String genres) { return genres.substring(0, Math.max(0, genres.lastIndexOf(", "))); }
@@ -1110,10 +1644,13 @@ final class DetailsSheet {
     /** The line under the title: year, score, date note, age, how long, {@code doneBy} (null: not said) and genres. */
     static String factLine(Streaming.Details d, String doneBy) { return factLine(d, doneBy, d.genres); }
 
-    static String factLine(Streaming.Details d, String doneBy, String genres) {
+    static String factLine(Streaming.Details d, String doneBy, String genres) { return factLine(d, doneBy, genres, 0); }
+
+    /** {@code less}: what a long line ("New episode on …") does without, whole: when it's done, then also how long it is, then the age too. */
+    static String factLine(Streaming.Details d, String doneBy, String genres, int less) {
         StringBuilder line = new StringBuilder();
         // dateNote: "At home since 14 Oct", "New episode …" (see Dates); the age rating is the content region's, else the US one
-        for (String part : new String[] {d.year, d.voteText, d.dateNote, d.ageRating, d.runtimeText, d.minutes > 0 ? doneBy : null, genres}) {
+        for (String part : new String[] {d.year, d.voteText, d.dateNote, less > 2 ? null : d.ageRating, less > 1 ? null : d.runtimeText, d.minutes > 0 && less == 0 ? doneBy : null, genres}) {
             if (part == null || part.isEmpty()) continue;
             if (line.length() > 0) line.append("  \u00b7  ");
             line.append(part);
@@ -1129,7 +1666,7 @@ final class DetailsSheet {
             currentCreditName = d.credit;
             if (d.creditId > 0) {
                 creditPillText.setText(d.credit + "  \u203a");
-                creditPillText.setTextColor(V.accent());
+                creditPillText.setTextColor(creditPill.hasFocus() ? V.TEXT : accent());
                 creditPill.setVisibility(View.VISIBLE);
             } else {
                 eyebrow.setText(baseType + "  \u00b7  " + d.credit);
@@ -1140,7 +1677,8 @@ final class DetailsSheet {
         factsOf = it;
         showFacts.run();
 
-        if (!TextUtils.isEmpty(d.overview)) {
+        if (!TextUtils.isEmpty(d.overview) && !d.overview.equals(fullSynopsis)) {
+            if (words.to != 0f && !TextUtils.isEmpty(fullSynopsis)) keep(synopsis.getLineCount());
             fullSynopsis = d.overview;
             synopsis.setText(flat(d.overview));
             updateExpandableFocus(synopsis, fullSynopsis);
@@ -1173,47 +1711,48 @@ final class DetailsSheet {
                 FrameLayout av = new FrameLayout(act);
                 av.setBackground(V.shape(0x1EFFFFFF, 20, 0));
                 V.circle(av);
-                TextView init = V.text(act, V.initials(cm.name), 11, 700, U.alpha(V.TEXT, 0.85f));
+                TextView init = V.text(act, V.initials(cm.name), 15, 700, U.alpha(V.TEXT, 0.85f));
                 init.setGravity(Gravity.CENTER);
                 av.addView(init, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
                 if (!TextUtils.isEmpty(cm.photoUrl)) {
                     final ImageView photo = V.image(act, ImageView.ScaleType.CENTER_CROP);
                     av.addView(photo, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-                    Img.load(act, cm.photoUrl, V.dp(44), Img.Lane.SHOWN, this, null, bm -> {
+                    Img.load(act, cm.photoUrl, V.dp(CAST_PIC + 4), Img.Lane.SHOWN, this, null, bm -> {
                         if (token == loadToken && bm != null) {
                             photo.setImageBitmap(bm);
                             init.setVisibility(View.GONE);
                         }
                     });
                 }
-                avWrap.addView(av, new FrameLayout.LayoutParams(V.dp(40), V.dp(40), Gravity.CENTER));
+                avWrap.addView(av, new FrameLayout.LayoutParams(V.dp(CAST_PIC), V.dp(CAST_PIC), Gravity.CENTER));
 
                 final View ring = new View(act);
-                ring.setBackground(new EdgeRing(V.dpf(23), V.dp(3)));
+                ring.setBackground(new EdgeRing(V.dpf(CAST_PIC / 2f + 3), V.dp(3)));
                 ring.setAlpha(0f);
-                avWrap.addView(ring, new FrameLayout.LayoutParams(V.dp(46), V.dp(46), Gravity.CENTER));
+                avWrap.addView(ring, new FrameLayout.LayoutParams(V.dp(CAST_PIC + 6), V.dp(CAST_PIC + 6), Gravity.CENTER));
 
-                c.addView(avWrap, new LinearLayout.LayoutParams(V.dp(46), V.dp(46)));
+                c.addView(avWrap, new LinearLayout.LayoutParams(V.dp(CAST_PIC + 6), V.dp(CAST_PIC + 6)));
 
-                final TextView nm = V.text(act, cm.name, 9, 600, U.alpha(V.TEXT, 0.90f));
+                final TextView nm = V.text(act, cm.name, 10.5f, 600, U.alpha(V.TEXT, 0.90f));
                 nm.setGravity(Gravity.CENTER);
                 nm.setMaxLines(2); // first name and last name: one line cut most of them (1.9.2)
                 nm.setEllipsize(TextUtils.TruncateAt.END);
-                V.fitWords(nm, V.dp(64));
-                c.addView(nm, lp(V.dp(64), U.WRAP, 0, 3, 0, 0));
+                V.fitWords(nm, V.dp(CAST_W - 8));
+                c.addView(nm, lp(V.dp(CAST_W - 8), U.WRAP, 0, 3, 0, 0));
 
                 if (!TextUtils.isEmpty(cm.role)) {
-                    TextView rl = V.text(act, cm.role, 8, 400, U.alpha(V.TEXT, 0.55f));
+                    TextView rl = V.text(act, cm.role, 9.5f, 400, U.alpha(V.TEXT, 0.65f));
                     rl.setGravity(Gravity.CENTER);
-                    rl.setSingleLine(true);
+                    rl.setMaxLines(2);
                     rl.setEllipsize(TextUtils.TruncateAt.END);
-                    c.addView(rl, lp(V.dp(64), U.WRAP, 0, 1, 0, 0));
+                    V.fitWords(rl, V.dp(CAST_W - 8));
+                    c.addView(rl, lp(V.dp(CAST_W - 8), U.WRAP, 0, 1, 0, 0));
                 }
 
                 c.setOnFocusChangeListener((v, has) -> {
                     Motion.zoom(c, has ? 1.09f : 1f, 150);
                     Motion.fade(ring, has ? 1f : 0f, 140);
-                    nm.setTextColor(has ? V.accent() : U.alpha(V.TEXT, 0.90f));
+                    nm.setTextColor(has ? accent() : U.alpha(V.TEXT, 0.90f));
                 });
                 if (cm.id > 0) {
                     c.setTag(RET + "p:" + cm.id);
@@ -1224,7 +1763,19 @@ final class DetailsSheet {
             }
         }
 
+        if (d.cast.isEmpty()) castCol.setVisibility(View.GONE); // the films start where the page does
+        ((LinearLayout.LayoutParams) simCol.getLayoutParams()).leftMargin = d.cast.isEmpty() ? 0 : V.dp(42);
         fillStrip(d, col, token);
+        factsIn();
+    }
+
+    /** The line that says what's below. No cast and no films like this: nothing to go down to, and nothing says there is. */
+    private void nothingBelow() {
+        boolean cast = castRow.getChildCount() > 0, films = simRow.getChildCount() > 0 || franchiseRow.getChildCount() > 0, below = cast || films;
+        hint.setText("\u2193  " + (!films ? Tr.s(R.string.ds_top_cast) : !cast ? Tr.s(R.string.ds_more_like_this)
+                : "series".equals(pictured.type) ? Tr.s(R.string.ds_down_series) : Tr.s(R.string.ds_down_films)));
+        hint.setVisibility(below ? View.VISIBLE : View.INVISIBLE);
+        if (!below) halfUp(stays = false);
     }
 
     /**
@@ -1241,7 +1792,14 @@ final class DetailsSheet {
         addPosters(simRow, similar, null, token);
         if (!similar.isEmpty() || col != null) simCol.setVisibility(View.VISIBLE);
         simGroup.setVisibility(similar.isEmpty() ? View.GONE : View.VISIBLE);
-        restoreReturnFocus(castRow, franchiseRow, simRow, creditPill);
+        nothingBelow();
+        // Down from the first button: to the first of them, not to who happens to stand under its middle
+        View first = castRow.getChildAt(0);
+        if (first != null && first.isFocusable() && first.getId() == View.NO_ID) first.setId(View.generateViewId());
+        playBtn.setNextFocusDownId(first != null && first.isFocusable() ? first.getId() : View.NO_ID);
+        if (restoreReturnFocus(castRow, franchiseRow, simRow, creditPill) || !stays) return;
+        stays = false; // what you had picked isn't there any more: the highlight is on the first button
+        halfUp(false);
     }
 
     /**
@@ -1255,7 +1813,7 @@ final class DetailsSheet {
         simCaps.setVisibility(on ? View.GONE : View.VISIBLE);
         simCapsInner.setVisibility(on ? View.VISIBLE : View.GONE);
         ((LinearLayout.LayoutParams) simScroll.getLayoutParams()).topMargin = on ? 0 : V.dp(5);
-        ((LinearLayout.LayoutParams) simGroup.getLayoutParams()).leftMargin = on ? V.dp(14) : 0;
+        ((LinearLayout.LayoutParams) simGroup.getLayoutParams()).leftMargin = on ? V.dp(17) : 0;
         simScroll.requestLayout();
         simScroll.scrollTo(0, 0);
         if (!on) return;
@@ -1266,17 +1824,17 @@ final class DetailsSheet {
     /** Poster tiles into a row; {@code notes} (or null) replace a film's caption, e.g. its year when it isn't out yet. */
     private void addPosters(LinearLayout row, List<Nuvio.Item> items, List<String> notes, int token) {
         final int lblMode = U.prefs(act).getInt(U.P_POSTER_LABELS, 1);
-        int pw = V.dp(56), ph = V.dp(lblMode == 0 ? 82 : 74), pad = V.dp(3);
+        int pw = V.dp(FILM_W), ph = V.dp(FILM_H), pad = V.dp(3);
         for (int i = 0; i < items.size(); i++) {
             final Nuvio.Item rec = items.get(i);
             if (lblMode == 0) {
-                row.addView(posterTile(rec, pw, ph, pad, null, false, token), lp(pw + pad * 2, ph + pad * 2, i == 0 ? 0 : 6, 0, 0, 0));
+                row.addView(posterTile(rec, pw, ph, pad, null, false, token), lp(pw + pad * 2, ph + pad * 2, i == 0 ? 0 : 4, 0, 0, 0));
             } else {
                 LinearLayout col = U.col(act);
                 col.setClipChildren(false);
                 col.setGravity(Gravity.CENTER_HORIZONTAL);
                 String note = notes == null || i >= notes.size() ? null : notes.get(i);
-                final TextView cap = V.text(act, note != null ? note : rec.title, 8.2f, 600, U.alpha(V.TEXT, 0.90f));
+                final TextView cap = V.text(act, note != null ? note : rec.title, 9.5f, 600, U.alpha(V.TEXT, 0.90f));
                 cap.setSingleLine(true);
                 cap.setEllipsize(TextUtils.TruncateAt.END);
                 cap.setGravity(Gravity.CENTER);
@@ -1284,19 +1842,23 @@ final class DetailsSheet {
                 FrameLayout tile = posterTile(rec, pw, ph, pad, cap, lblMode == 1 && note == null, token);
                 col.addView(tile, new LinearLayout.LayoutParams(pw + pad * 2, ph + pad * 2));
                 col.addView(cap, lp(pw + pad * 2, U.WRAP, 0, 2, 0, 0));
-                row.addView(col, lp(U.WRAP, U.WRAP, i == 0 ? 0 : 6, 0, 0, 0));
+                row.addView(col, lp(U.WRAP, U.WRAP, i == 0 ? 0 : 4, 0, 0, 0));
             }
         }
     }
 
     // ---------------------------------------------------------------- PERSON VIEW (Actor / Director)
 
+    /** Their name was up before their story was there: it has the three lines kept for it, and nothing moves. */
+    private boolean bioLate;
+
     private void bindPerson(final NavNode node) {
         final int token = ++loadToken;
         if (personBackText != null) personBackText.setText(backLabel());
-        personEyebrow.setTextColor(V.accent());
+        personEyebrow.setTextColor(accent());
         personEyebrow.setText(TextUtils.isEmpty(node.personRole) ? Tr.s(R.string.ds_person) : node.personRole);
-        personName.setText(node.personName);
+        V.name(personName, node.personName, true, -0.02f);
+        bioLate = false;
         personBio.setText(Tr.s(R.string.ds_loading_bio));
         personInit.setText(V.initials(node.personName));
         fullBio = ""; // the person before's whole bio never opens under this name while this one's loads
@@ -1324,19 +1886,28 @@ final class DetailsSheet {
             final Streaming.PersonDetails pd = Streaming.tmdbPerson(app, node.personId);
             U.MAIN.post(() -> {
                 if (token != loadToken || !open) return;
-                if (pd == null) {
-                    personBio.setText(Tr.s(R.string.ds_no_bio_now));
-                    return;
-                }
-                applyPerson(pd, token);
+                bioLate = words.to != 0f;
+                if (pd == null) personBio.setText(Tr.s(R.string.ds_no_bio_now));
+                else applyPerson(pd, token);
+                factsIn();
             });
         });
     }
 
+    /** What someone is known for, or did for a film. TMDB names it in English only: the three you meet most are in your language, another is left out there. */
+    static String job(String department, String lang) {
+        if ("en".equals(lang)) return department;
+        if ("Acting".equals(department)) return Tr.s(R.string.ds_job_acting);
+        if ("Directing".equals(department) || "Director".equals(department)) return Tr.s(R.string.ds_job_directing);
+        if ("Writing".equals(department) || "Writer".equals(department) || "Screenplay".equals(department)) return Tr.s(R.string.ds_job_writing);
+        return "";
+    }
+
     private void applyPerson(Streaming.PersonDetails pd, final int token) {
-        if (!TextUtils.isEmpty(pd.name)) personName.setText(pd.name);
+        if (!TextUtils.isEmpty(pd.name)) V.name(personName, pd.name, true, -0.02f);
         List<String> eye = new ArrayList<>();
-        if (!TextUtils.isEmpty(pd.department)) eye.add(pd.department);
+        String job = job(pd.department, Tr.locale().getLanguage());
+        if (!TextUtils.isEmpty(job)) eye.add(job);
         if (!TextUtils.isEmpty(pd.bornLine)) eye.add(pd.bornLine);
         personEyebrow.setText(eye.isEmpty() ? Tr.s(R.string.ds_cast_crew) : TextUtils.join("  \u00b7  ", eye));
 
@@ -1381,10 +1952,10 @@ final class DetailsSheet {
         for (int i = 0; i < tabs.size(); i++) {
             final String fKey = tabs.get(i)[0];
             final String label = tabs.get(i)[1];
-            final TextView chip = V.text(act, label, 9.5f, 600, V.TEXT);
+            final TextView chip = V.text(act, label, 10.5f, 600, V.TEXT);
             chip.setTag(fKey);
             chip.setGravity(Gravity.CENTER);
-            chip.setPadding(V.dp(10), 0, V.dp(10), 0);
+            chip.setPadding(V.dp(11), 0, V.dp(11), 0);
             chip.setFocusable(true);
             chip.setFocusableInTouchMode(true);
             styleFilterChip(chip, fKey.equals(personFilter), false);
@@ -1404,7 +1975,7 @@ final class DetailsSheet {
                 }
                 renderPersonCredits(token, false);
             });
-            personFilterRow.addView(chip, lp(U.WRAP, V.dp(22), i == 0 ? 0 : 6, 0, 0, 0));
+            personFilterRow.addView(chip, lp(U.WRAP, V.dp(CHIP_H), i == 0 ? 0 : 6, 0, 0, 0));
         }
     }
 
@@ -1412,17 +1983,17 @@ final class DetailsSheet {
         if (focused) {
             GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                     new int[] {0x26FFFFFF, 0x6E0C1018});
-            bg.setCornerRadius(V.dpf(11));
+            bg.setCornerRadius(V.dpf(12.5f));
             bg.setStroke(V.ringPx(), V.FOCUS);
             chip.setBackground(bg);
             chip.setTextColor(V.TEXT);
         } else if (active) {
-            GradientDrawable bg = V.shape(0x28FFFFFF, 11, 0);
-            bg.setStroke(Math.max(1, V.dp(1.1f)), U.alpha(V.accent(), 0.72f));
+            GradientDrawable bg = V.shape(0x28FFFFFF, 12.5f, 0);
+            bg.setStroke(Math.max(1, V.dp(1.1f)), U.alpha(accent(), 0.72f));
             chip.setBackground(bg);
             chip.setTextColor(V.TEXT);
         } else {
-            GradientDrawable bg = V.shape(0x14FFFFFF, 11, 0);
+            GradientDrawable bg = V.shape(0x14FFFFFF, 12.5f, 0);
             bg.setStroke(Math.max(1, V.dp(0.8f)), 0x2EFFFFFF);
             chip.setBackground(bg);
             chip.setTextColor(U.alpha(V.TEXT, 0.72f));
@@ -1432,7 +2003,7 @@ final class DetailsSheet {
     private void renderPersonCredits(final int token, boolean focusFirst) {
         personCreditsRow.removeAllViews();
         personCreditsScroll.scrollTo(0, 0);
-        int pw = V.dp(72), ph = V.dp(104), pad = V.dp(3);
+        int pw = V.dp(PERSON_W), ph = V.dp(PERSON_H), pad = V.dp(3);
         View firstPoster = null;
         int shown = 0;
         for (int i = 0; i < personAllCredits.size(); i++) {
@@ -1445,21 +2016,22 @@ final class DetailsSheet {
             LinearLayout col = U.col(act);
             col.setClipChildren(false);
             col.setGravity(Gravity.CENTER_HORIZONTAL);
-            TextView t = V.text(act, cr.title, 9.5f, 600, V.TEXT);
-            View cardView = posterTile(cr, pw, ph, pad, t, false, token);
+            TextView t = V.text(act, cr.title, 10.5f, 600, V.TEXT);
+            View cardView = posterTile(cr, pw, ph, pad, null, false, token);
             col.addView(cardView, new LinearLayout.LayoutParams(pw + pad * 2, ph + pad * 2));
-            t.setSingleLine(true);
+            t.setMaxLines(2);
             t.setEllipsize(TextUtils.TruncateAt.END);
+            V.fitWords(t, pw + pad * 2);
             t.setGravity(Gravity.CENTER);
             col.addView(t, lp(pw + pad * 2, U.WRAP, 0, 3, 0, 0));
             if (!TextUtils.isEmpty(sub)) {
-                TextView s = V.text(act, sub, 8, 400, U.alpha(V.TEXT, 0.58f));
+                TextView s = V.text(act, sub, 9.5f, 400, U.alpha(V.TEXT, 0.65f));
                 s.setSingleLine(true);
                 s.setEllipsize(TextUtils.TruncateAt.END);
                 s.setGravity(Gravity.CENTER);
                 col.addView(s, lp(pw + pad * 2, U.WRAP, 0, 1, 0, 0));
             }
-            personCreditsRow.addView(col, lp(U.WRAP, U.WRAP, shown == 0 ? 0 : 8, 0, 0, 0));
+            personCreditsRow.addView(col, lp(U.WRAP, U.WRAP, shown == 0 ? 0 : 12, 0, 0, 0));
             if (firstPoster == null) firstPoster = cardView;
             shown++;
         }
@@ -1516,11 +2088,23 @@ final class DetailsSheet {
 
     /** A button's own dark ground: a long row of them runs on over the bright side of the picture. On the dark side you don't see it. */
     private static android.graphics.drawable.Drawable grounded(android.graphics.drawable.Drawable over) {
-        return new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {V.shape(0xBE101420, 17, 0), over});
+        return new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {V.shape(0xC4101420, 17, 0), over});
     }
 
     /** The widest the first button's words get, in dp: "Open in Nuvio" fits, a long name leaves "Open". */
-    private static final int OPEN_W = 140;
+    private static final int OPEN_W = 150;
+
+    private void nameOpen(Nuvio.Item it) {
+        if (it.account != null) it.pkg = NuvioConnect.app(act); // as it is now, also on a page you come back to (1.10.1)
+        playBtnText.setText(it.account != null || Nuvio.Resume.useOwnLink(it.watchNext, it.positionMs, it.intentUri)
+                ? Nuvio.Resume.label(it.watchNextType, it.positionMs, U.nuvioLabel(act, it.pkg))
+                : openLabel());
+    }
+
+    /** You're back, with this page still up: Auto may open another app than when it came up (1.10.1). */
+    void nameOpen() {
+        if (open && current != null && current.item != null) nameOpen(current.item);
+    }
 
     /** Which app Open opens, where there is one and its name is short enough: the same one as {@link Streaming#open}. */
     private String openLabel() {
@@ -1541,7 +2125,7 @@ final class DetailsSheet {
             Icon ic = new Icon(act, iconType);
             p.addView(ic, lp(V.dp(TICK), V.dp(TICK), 0, 0, TICK_GAP, 0)); // the gap is the drawing's, and goes with it
         }
-        TextView tv = V.text(act, label, 11, 700, V.TEXT);
+        TextView tv = V.text(act, label, 12, 700, V.TEXT);
         if (labelOut != null && labelOut.length > 0) labelOut[0] = tv;
         p.addView(tv, lp(U.WRAP, U.WRAP, 0, 0, 0, 0));
         V.tint(p, V.TEXT);
@@ -1557,7 +2141,7 @@ final class DetailsSheet {
                 p.setBackground(grounded(idleBg));
                 V.tint(p, U.alpha(V.TEXT, 0.80f));
             }
-            Motion.zoom(p, has ? 1.04f : 1f, V.FOCUS_MS);
+            Motion.zoom(p, has ? PILL_ZOOM : 1f, V.FOCUS_MS);
         });
         p.setOnClickListener(onClick);
         return p;

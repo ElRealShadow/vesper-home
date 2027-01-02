@@ -12,6 +12,7 @@ import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.View;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.view.animation.LinearInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -25,13 +26,19 @@ class HeroWall extends FrameLayout implements Glass.Source {
     private final View fallback;
     private long driftMs = 14000;
 
-    HeroWall(Context c) {
+    HeroWall(Context c) { this(c, false); }
+
+    /** On a film's page (v1.10.2): nothing but the picture, so it can come and go over Home's; and it rests by itself while its page is away. */
+    private final boolean bare;
+
+    HeroWall(Context c, boolean bare) {
         super(c);
-        setBackgroundColor(Color.BLACK);
+        this.bare = bare;
+        if (!bare) setBackgroundColor(Color.BLACK);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[] {0xFF06070C, 0xFF151A3A, 0xFF3A1D3F, 0xFF8A4A2A});
         fallback = new View(c);
-        fallback.setBackground(g);
+        if (!bare) fallback.setBackground(g);
         addView(fallback, new LayoutParams(U.MATCH, U.MATCH));
         for (int i = 0; i < 2; i++) {
             iv[i] = new ImageView(c);
@@ -45,6 +52,26 @@ class HeroWall extends FrameLayout implements Glass.Source {
 
     void setDriftMs(long ms) { driftMs = ms; }
 
+    /** One picture at a time, or one coming over another that's whole: it fades as it is, without a copy of the screen for it. */
+    @Override public boolean hasOverlappingRendering() { return !bare; }
+
+    @Override protected void onWindowVisibilityChanged(int seen) {
+        super.onWindowVisibilityChanged(seen);
+        if (!bare) return;
+        if (seen == VISIBLE) resume();
+        else pause();
+    }
+
+    /** This one has no picture: what's up fades away, and goes. */
+    void none(int ms) {
+        if (front < 0) return;
+        final int gen = ++showGen;
+        for (ImageView v : iv) v.animate().alpha(0f).setDuration(ms).start();
+        front = -1;
+        currentBitmap = null;
+        postDelayed(() -> { if (gen == showGen) release(); }, ms + 60);
+    }
+
     /** Reduced motion (1.6.0): the picture stays still, no slow pan and zoom. */
     private boolean driftOff;
 
@@ -57,11 +84,14 @@ class HeroWall extends FrameLayout implements Glass.Source {
             driftView.setScaleY(1f);
             driftView.setTranslationX(0f);
             driftView.setTranslationY(0f);
-            Glass.markDirty();
-        } else if (!off && driftView != null && !paused) {
+            dirty();
+        } else if (!off && driftView != null && pausedAt == 0) {
             post(driftTick);
         }
     }
+
+    /** The glass on Home looks through this: not at a film's page. */
+    private void dirty() { if (!bare) Glass.markDirty(); }
 
     private float tone;
 
@@ -72,7 +102,7 @@ class HeroWall extends FrameLayout implements Glass.Source {
         tone = t;
         ColorMatrixColorFilter cf = t <= 0f ? null : evening(t);
         for (ImageView v : iv) v.setColorFilter(cf);
-        Glass.markDirty();
+        dirty();
     }
 
     /** The evening's colours at {@code t}: also over the album cover in Ambient (1.9.4). */
@@ -93,9 +123,13 @@ class HeroWall extends FrameLayout implements Glass.Source {
 
     void show(Bitmap b) { show(b, 0); }
 
+    /** A picture that comes with its film's name over it (1.10.2): softly in and softly out, as the name does. */
+    static final int TOGETHER_MS = 1100;
+
     /** fadeMs 0 = the usual smooth cross-fade; ambient mode uses a slow one. */
     void show(Bitmap b, int fadeMs) {
         if (b == null || b == currentBitmap) return;
+        along = null;
         currentBitmap = b;
         final int old = front;
         final int next = old < 0 ? 0 : 1 - old;
@@ -121,13 +155,13 @@ class HeroWall extends FrameLayout implements Glass.Source {
         n.setTranslationY(0);
         n.setImageBitmap(b);
         n.bringToFront();
-        n.animate().alpha(1f).setDuration(fade).setInterpolator(new LinearInterpolator())
-                .setUpdateListener(a -> Glass.markDirty()).start();
-        Glass.markDirty();
+        n.animate().alpha(1f).setDuration(fade).setInterpolator(fade == TOGETHER_MS ? new AccelerateDecelerateInterpolator() : new LinearInterpolator())
+                .setUpdateListener(a -> dirty()).start();
+        dirty();
 
         driftView = n;
         way = nextWay(way, (int) (Math.random() * 3));
-        driftStart = System.currentTimeMillis() + 3000; // rest on the picture a moment first
+        starts(System.currentTimeMillis() + 3000); // rest on the picture a moment first
         removeCallbacks(driftTick);
         postDelayed(driftTick, 3000);
         front = next;
@@ -138,6 +172,7 @@ class HeroWall extends FrameLayout implements Glass.Source {
                 if (gen == showGen && front != old) {
                     o.setAlpha(0f);
                     o.setImageDrawable(null); // let the old picture's memory go
+                    along = null;
                 }
             }, fade + 60);
         } else {
@@ -145,6 +180,66 @@ class HeroWall extends FrameLayout implements Glass.Source {
                 if (gen == showGen) fallback.setVisibility(View.GONE);
             }, fade + 60);
         }
+    }
+
+    /** The one before it, while the same film's picture comes over it: they drift together, or you'd see it twice. */
+    private ImageView along;
+
+    /** The same film's picture, loaded anew, or its other one: over the one that's up, right where its drift has that, and on from there. */
+    void same(Bitmap b, int fadeMs) {
+        final ImageView was = driftView;
+        final int its = way;
+        final long been = (pausedAt > 0 ? pausedAt : System.currentTimeMillis()) - driftStart;
+        show(b, fadeMs);
+        if (was == null || driftView == was || driftOff) return;
+        along = was;
+        way = its;
+        starts(System.currentTimeMillis() - been);
+        place(driftView, been, cycle(driftMs), getWidth(), getHeight());
+        removeCallbacks(driftTick);
+        if (pausedAt == 0) post(driftTick);
+    }
+
+    /**
+     * Goes on with the picture of {@code other}, at once and right where its slow drift has it: for a screen that takes
+     * over from another without anything moving.
+     */
+    void goOn(HeroWall other) {
+        if (other.currentBitmap == null) return;
+        if (bare) driftMs = other.driftMs;
+        show(other.currentBitmap);
+        ImageView n = iv[front];
+        n.animate().cancel();
+        n.setAlpha(1f);
+        fallback.setVisibility(View.GONE);
+        setTone(other.tone);
+        way = other.way;
+        if (driftOff || other.driftOff || other.driftView == null) return;
+        long now = System.currentTimeMillis();
+        long been = (other.pausedAt > 0 ? other.pausedAt : now) - other.driftStart;
+        starts(now - goneOn(been, cycle(other.driftMs), cycle(driftMs)));
+        place(n, been, cycle(other.driftMs), other.getWidth(), other.getHeight());
+        removeCallbacks(driftTick);
+        post(driftTick);
+    }
+
+    private static long cycle(long driftMs) { return Math.max(4000, driftMs * 2); }
+
+    /** How long a drift with a round of {@code to} ms has gone where one of {@code from} ms is after {@code been} ms; still resting: as long to go. */
+    static long goneOn(long been, long from, long to) {
+        return been <= 0 ? been : Math.round((been % from) / (double) from * to);
+    }
+
+    /** Puts {@code v} where the drift has it after {@code been} ms. */
+    private void place(View v, long been, long cycle, int w, int h) {
+        float t = Math.max(0, been) % cycle / (float) cycle;
+        float d = t < 0.5f ? t * 2f : 2f - t * 2f;            // 0 -> 1 -> 0
+        d = d * d * (3f - 2f * d);                              // ease in/out
+        float[] at = drift(d, way);
+        v.setScaleX(at[0]);
+        v.setScaleY(at[0]);
+        v.setTranslationX(w * at[1]);
+        v.setTranslationY(h * at[2]);
     }
 
     /**
@@ -162,8 +257,8 @@ class HeroWall extends FrameLayout implements Glass.Source {
         fallback.setVisibility(View.VISIBLE);
         front = -1;
         currentBitmap = null;
-        driftView = null;
-        Glass.markDirty();
+        driftView = along = null;
+        dirty();
     }
 
     /**
@@ -189,27 +284,25 @@ class HeroWall extends FrameLayout implements Glass.Source {
 
     private ImageView driftView;
     private long driftStart;
-    private boolean paused;
+    /** Its screen is away; a film's page lies over it. */
+    private boolean paused, under;
 
     /** Slow pan-and-zoom, stepped every other screen refresh: each step is a fraction of a pixel, so 30 fps is plenty. */
     private final Runnable driftTick = new Runnable() {
         @Override public void run() {
-            if (paused || driftView == null || driftOff) return;
+            if (pausedAt > 0 || driftView == null || driftOff) return;
             long elapsed = System.currentTimeMillis() - driftStart;
             if (elapsed <= 0) {
                 postDelayed(this, Math.min(250, -elapsed + 16));
                 return;
             }
-            long cycle = Math.max(4000, driftMs * 2);
-            float t = (elapsed % cycle) / (float) cycle;
-            float d = t < 0.5f ? t * 2f : 2f - t * 2f;            // 0 -> 1 -> 0
-            d = d * d * (3f - 2f * d);                              // ease in/out
-            float[] at = drift(d, way);
-            driftView.setScaleX(at[0]);
-            driftView.setScaleY(at[0]);
-            driftView.setTranslationX(getWidth() * at[1]);
-            driftView.setTranslationY(getHeight() * at[2]);
-            Glass.markDirty();
+            if (getWidth() == 0) { // not laid out yet: it stands where goOn put it
+                postDelayed(this, 16);
+                return;
+            }
+            place(driftView, elapsed, cycle(driftMs), getWidth(), getHeight());
+            if (along != null) place(along, elapsed, cycle(driftMs), getWidth(), getHeight());
+            if (!bare) Glass.drifted(); // not a change for the glass (1.10.1)
             postDelayed(this, 33);
         }
     };
@@ -237,20 +330,38 @@ class HeroWall extends FrameLayout implements Glass.Source {
         return n;
     }
 
+    /** Since when it stands still, or 0. */
     private long pausedAt;
 
-    void pause() {
-        if (!paused) pausedAt = System.currentTimeMillis();
-        paused = true;
-        removeCallbacks(driftTick);
+    void pause() { rests(true, under); }
+
+    void resume() { rests(false, under); }
+
+    /** Under a film's page nobody sees it: it's away, and stands still until that goes, whatever its screen does meanwhile. */
+    void under(boolean yes) {
+        if (under == yes) return;
+        setVisibility(yes ? INVISIBLE : VISIBLE);
+        rests(paused, yes);
     }
 
-    void resume() {
-        if (paused && pausedAt > 0) driftStart += System.currentTimeMillis() - pausedAt;
-        pausedAt = 0;
-        paused = false;
+    private void rests(boolean away, boolean covered) {
+        paused = away;
+        under = covered;
+        long now = System.currentTimeMillis();
         removeCallbacks(driftTick);
+        if (away || covered) {
+            if (pausedAt == 0) pausedAt = now;
+            return;
+        }
+        if (pausedAt > 0) driftStart += now - pausedAt; // on from where it stood
+        pausedAt = 0;
         if (driftView != null) post(driftTick);
+    }
+
+    /** A picture's drift begins at {@code at}, also when it's put up while it stands still. */
+    private void starts(long at) {
+        driftStart = at;
+        if (pausedAt > 0) pausedAt = System.currentTimeMillis();
     }
 
     @Override
